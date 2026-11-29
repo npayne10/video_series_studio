@@ -316,10 +316,16 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(row)
 
     def _open_canonical_profile(self, asset_id: str) -> None:
-        """Navigate from Asset editing to the canonical governance workspace."""
+        """Navigate to and open the exact asset's canonical production contract."""
         self._select_navigation_item(4)
-        self.cap_manager.refresh()
-        self.statusBar().showMessage(f"Canonical Profiles — {asset_id}", 5000)
+        if self.cap_manager.open_profile(asset_id):
+            self.statusBar().showMessage(f"Canonical Profile — {asset_id}", 5000)
+        else:
+            QMessageBox.warning(
+                self,
+                "Canonical Profile Not Found",
+                f"No Canonical Profile is registered for {asset_id}.",
+            )
 
     def _episode_assembly_authority_services(self) -> tuple[object, object, object, object] | None:
         """Use the registered governed planning graph, never create substitute authority."""
