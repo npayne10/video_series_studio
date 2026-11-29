@@ -232,6 +232,23 @@ class AssetEditDialog(QDialog):
             "I confirm the selected replacement is the approved ChatGPT Master Canonical Reference"
         )
         self.master_confirmation.setEnabled(False)
+        self.local_master_confirmation = QCheckBox(
+            "I independently approve this requalified local Candidate as MASTER (not ChatGPT-authored)"
+        )
+        self.local_master_confirmation.setEnabled(False)
+        self.master_confirmation.toggled.connect(
+            lambda checked: self.local_master_confirmation.setChecked(False) if checked else None
+        )
+        self.local_master_confirmation.toggled.connect(
+            lambda checked: self.master_confirmation.setChecked(False) if checked else None
+        )
+        self.local_master_reviewer = QLineEdit()
+        self.local_master_reviewer.setPlaceholderText("Human reviewer name (local MASTER only)")
+        self.local_master_rationale = QTextEdit()
+        self.local_master_rationale.setPlaceholderText(
+            "Specific reason the reviewed image is acceptable, including remaining visible details"
+        )
+        self.local_master_rationale.setMaximumHeight(80)
 
         self.tags = QLineEdit(", ".join(asset.tags))
         self.description = QTextEdit(asset.description)
@@ -249,13 +266,18 @@ class AssetEditDialog(QDialog):
         form.addRow("Master Canonical Reference", master_row)
         form.addRow("MASTER Status", self.master_status)
         form.addRow("", self.master_confirmation)
+        form.addRow("", self.local_master_confirmation)
+        form.addRow("Local MASTER reviewer", self.local_master_reviewer)
+        form.addRow("Acceptance rationale", self.local_master_rationale)
         form.addRow("Tags (comma-separated)", self.tags)
         form.addRow("Description", self.description)
 
         note = QLabel(
             "Asset ID remains immutable. Use Browse to attach a missing MASTER or propose a "
-            "new ChatGPT MASTER revision. Existing MASTER history is preserved; replacement is "
-            "blocked when active derived references still depend on it."
+            "new ChatGPT MASTER revision. For a requalified local Candidate, use the separate "
+            "human-approval checkbox and enter the reviewer and rationale; a matching current "
+            "quality review is mandatory. Existing MASTER history is preserved; replacement "
+            "is blocked when active derived references still depend on it."
         )
         note.setWordWrap(True)
 
@@ -298,17 +320,36 @@ class AssetEditDialog(QDialog):
     def confirmed_chatgpt_master(self) -> bool:
         return self.master_confirmation.isChecked()
 
+    def confirmed_local_master(self) -> bool:
+        return self.local_master_confirmation.isChecked()
+
     def _validate_and_accept(self) -> None:
         try:
             self.value()
         except ValueError as exc:
             QMessageBox.warning(self, "Invalid Asset", str(exc))
             return
-        if self.master_changed() and not self.confirmed_chatgpt_master():
+        if self.master_changed() and not (
+            self.confirmed_chatgpt_master() or self.confirmed_local_master()
+        ):
             QMessageBox.warning(
                 self,
                 "Master Confirmation Required",
-                "Confirm that the selected image is the approved ChatGPT Master Canonical Reference.",
+                "Choose either approved ChatGPT MASTER or independently approved requalified local Candidate.",
+            )
+            return
+        if (
+            self.master_changed()
+            and self.confirmed_local_master()
+            and (
+                not self.local_master_reviewer.text().strip()
+                or len(self.local_master_rationale.toPlainText().strip()) < 15
+            )
+        ):
+            QMessageBox.warning(
+                self,
+                "Local MASTER Evidence Required",
+                "Enter reviewer name and specific rationale (15+ characters).",
             )
             return
         self.accept()
@@ -338,6 +379,8 @@ class AssetEditDialog(QDialog):
         self._master_selection_pending = True
         self.master_confirmation.setChecked(False)
         self.master_confirmation.setEnabled(True)
+        self.local_master_confirmation.setChecked(False)
+        self.local_master_confirmation.setEnabled(True)
         self.master_status.setText(
             "Pending MASTER revision"
             if self.original_master_lifecycle is not None
@@ -551,11 +594,19 @@ class AssetManagerWidget(QWidget):
                 )
                 return
             try:
-                self.canonical_creation.set_or_revise_master(
-                    asset.asset_id,
-                    master_path,
-                    confirmed_chatgpt_master=dialog.confirmed_chatgpt_master(),
-                )
+                if dialog.confirmed_local_master():
+                    self.canonical_creation.register_requalified_local_master(
+                        asset.asset_id,
+                        master_path,
+                        reviewer=dialog.local_master_reviewer.text(),
+                        rationale=dialog.local_master_rationale.toPlainText(),
+                    )
+                else:
+                    self.canonical_creation.set_or_revise_master(
+                        asset.asset_id,
+                        master_path,
+                        confirmed_chatgpt_master=dialog.confirmed_chatgpt_master(),
+                    )
             except CanonicalAssetCreationError as exc:
                 QMessageBox.critical(self, "MASTER Revision Error", str(exc))
                 return

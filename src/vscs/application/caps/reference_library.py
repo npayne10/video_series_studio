@@ -122,6 +122,7 @@ class ReferenceLibraryService:
         reference_id: str | None = None,
         actor: str = "",
         note: str = "",
+        origin: CanonicalReferenceOrigin = CanonicalReferenceOrigin.CHATGPT_MASTER,
     ) -> ReferenceLibraryEntry:
         reference = self._require_reference_for_asset(asset_id, reference_record_id)
         snapshot = self._store().load()
@@ -143,7 +144,7 @@ class ReferenceLibraryService:
             reference_id=reference_id or self._reference_id(asset_id, reference_record_id),
             family=CanonicalReferenceFamily.MASTER,
             view=CanonicalReferenceView.MASTER,
-            origin=CanonicalReferenceOrigin.CHATGPT_MASTER,
+            origin=origin,
             lifecycle=CanonicalReferenceLifecycle.CANDIDATE,
             history=(
                 self._event(

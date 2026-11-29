@@ -59,6 +59,8 @@ def test_asset_edit_dialog_marks_missing_master(qtbot, tmp_path: Path) -> None:
     assert dialog.master_reference.text() == ""
     assert dialog.master_status.text() == "Missing — select a MASTER"
     assert dialog.master_browse_button.isEnabled()
+    assert not dialog.local_master_confirmation.isEnabled()
+    assert "not ChatGPT-authored" in dialog.local_master_confirmation.text()
 
 
 def test_asset_manager_exposes_edit_selected_button(qtbot) -> None:
