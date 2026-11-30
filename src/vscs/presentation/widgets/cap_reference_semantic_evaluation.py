@@ -5,9 +5,17 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtWidgets import (
+    QDialog,
+    QLabel,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+)
 
 from vscs.application.siee import SemanticImageEvaluationEngine, SIEEError
 from vscs.domain.caps import (
@@ -60,7 +68,100 @@ def _format_report(report: Any, report_path: Path) -> str:
     )
 
 
+class SemanticEvaluationProgressDialog(QDialog):
+    """Non-dismissable, genuinely indeterminate progress during external SIEE work."""
+
+    def __init__(self, parent: Any = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("semanticEvaluationProgressDialog")
+        self.setWindowTitle("Semantic Image Evaluation — In Progress")
+        self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        self.setMinimumWidth(420)
+        self.status_label = QLabel("Preparing semantic evaluation…")
+        self.status_label.setObjectName("semanticEvaluationProgressStatus")
+        self.status_label.setWordWrap(True)
+        self.elapsed_label = QLabel("Elapsed: 0 seconds")
+        self.elapsed_label.setObjectName("semanticEvaluationElapsedTime")
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("semanticEvaluationProgressBar")
+        self.progress_bar.setRange(0, 0)
+        self._seconds = 0
+        self._running = True
+        self.outcome: tuple[Any, Exception | None] = (None, None)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(1000)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.status_label)
+        layout.addWidget(self.progress_bar)
+        layout.addWidget(self.elapsed_label)
+        layout.addWidget(QLabel("Please wait. This evaluation may use a paid API request."))
+
+    def _tick(self) -> None:
+        self._seconds += 1
+        self.elapsed_label.setText(f"Elapsed: {self._seconds} seconds")
+
+    def finish(self) -> None:
+        self._running = False
+        self._timer.stop()
+        self.accept()
+
+    @Slot(object, object)
+    def complete(self, result: Any, error: Exception | None) -> None:
+        self.outcome = (result, error)
+        self.finish()
+
+    def reject(self) -> None:
+        if not self._running:
+            super().reject()
+
+    @override
+    def closeEvent(self, event: Any) -> None:
+        if self._running:
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
+
+class _SemanticWorker(QObject):
+    status = Signal(str)
+    completed = Signal(object, object)
+
+    def __init__(self, operation: Any) -> None:
+        super().__init__()
+        self.operation = operation
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            self.status.emit("Submitting evaluation and waiting for the provider response…")
+            result = self.operation(self.status.emit)
+            self.completed.emit(result, None)
+        except Exception as exc:
+            self.completed.emit(None, exc)
+
+
+def run_semantic_with_progress(parent: Any, operation: Any) -> tuple[Any, Exception | None]:
+    """Keep the Qt GUI responsive; wait in a nested event loop, not the GUI thread."""
+    progress = SemanticEvaluationProgressDialog(parent)
+    thread = QThread(progress)
+    worker = _SemanticWorker(operation)
+    worker.moveToThread(thread)
+    thread.started.connect(worker.run)
+    worker.status.connect(progress.status_label.setText)
+    worker.completed.connect(progress.complete)
+    worker.completed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+    thread.finished.connect(worker.deleteLater)
+    thread.start()
+    progress.exec()
+    thread.quit()
+    thread.wait()
+    return progress.outcome
+
+
 def _evaluate_selected(dialog: Any) -> None:
+    if getattr(dialog, "_semantic_evaluation_running", False):
+        return
     gallery = getattr(dialog, "reference_gallery", None)
     reference = None if gallery is None else gallery.selected_reference()
     if reference is None or reference.reference_type is not CanonicalReferenceType.IMAGE:
@@ -80,21 +181,13 @@ def _evaluate_selected(dialog: Any) -> None:
                 "Configure an OpenAI API key in VSCS Settings before running semantic evaluation."
             )
         model = configuration.settings.ai.openai_model
-        provider = OpenAISemanticImageEvaluator(api_key=api_key, model=model)
         asset = dialog.caps.assets.get(dialog.profile.asset_id)
         image_path = _absolute(dialog, reference.file_path)
         primary_path = _approved_primary(dialog, reference.id)
-        report = SemanticImageEvaluationEngine(provider).evaluate(
-            image_path,
-            asset_id=asset.asset_id,
-            asset_name=asset.name,
-            category=asset.category,
-            canonical_description=dialog.profile.canonical_description,
-            visual_identity=dialog.profile.visual_identity,
-            production_notes=dialog.profile.production_notes,
-            generation_prompt=reference.description,
-            primary_reference_path=primary_path,
-        )
+        description = dialog.profile.canonical_description
+        visual_identity = dialog.profile.visual_identity
+        production_notes = dialog.profile.production_notes
+        generation_prompt = reference.description
         report_root = (
             Path(dialog.project_directory)
             / "Canonical Assets"
@@ -102,8 +195,26 @@ def _evaluate_selected(dialog: Any) -> None:
             / ".metadata"
             / "evaluation"
         )
-        report_root.mkdir(parents=True, exist_ok=True)
         report_path = report_root / f"{image_path.stem}.siee.json"
+    except (SIEEError, OSError, ValueError, RuntimeError) as exc:
+        QMessageBox.critical(dialog, "Semantic Image Evaluation", str(exc))
+        return
+
+    def evaluate_and_save(status: Any) -> Any:
+        provider = OpenAISemanticImageEvaluator(api_key=api_key, model=model)
+        report = SemanticImageEvaluationEngine(provider).evaluate(
+            image_path,
+            asset_id=asset.asset_id,
+            asset_name=asset.name,
+            category=asset.category,
+            canonical_description=description,
+            visual_identity=visual_identity,
+            production_notes=production_notes,
+            generation_prompt=generation_prompt,
+            primary_reference_path=primary_path,
+        )
+        status("Saving the semantic evaluation report…")
+        report_root.mkdir(parents=True, exist_ok=True)
         payload = report.as_dict()
         payload.update(
             {
@@ -113,8 +224,17 @@ def _evaluate_selected(dialog: Any) -> None:
             }
         )
         report_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
-    except (SIEEError, OSError, ValueError, RuntimeError) as exc:
-        QMessageBox.critical(dialog, "Semantic Image Evaluation", str(exc))
+        return report
+
+    dialog._semantic_evaluation_running = True
+    _update_button(dialog)
+    try:
+        report, error = run_semantic_with_progress(dialog, evaluate_and_save)
+    finally:
+        dialog._semantic_evaluation_running = False
+        _update_button(dialog)
+    if error is not None:
+        QMessageBox.critical(dialog, "Semantic Image Evaluation", str(error))
         return
 
     box = QMessageBox(dialog)
@@ -138,7 +258,9 @@ def _update_button(dialog: Any) -> None:
     reference = None if gallery is None else gallery.selected_reference()
     if button is not None:
         button.setEnabled(
-            reference is not None and reference.reference_type is CanonicalReferenceType.IMAGE
+            not getattr(dialog, "_semantic_evaluation_running", False)
+            and reference is not None
+            and reference.reference_type is CanonicalReferenceType.IMAGE
         )
 
 
