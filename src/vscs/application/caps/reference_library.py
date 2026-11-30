@@ -70,6 +70,38 @@ def _qualified_view_review(note: str, *, unseen_geometry: bool) -> bool:
     )
 
 
+def _qualified_cardinal_semantic_pass(
+    report_path: Path, image_path: Path, reference_record_id: int
+) -> bool:
+    """Require current, nonblocking SIEE viewpoint evidence, not an overall score alone."""
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        if not isinstance(report, dict):
+            return False
+        metrics = report.get("metrics", [])
+        if not isinstance(metrics, list):
+            return False
+        adherence = next(
+            (
+                item
+                for item in metrics
+                if isinstance(item, dict) and item.get("name") == "Prompt adherence"
+            ),
+            None,
+        )
+        return (
+            report.get("decision") == "pass"
+            and report.get("reference_id") == reference_record_id
+            and report.get("image_sha256") == sha256(image_path.read_bytes()).hexdigest()
+            and isinstance(adherence, dict)
+            and adherence.get("blocking") is False
+            and isinstance(adherence.get("score"), int)
+            and adherence["score"] >= 80
+        )
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 class ReferenceLibraryStore:
     """Persist production reference metadata without changing the legacy DB schema."""
 
@@ -283,6 +315,38 @@ class ReferenceLibraryService:
         if not approver:
             raise ValueError("Approved by is required")
         reference = self.references.get(reference_record_id)
+        if (
+            entry.origin is CanonicalReferenceOrigin.VSCS_DERIVED
+            and entry.view
+            in {
+                CanonicalReferenceView.FRONT,
+                CanonicalReferenceView.REAR,
+                CanonicalReferenceView.LEFT,
+                CanonicalReferenceView.RIGHT,
+            }
+            and "_qualification_" in Path(reference.file_path).name
+        ):
+            project = self._store().project_directory
+            image_path = (
+                reference.file_path
+                if reference.file_path.is_absolute()
+                else project / reference.file_path
+            )
+            report_path = (
+                project
+                / "Canonical Assets"
+                / entry.asset_id
+                / ".metadata"
+                / "evaluation"
+                / f"{image_path.stem}.siee.json"
+            )
+            if not _qualified_cardinal_semantic_pass(report_path, image_path, reference_record_id):
+                raise ReferenceLibraryConflictError(
+                    "Cardinal qualification requires a current SIEE PASS with nonblocking "
+                    "prompt adherence of at least 80/100 for this exact image. "
+                    "REGENERATE, REVIEW, missing and stale reports cannot be approved; "
+                    "retain the Candidate and correct the viewpoint."
+                )
         if (
             entry.origin is CanonicalReferenceOrigin.VSCS_DERIVED
             and entry.view

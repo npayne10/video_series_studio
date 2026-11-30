@@ -1,6 +1,7 @@
 """Fail-closed, synthetic tests of one-use multiple-angle qualification."""
 
 import json
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -246,7 +247,7 @@ def test_untrusted_provider_image_never_registers_a_candidate(tmp_path: Path, mo
 def test_rear_candidate_requires_documented_human_geometry_review(
     tmp_path: Path, monkeypatch
 ) -> None:
-    context, _project, service, _front_plan = _prepare(tmp_path)
+    context, project, service, _front_plan = _prepare(tmp_path)
     plan = plan_multiple_angle_runtime(
         service,
         "CAP-PRP-999",
@@ -265,6 +266,23 @@ def test_rear_candidate_requires_documented_human_geometry_review(
         client=client,
         model_root=_models(tmp_path / "models"),
         authorization=f"AUTHORIZE GPU QUALIFICATION {plan.qualification_id}",
+    )
+    with pytest.raises(ReferenceLibraryConflictError, match="SIEE PASS"):
+        service.library.approve(result.reference_record_id, "test-operator")
+    reference = service.references.get(result.reference_record_id)
+    image_path = project / reference.file_path
+    report_root = project / "Canonical Assets" / "CAP-PRP-999" / ".metadata" / "evaluation"
+    report_root.mkdir(parents=True, exist_ok=True)
+    (report_root / f"{image_path.stem}.siee.json").write_text(
+        json.dumps(
+            {
+                "decision": "pass",
+                "reference_id": result.reference_record_id,
+                "image_sha256": sha256(image_path.read_bytes()).hexdigest(),
+                "metrics": [{"name": "Prompt adherence", "score": 91, "blocking": False}],
+            }
+        ),
+        encoding="utf-8",
     )
     with pytest.raises(ReferenceLibraryConflictError, match="viewpoint acceptance"):
         service.library.approve(result.reference_record_id, "test-operator")
@@ -291,6 +309,56 @@ def test_rear_candidate_requires_documented_human_geometry_review(
             "the required rear surfaces against signed engineering drawings."
         ),
     )
+    assert (
+        service.library.get(result.reference_record_id).lifecycle
+        is CanonicalReferenceLifecycle.APPROVED
+    )
+    context.shutdown()
+
+
+def test_front_candidate_cannot_override_failed_viewpoint_with_human_attestation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    context, project, service, plan = _prepare(tmp_path)
+    staged = stage_offline_qualification(service, plan, allow_offline_staging=True)
+    _permit_preflight(monkeypatch)
+    client = FakeComfyUI()
+    client.qualification_id = plan.qualification_id
+    result = execute_qualified_multiple_angle(
+        service,
+        plan,
+        staged,
+        client=client,
+        model_root=_models(tmp_path / "models"),
+        authorization=f"AUTHORIZE GPU QUALIFICATION {plan.qualification_id}",
+    )
+    reference = service.references.get(result.reference_record_id)
+    image_path = project / reference.file_path
+    report_root = project / "Canonical Assets" / "CAP-PRP-999" / ".metadata" / "evaluation"
+    report_root.mkdir(parents=True, exist_ok=True)
+    report_path = report_root / f"{image_path.stem}.siee.json"
+    report = {
+        "decision": "regenerate",
+        "reference_id": result.reference_record_id,
+        "image_sha256": sha256(image_path.read_bytes()).hexdigest(),
+        "overall_score": 92,
+        "metrics": [{"name": "Prompt adherence", "score": 55, "blocking": True}],
+    }
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    note = (
+        "VIEWPOINT ACCEPTANCE: PASS — Operator checked camera alignment "
+        "against the synthetic source image."
+    )
+    with pytest.raises(ReferenceLibraryConflictError, match="SIEE PASS"):
+        service.library.approve(result.reference_record_id, "operator", note=note)
+    assert (
+        service.library.get(result.reference_record_id).lifecycle
+        is CanonicalReferenceLifecycle.CANDIDATE
+    )
+    report["decision"] = "pass"
+    report["metrics"] = [{"name": "Prompt adherence", "score": 90, "blocking": False}]
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    service.library.approve(result.reference_record_id, "operator", note=note)
     assert (
         service.library.get(result.reference_record_id).lifecycle
         is CanonicalReferenceLifecycle.APPROVED

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, override
 
@@ -220,6 +221,7 @@ def _evaluate_selected(dialog: Any) -> None:
             {
                 "reference_id": reference.id,
                 "reference_title": reference.title,
+                "image_sha256": sha256(image_path.read_bytes()).hexdigest(),
                 "evaluated_at": datetime.now(UTC).isoformat(),
             }
         )
@@ -237,15 +239,19 @@ def _evaluate_selected(dialog: Any) -> None:
         QMessageBox.critical(dialog, "Semantic Image Evaluation", str(error))
         return
 
-    from vscs.presentation.widgets.cap_evaluation_report_dialog import EvaluationReportDialog
-
-    EvaluationReportDialog(
-        "Semantic Image Evaluation",
-        f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100 semantic)",
-        report.summary,
-        _format_report(report, report_path.relative_to(dialog.project_directory)),
-        dialog,
-    ).exec()
+    box = QMessageBox(dialog)
+    box.setWindowTitle("Semantic Image Evaluation")
+    box.setIcon(
+        QMessageBox.Icon.Information
+        if report.decision.value == "pass"
+        else QMessageBox.Icon.Warning
+    )
+    box.setText(
+        f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100 semantic)"
+    )
+    box.setInformativeText(report.summary)
+    box.setDetailedText(_format_report(report, report_path.relative_to(dialog.project_directory)))
+    box.exec()
 
 
 def _update_button(dialog: Any) -> None:

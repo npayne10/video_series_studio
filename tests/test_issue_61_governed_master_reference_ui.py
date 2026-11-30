@@ -290,6 +290,10 @@ def test_rear_qualification_approval_requires_all_three_confirmations(tmp_path):
             QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
         ) as questions,
         patch.object(QMessageBox, "information") as notices,
+        patch(
+            "vscs.application.caps.reference_library._qualified_cardinal_semantic_pass",
+            return_value=True,
+        ),
     ):
         _approve(dialog, candidate)
 

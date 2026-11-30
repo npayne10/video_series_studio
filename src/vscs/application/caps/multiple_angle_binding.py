@@ -69,7 +69,11 @@ class MultipleAngleOfflineCompiler:
         CanonicalReferenceView.LEFT: 270,
     }
     CAMERA_DESCRIPTIONS: ClassVar[dict[CanonicalReferenceView, str]] = {
-        CanonicalReferenceView.FRONT: "front view eye-level shot medium shot",
+        CanonicalReferenceView.FRONT: (
+            "front view eye-level shot medium shot, perfectly level camera at the "
+            "worktop front edge height, horizontal optical axis, strict frontal "
+            "elevation, zero overhead perspective, no visible upper worktop plane"
+        ),
         CanonicalReferenceView.RIGHT: "right side view eye-level shot medium shot",
         CanonicalReferenceView.REAR: "back view eye-level shot medium shot",
         CanonicalReferenceView.LEFT: "left side view eye-level shot medium shot",

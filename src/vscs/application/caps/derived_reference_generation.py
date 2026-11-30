@@ -457,8 +457,11 @@ class DerivedReferenceGenerationService:
         viewpoints = {
             CanonicalReferenceView.FRONT: (
                 "Strict straight-on frontal elevation, camera centred on the front face, "
-                "perpendicular to its plane; no three-quarter angle, visible side face "
-                "or visible top surface."
+                "perpendicular to its plane, optical axis horizontal and camera height "
+                "aligned with the front worktop edge (not elevated above it). "
+                "Do not tilt the camera downward. Show the worktop as a thin horizontal "
+                "edge, not a broad top plane. No overhead perspective, no three-quarter "
+                "angle, visible side face or visible upper worktop surface."
             ),
             CanonicalReferenceView.REAR: (
                 "Strict straight-on rear elevation, centred and perpendicular to the back; "
