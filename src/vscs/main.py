@@ -16,6 +16,7 @@ from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_cont
 from vscs.infrastructure.configuration import ConfigurationError
 from vscs.presentation.widgets import cap_manager as cap_manager_module
 from vscs.presentation.widgets.cap_asset_reference_sync import install_cap_asset_reference_sync
+from vscs.presentation.widgets.cap_contract_action_grid import install_cap_contract_action_grid
 from vscs.presentation.widgets.cap_reference_deletion import (
     install_canonical_reference_deletion,
 )
@@ -54,6 +55,7 @@ install_semantic_image_evaluation()
 install_visual_candidate_quality_review()
 install_production_readiness_evaluation()
 install_feedback_regeneration()
+install_cap_contract_action_grid()
 install_universal_validation_refinement()
 install_universal_approval_provenance()
 install_universal_approval_provenance_workspace(UniversalProductionDescriptionCompilerWorkspace)
