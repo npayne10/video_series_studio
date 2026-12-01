@@ -239,19 +239,15 @@ def _evaluate_selected(dialog: Any) -> None:
         QMessageBox.critical(dialog, "Semantic Image Evaluation", str(error))
         return
 
-    box = QMessageBox(dialog)
-    box.setWindowTitle("Semantic Image Evaluation")
-    box.setIcon(
-        QMessageBox.Icon.Information
-        if report.decision.value == "pass"
-        else QMessageBox.Icon.Warning
-    )
-    box.setText(
-        f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100 semantic)"
-    )
-    box.setInformativeText(report.summary)
-    box.setDetailedText(_format_report(report, report_path.relative_to(dialog.project_directory)))
-    box.exec()
+    from vscs.presentation.widgets.cap_evaluation_report_dialog import EvaluationReportDialog
+
+    EvaluationReportDialog(
+        "Semantic Image Evaluation",
+        f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100 semantic)",
+        report.summary,
+        _format_report(report, report_path.relative_to(dialog.project_directory)),
+        dialog,
+    ).exec()
 
 
 def _update_button(dialog: Any) -> None:
