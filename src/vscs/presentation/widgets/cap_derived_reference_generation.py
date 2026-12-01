@@ -13,11 +13,13 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QGridLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QSpinBox,
@@ -29,6 +31,9 @@ from vscs.application.caps.derived_reference_generation import (
     DerivedReferenceGenerationError,
     DerivedReferenceGenerationService,
     DerivedReferenceGeneratorRegistry,
+)
+from vscs.application.caps.geometry_camera_feasibility import (
+    assess_geometry_camera_feasibility,
 )
 from vscs.application.caps.multiple_angle_binding import QualificationMode
 from vscs.application.caps.multiple_angle_execution_guard import stage_offline_qualification
@@ -280,6 +285,12 @@ class DerivedReferenceGenerationDialog(QDialog):
         )
         self.camera_control_note.setObjectName("qwenCameraControlCapability")
         self.camera_control_note.setWordWrap(True)
+        self.geometry_feasibility_button = QPushButton("Assess Geometry-Controlled Feasibility...")
+        self.geometry_feasibility_button.setObjectName("assessGeometryCameraFeasibility")
+        self.geometry_feasibility_button.setToolTip(
+            "Offline evidence assessment only. Does not enable a 3D renderer or submit GPU work."
+        )
+        self.geometry_feasibility_button.clicked.connect(self._assess_geometry_feasibility)
         self.seed = QSpinBox()
         self.seed.setRange(0, 2_147_483_647)
         self.seed.setValue(0)
@@ -339,6 +350,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addLayout(settings)
         layout.addWidget(self.dimension_note)
         layout.addWidget(self.camera_control_note)
+        layout.addWidget(self.geometry_feasibility_button)
         self.progress_label = QLabel("No generation in progress")
         self.progress_label.setWordWrap(True)
         self.progress_bar = QProgressBar()
@@ -351,6 +363,31 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addWidget(self.generate_missing_button)
         layout.addWidget(self.qualify_button)
         layout.addWidget(buttons)
+
+    def _assess_geometry_feasibility(self) -> None:
+        """Inspect optional operator-supplied 3D evidence without changing authority."""
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            "Optional 3D Geometry Evidence Manifest — Cancel for Baseline Assessment",
+            "",
+            "JSON manifests (*.json)",
+        )
+        result = assess_geometry_camera_feasibility(
+            asset_id=self.asset_id,
+            evidence_manifest=Path(path) if path else None,
+        )
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Geometry-Controlled Reference Feasibility — Offline")
+        dialog.setMinimumSize(690, 450)
+        layout = QVBoxLayout(dialog)
+        report = QPlainTextEdit(result.display_report())
+        report.setReadOnly(True)
+        report.setObjectName("geometryCameraFeasibilityReport")
+        layout.addWidget(report)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        dialog.exec()
 
     def _qualify_one_view(self) -> None:
         """Plan without side effects before requesting one-use operator consent."""
@@ -418,6 +455,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         self.generate_selected_button.setEnabled(False)
         self.generate_missing_button.setEnabled(False)
         self.qualify_button.setEnabled(False)
+        self.geometry_feasibility_button.setEnabled(False)
         for checkbox in self.checkboxes.values():
             checkbox.setEnabled(False)
         self.progress_bar.setVisible(True)
@@ -499,6 +537,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         self.qualification_mode.setEnabled(True)
         self.generate_selected_button.setEnabled(self.master_ready)
         self.qualify_button.setEnabled(self.master_ready)
+        self.geometry_feasibility_button.setEnabled(True)
         self.generate_missing_button.setEnabled(
             self.master_ready and bool(self.coverage.missing_required)
         )

@@ -4,7 +4,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QLabel, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, QLabel, QMessageBox
 
 from vscs.application.assets import AssetService
 from vscs.application.assets.canonical_creation import CanonicalAssetCreationService
@@ -90,12 +90,19 @@ def test_dialog_exposes_selectable_views_and_provider(qtbot, tmp_path: Path) -> 
     assert CanonicalReferenceView.TOP in dialog.checkboxes
     assert dialog.provider.currentText() == provider.name
     assert dialog.qualify_button.objectName() == "qualifyMultipleAngleView"
+    assert dialog.geometry_feasibility_button.objectName() == "assessGeometryCameraFeasibility"
     assert dialog.qualification_mode.objectName() == "multipleAngleQualificationMode"
     assert dialog.qualification_mode.currentData() == "fast"
     assert dialog.qualification_mode.itemData(1) == "detailed"
     dialog.qualification_mode.setCurrentIndex(1)
     assert dialog.qualification_mode.currentData() == "detailed"
     assert dialog.qualify_button.isEnabled()
+    assert not (project / ".vscs" / "runtime").exists()
+    with (
+        patch.object(QFileDialog, "getOpenFileName", return_value=("", "")),
+        patch.object(QDialog, "exec", return_value=QDialog.DialogCode.Accepted),
+    ):
+        dialog._assess_geometry_feasibility()
     assert not (project / ".vscs" / "runtime").exists()
     dialog.checkboxes[CanonicalReferenceView.FRONT].setChecked(True)
     with patch.object(QInputDialog, "getText", return_value=("", False)):
