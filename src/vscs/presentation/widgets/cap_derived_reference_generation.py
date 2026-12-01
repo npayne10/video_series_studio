@@ -52,6 +52,9 @@ from vscs.infrastructure.ai.verified_geometry_camera_provider import (
     VerifiedGeometryCameraProvider,
 )
 from vscs.infrastructure.xcic_core import XCICCoreClient
+from vscs.presentation.widgets.workstation_geometry_review_dialog import (
+    WorkstationGeometryReviewDialog,
+)
 
 
 class GpuQualificationAuthorizationDialog(QDialog):
@@ -302,6 +305,13 @@ class DerivedReferenceGenerationDialog(QDialog):
             "Offline evidence assessment only. Does not enable a 3D renderer or submit GPU work."
         )
         self.geometry_feasibility_button.clicked.connect(self._assess_geometry_feasibility)
+        self.workstation_geometry_button = QPushButton(
+            "Acquire / Review Maintenance Workstation Geometry..."
+        )
+        self.workstation_geometry_button.setObjectName("reviewWorkstationGeometry")
+        self.workstation_geometry_button.setVisible(asset_id.upper() == "CAP-PRP-001")
+        self.workstation_geometry_button.setEnabled(self.master_ready)
+        self.workstation_geometry_button.clicked.connect(self._review_workstation_geometry)
         self.seed = QSpinBox()
         self.seed.setRange(0, 2_147_483_647)
         self.seed.setValue(0)
@@ -363,6 +373,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addWidget(self.camera_control_note)
         layout.addWidget(self.geometry_renderer_note)
         layout.addWidget(self.geometry_feasibility_button)
+        layout.addWidget(self.workstation_geometry_button)
         self.progress_label = QLabel("No generation in progress")
         self.progress_label.setWordWrap(True)
         self.progress_bar = QProgressBar()
@@ -375,6 +386,9 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addWidget(self.generate_missing_button)
         layout.addWidget(self.qualify_button)
         layout.addWidget(buttons)
+
+    def _review_workstation_geometry(self) -> None:
+        WorkstationGeometryReviewDialog(self.service, self).exec()
 
     def _assess_geometry_feasibility(self) -> None:
         """Inspect optional operator-supplied 3D evidence without changing authority."""
@@ -468,6 +482,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         self.generate_missing_button.setEnabled(False)
         self.qualify_button.setEnabled(False)
         self.geometry_feasibility_button.setEnabled(False)
+        self.workstation_geometry_button.setEnabled(False)
         for checkbox in self.checkboxes.values():
             checkbox.setEnabled(False)
         self.progress_bar.setVisible(True)
@@ -550,6 +565,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         self.generate_selected_button.setEnabled(self.master_ready)
         self.qualify_button.setEnabled(self.master_ready)
         self.geometry_feasibility_button.setEnabled(True)
+        self.workstation_geometry_button.setEnabled(self.master_ready)
         self.generate_missing_button.setEnabled(
             self.master_ready and bool(self.coverage.missing_required)
         )
