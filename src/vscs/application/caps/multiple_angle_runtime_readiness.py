@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from vscs.application.caps.camera_control_capability import CameraControlCapability
 from vscs.application.caps.derived_reference_generation import (
     DerivedReferenceGenerationError,
     DerivedReferenceGenerationService,
@@ -43,6 +44,7 @@ class MultipleAngleRuntimeReadiness:
     proposed_queue: dict[str, Any]
     provider_preflight: ProviderCompatibilityPreflight | None
     blockers: tuple[str, ...]
+    camera_control: CameraControlCapability
 
     @property
     def generation_authorized(self) -> bool:
@@ -152,6 +154,7 @@ def plan_multiple_angle_runtime(
     job["qualification_id"] = qualification_id
     job["master_sha256"] = before_hash
     job["master_reference_id"] = master.reference_id
+    job["camera_control"] = compiled.camera_control.as_dict()
 
     provider_report = (
         inspect_provider_compatibility(graph, object_info) if object_info is not None else None
@@ -184,4 +187,5 @@ def plan_multiple_angle_runtime(
         proposed_queue=queue,
         provider_preflight=provider_report,
         blockers=tuple(dict.fromkeys(blockers)),
+        camera_control=compiled.camera_control,
     )

@@ -4,7 +4,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QLabel, QMessageBox
 
 from vscs.application.assets import AssetService
 from vscs.application.assets.canonical_creation import CanonicalAssetCreationService
@@ -41,6 +41,8 @@ def test_gpu_authorization_phrase_is_copyable_but_not_automatically_confirmed(qt
     phrase = "AUTHORIZE GPU QUALIFICATION " + "a" * 32
     dialog = GpuQualificationAuthorizationDialog(CanonicalReferenceView.FRONT, phrase, None)
     qtbot.addWidget(dialog)
+    assert "prompt-guided" in dialog.findChildren(QLabel)[0].text()
+    assert "NOT a verified 3D" in dialog.findChildren(QLabel)[0].text()
     assert dialog.phrase_field.text() == phrase
     assert dialog.phrase_field.isReadOnly()
     assert not dialog.confirm_button.isEnabled()
@@ -159,6 +161,7 @@ def test_generation_runs_off_gui_thread_and_blocks_duplicate_submission(qtbot, t
     service = DerivedReferenceGenerationService(references, library, registry)
     dialog = DerivedReferenceGenerationDialog("CAP-PRP-906", service)
     qtbot.addWidget(dialog)
+    assert "PROMPT-GUIDED" in dialog.camera_control_note.text()
     dialog.checkboxes[CanonicalReferenceView.FRONT].setChecked(True)
     with patch.object(QMessageBox, "information"):
         dialog._generate()

@@ -64,6 +64,8 @@ class GpuQualificationAuthorizationDialog(QDialog):
         layout = QVBoxLayout(self)
         explanation = QLabel(
             f"View: {view.value} | Mode: {sampling_mode.title()}\n"
+            "Camera control: prompt-guided Qwen image editing; NOT a verified 3D "
+            "camera transform or guaranteed orthographic elevation.\n"
             "This stages a new queue and submits exactly one real ComfyUI GPU job. "
             "It can use significant VRAM/time. The resulting image will be a Candidate, "
             "never approved automatically."
@@ -220,7 +222,7 @@ class DerivedReferenceGenerationDialog(QDialog):
 
         intro = QLabel(
             "Reference requirements come from the asset category template. Selected views are "
-            "generated from the locked ChatGPT MASTER and enter the CAP as Candidates for review."
+            "generated from the locked approved MASTER and enter the CAP as Candidates for review."
         )
         intro.setWordWrap(True)
 
@@ -271,6 +273,13 @@ class DerivedReferenceGenerationDialog(QDialog):
             "are determined from the MASTER by FluxKontextImageScale."
         )
         self.dimension_note.setWordWrap(True)
+        self.camera_control_note = QLabel(
+            "Camera-control capability: Qwen multiple-angle qualification is PROMPT-GUIDED, "
+            "not a physical 3D camera transform. Angle settings are requested guidance only. "
+            "The actual viewpoint must pass semantic and human review."
+        )
+        self.camera_control_note.setObjectName("qwenCameraControlCapability")
+        self.camera_control_note.setWordWrap(True)
         self.seed = QSpinBox()
         self.seed.setRange(0, 2_147_483_647)
         self.seed.setValue(0)
@@ -329,6 +338,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addWidget(self.coverage_label)
         layout.addLayout(settings)
         layout.addWidget(self.dimension_note)
+        layout.addWidget(self.camera_control_note)
         self.progress_label = QLabel("No generation in progress")
         self.progress_label.setWordWrap(True)
         self.progress_bar = QProgressBar()

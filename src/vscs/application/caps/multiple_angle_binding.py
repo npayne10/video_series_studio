@@ -13,6 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
+from vscs.application.caps.camera_control_capability import (
+    CameraControlCapability,
+    inspect_compiled_camera_conditioning,
+)
 from vscs.application.caps.derived_reference_generation import (
     DerivedReferenceGenerationService,
 )
@@ -41,6 +45,7 @@ class MultipleAnglePreflight:
     missing_node_types: tuple[str, ...]
     missing_model_files: tuple[str, ...]
     blockers: tuple[str, ...]
+    camera_control: CameraControlCapability
 
     @property
     def generation_authorized(self) -> bool:
@@ -170,6 +175,16 @@ class MultipleAngleOfflineCompiler:
         )
         graph[self.POSITIVE]["inputs"]["prompt"] = conditioned_prompt
         graph["219:149"]["inputs"]["prompt"] = negative_prompt
+        capability = inspect_compiled_camera_conditioning(
+            graph,
+            horizontal_degrees=angle,
+            vertical_degrees=0,
+            prompt_fragment=self.CAMERA_DESCRIPTIONS[view],
+        )
+        if not capability.verified:
+            raise MultipleAngleBindingError(
+                "Camera conditioning is not valid: " + "; ".join(capability.failures)
+            )
 
         queue_payload: dict[str, Any] = {
             "jobs": [
@@ -182,6 +197,7 @@ class MultipleAngleOfflineCompiler:
                     "view": view.value,
                     "seed": seed,
                     "sampling_mode": sampling_mode,
+                    "camera_control": capability.as_dict(),
                     "generation": {"enable_turbo_mode": sampling_mode == "fast"},
                     "generation_policy": {"force_standard_mode": True},
                     "output": {
@@ -237,6 +253,7 @@ class MultipleAngleOfflineCompiler:
             missing_node_types=missing,
             missing_model_files=missing_models,
             blockers=tuple(blockers),
+            camera_control=capability,
         )
 
     def _validate_template(self, template: dict[str, Any]) -> None:
