@@ -96,10 +96,10 @@ class _MeshParts:
 
 
 def build_provisional_workstation_glb(
-    dimensions: WorkstationDraftDimensions = WorkstationDraftDimensions(),
+    dimensions: WorkstationDraftDimensions | None = None,
 ) -> bytes:
     """Build a standalone glTF 2.0 GLB with model-space metres and no external deps."""
-    s = dimensions
+    s = dimensions if dimensions is not None else WorkstationDraftDimensions()
     if not (0.5 <= s.width_m <= 2 and 0.3 <= s.depth_m <= 1.5 and 0.5 <= s.worktop_height_m <= 1.5):
         raise ValueError("Proposed workstation dimensions are outside the draft modelling range")
     parts = _MeshParts()
