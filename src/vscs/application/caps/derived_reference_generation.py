@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from typing import Protocol
@@ -57,6 +58,7 @@ class GeneratedDerivedReference:
     provider_name: str
     model: str = ""
     seed: int = 0
+    provenance: dict[str, object] = field(default_factory=dict)
 
 
 class DerivedReferenceGenerator(Protocol):
@@ -308,6 +310,7 @@ class DerivedReferenceGenerationService:
                         "Excluded scene context: "
                         f"{' | '.join((*excluded_context, *excluded_visual)) or 'none'}\n"
                         f"Production capable provider: {provider.production_capable}"
+                        f"\nProvider provenance: {json.dumps(generated.provenance, sort_keys=True)}"
                     ),
                     version=master_record.version,
                 ),

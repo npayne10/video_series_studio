@@ -68,8 +68,8 @@ def assess_geometry_camera_feasibility(
     """
     reasons = [
         "Current Qwen CameraAngle/LoRA route is prompt-guided image editing, not a 3D transform.",
-        "No reviewed, integrated 3D orthographic renderer with measured camera transforms "
-        "is registered for derived CAP references.",
+        "The opt-in Blender orthographic adapter requires independently reviewed GLB geometry "
+        "and a matching MASTER-bound geometry approval before any render.",
     ]
     if evidence_manifest is None:
         reasons.append(

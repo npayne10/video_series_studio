@@ -11,6 +11,7 @@ from vscs.application.caps.derived_reference_generation import (
     DerivedReferenceGenerationError,
     DerivedReferenceGenerationService,
     DerivedReferenceGeneratorRegistry,
+    GeneratedDerivedReference,
 )
 from vscs.application.projects import ProjectService
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
@@ -108,4 +109,42 @@ def test_duplicate_active_view_is_rejected(tmp_path: Path) -> None:
             (CanonicalReferenceView.REAR,),
             provider_name=provider.name,
         )
+    context.shutdown()
+
+
+def test_geometry_camera_provenance_is_retained_in_candidate_notes(tmp_path: Path) -> None:
+    """Physical camera evidence enters ordinary governed Candidate registration."""
+    context, _project, references, library, service = _prepare(tmp_path)
+
+    class EvidenceProvider:
+        name = "Review-bound geometry camera test"
+        production_capable = True
+
+        def generate(self, request):
+            return GeneratedDerivedReference(
+                filename="front.png",
+                content=b"image-bytes",
+                media_type="image/png",
+                provider_name=self.name,
+                provenance={
+                    "geometry_sha256": "a" * 64,
+                    "camera_pose": {"projection": "ORTHO", "view": request.view.value},
+                    "authority": "operator-attested geometry; derived Candidate only",
+                },
+            )
+
+    service.providers.register(EvidenceProvider())
+    ids = service.generate(
+        "CAP-SHP-904", (CanonicalReferenceView.FRONT,), provider_name=EvidenceProvider.name
+    )
+    assert len(ids) == 1
+    record = references.get(ids[0])
+    assert '"geometry_sha256": "' + "a" * 64 + '"' in record.notes
+    assert '"projection": "ORTHO"' in record.notes
+    entry = next(
+        item
+        for item in library.list_for_cap("CAP-SHP-904")
+        if item.view is CanonicalReferenceView.FRONT
+    )
+    assert entry.lifecycle is CanonicalReferenceLifecycle.CANDIDATE
     context.shutdown()

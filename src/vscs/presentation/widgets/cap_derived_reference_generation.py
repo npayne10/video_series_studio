@@ -48,6 +48,9 @@ from vscs.infrastructure.ai.comfyui_derived_reference_provider import (
     ComfyUIDerivedReferenceProvider,
 )
 from vscs.infrastructure.ai.derived_reference_provider import OfflineDerivedReferencePreviewProvider
+from vscs.infrastructure.ai.verified_geometry_camera_provider import (
+    VerifiedGeometryCameraProvider,
+)
 from vscs.infrastructure.xcic_core import XCICCoreClient
 
 
@@ -285,6 +288,14 @@ class DerivedReferenceGenerationDialog(QDialog):
         )
         self.camera_control_note.setObjectName("qwenCameraControlCapability")
         self.camera_control_note.setWordWrap(True)
+        self.geometry_renderer_note = QLabel(
+            "Geometry-controlled mode: Blender orthographic rendering requires a project-local "
+            "geometry manifest and separate human approval bound to this asset and locked MASTER. "
+            "Configure VSCS_VERIFIED_GEOMETRY_MANIFEST and Blender before selecting this generator. "
+            "Only reviewed cardinal views are supported; results remain Candidates."
+        )
+        self.geometry_renderer_note.setObjectName("verifiedGeometryCameraRendererNote")
+        self.geometry_renderer_note.setWordWrap(True)
         self.geometry_feasibility_button = QPushButton("Assess Geometry-Controlled Feasibility...")
         self.geometry_feasibility_button.setObjectName("assessGeometryCameraFeasibility")
         self.geometry_feasibility_button.setToolTip(
@@ -350,6 +361,7 @@ class DerivedReferenceGenerationDialog(QDialog):
         layout.addLayout(settings)
         layout.addWidget(self.dimension_note)
         layout.addWidget(self.camera_control_note)
+        layout.addWidget(self.geometry_renderer_note)
         layout.addWidget(self.geometry_feasibility_button)
         self.progress_label = QLabel("No generation in progress")
         self.progress_label.setWordWrap(True)
@@ -599,6 +611,7 @@ def install_derived_reference_generation(cap_manager: QWidget) -> QPushButton | 
     registry = DerivedReferenceGeneratorRegistry()
     registry.register(ComfyUIDerivedReferenceProvider())
     registry.register(OfflineDerivedReferencePreviewProvider())
+    registry.register(VerifiedGeometryCameraProvider())
     service = DerivedReferenceGenerationService(
         references,
         ReferenceLibraryService(references),
