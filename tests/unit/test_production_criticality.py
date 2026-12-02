@@ -34,19 +34,21 @@ def test_context_scope(
     expected: tuple[AssetUsage, bool | None],
 ) -> None:
     item = replace(binding(), visual_scope=ShotAssetVisualScope.SETTING_CONTEXT)
-    assert binding_usage(
-        item, current=current, scope_exempt=exempt, subject_bound=subject
-    ) == expected
+    assert (
+        binding_usage(item, current=current, scope_exempt=exempt, subject_bound=subject) == expected
+    )
 
 
 def test_default_draft_visibility_is_unknown() -> None:
-    assert binding_usage(
-        binding(), current=True, scope_exempt=False, subject_bound=False
-    ) == (AssetUsage.UNKNOWN, None)
+    assert binding_usage(binding(), current=True, scope_exempt=False, subject_bound=False) == (
+        AssetUsage.UNKNOWN,
+        None,
+    )
 
 
 def test_ready_physical_binding_does_not_establish_prominence() -> None:
     item = replace(binding(), status=AssetBindingStatus.READY)
-    assert binding_usage(
-        item, current=True, scope_exempt=False, subject_bound=False
-    ) == (AssetUsage.UNKNOWN, True)
+    assert binding_usage(item, current=True, scope_exempt=False, subject_bound=False) == (
+        AssetUsage.UNKNOWN,
+        True,
+    )

@@ -170,7 +170,9 @@ class ProductionCriticalityAdapter:
                 payload.append(revision)
                 # Exact identity alone cannot establish that legacy subject intent
                 # is current against the governed plan. Retain it for review only.
-                subject_bound = matched is not None and binding.asset_id in matched.subject_asset_ids
+                subject_bound = (
+                    matched is not None and binding.asset_id in matched.subject_asset_ids
+                )
                 usage, visible = binding_usage(
                     binding,
                     current=current and upstream,
