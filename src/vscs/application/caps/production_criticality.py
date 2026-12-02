@@ -301,7 +301,9 @@ class ProductionCriticalityAdapter:
                 or not decision.reviewer.strip()
                 or not decision.reason.strip()
             ):
-                raise ShotTextAuthorityError("Review requires current unresolved identity and reason")
+                raise ShotTextAuthorityError(
+                    "Review requires current unresolved identity and reason"
+                )
             by_pair[pair] = decision
         results: list[AssetCriticalityAssessment] = []
         for assessment in snapshot.assessments:
@@ -318,7 +320,9 @@ class ProductionCriticalityAdapter:
                             scene_id=original.scene_id,
                             shot_id=original.shot_id,
                             source=f"review:{decision.reviewer}: {decision.reason}",
-                            source_fingerprint=_fingerprint([snapshot.fingerprint, asdict(decision)]),
+                            source_fingerprint=_fingerprint(
+                                [snapshot.fingerprint, asdict(decision)]
+                            ),
                             usage=decision.usage,
                             visible=decision.visible,
                             story_critical_visual_identity=decision.story_critical_visual_identity,

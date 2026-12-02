@@ -74,8 +74,14 @@ def fixture(action: str):
     legacy.list_shots.return_value = ()
     bindings.list_bindings.return_value = (
         ShotAssetBinding(
-            "binding", "shot", 1, "Prop", "Requirement", AssetCategory.PROP,
-            asset_id="asset", status=AssetBindingStatus.READY,
+            "binding",
+            "shot",
+            1,
+            "Prop",
+            "Requirement",
+            AssetCategory.PROP,
+            asset_id="asset",
+            status=AssetBindingStatus.READY,
         ),
     )
     bindings.browser.assets.list.return_value = (
@@ -108,8 +114,9 @@ def test_review_only_current_unknown() -> None:
     adapter, _, bindings = fixture("The console is mentioned.")
     snapshot = adapter.capture("story", "episode")
     assert snapshot.unresolved_pairs == (("asset", "shot"),)
-    decision = CriticalityReview("asset", "shot", "operator", "Visible beside subject",
-                                 AssetUsage.SECONDARY, True)
+    decision = CriticalityReview(
+        "asset", "shot", "operator", "Visible beside subject", AssetUsage.SECONDARY, True
+    )
     reviewed = adapter.review(snapshot, (decision,))
     assert reviewed[0].highest_evidenced_class is AssetCriticality.SUPPORTING
     assert snapshot.assessments[0].highest_evidenced_class is None
