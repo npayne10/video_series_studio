@@ -292,19 +292,19 @@ class ProductionCriticalityAdapter:
         """Return advisory reviewed evidence, never persist or override conflicts."""
         self.assert_fresh(snapshot)
         by_pair: dict[tuple[str, str], CriticalityReview] = {}
-        for decision in decisions:
-            pair = (decision.asset_id, decision.shot_id)
+        for submitted in decisions:
+            pair = (submitted.asset_id, submitted.shot_id)
             if (
                 pair not in snapshot.unresolved_pairs
                 or pair not in snapshot.reviewable_pairs
                 or pair in by_pair
-                or not decision.reviewer.strip()
-                or not decision.reason.strip()
+                or not submitted.reviewer.strip()
+                or not submitted.reason.strip()
             ):
                 raise ShotTextAuthorityError(
                     "Review requires current unresolved identity and reason"
                 )
-            by_pair[pair] = decision
+            by_pair[pair] = submitted
         results: list[AssetCriticalityAssessment] = []
         for assessment in snapshot.assessments:
             items: list[AssetShotEvidence] = []
