@@ -88,9 +88,10 @@ def test_aggregation_and_freshness() -> None:
     assert result.highest_evidenced_class == AssetCriticality.FEATURED
     assert result.review_required
     assert result == assess(unknown, high, low, low)
-    assert result.source_fingerprint != assess(
-        low, replace(high, source_fingerprint="new"), unknown
-    ).source_fingerprint
+    assert (
+        result.source_fingerprint
+        != assess(low, replace(high, source_fingerprint="new"), unknown).source_fingerprint
+    )
     assert low.usage == AssetUsage.INCIDENTAL
 
 
