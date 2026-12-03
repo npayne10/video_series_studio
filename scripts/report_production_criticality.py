@@ -12,12 +12,19 @@ from pathlib import Path
 import yaml
 
 from vscs.application.asset_resolution import register_asset_resolution
-from vscs.application.caps.production_criticality import ProductionCriticalityAdapter
+from vscs.application.caps.asset_criticality import AssetUsage
+from vscs.application.caps.hybrid_criticality import propose_unresolved
+from vscs.application.caps.production_criticality import (
+    CriticalityReview,
+    ProductionCriticalityAdapter,
+)
 from vscs.application.projects import ProjectService
 from vscs.application.shots import ShotPlanningService
 from vscs.application.story.bootstrap import register_governed_asset_resolution
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
 from vscs.domain.projects import ProjectMetadata
+from vscs.infrastructure.ai.credentials import AICredentialStore
+from vscs.infrastructure.ai.criticality_provider import OpenAICriticalityProvider
 from vscs.infrastructure.configuration import ConfigurationService
 
 
@@ -60,10 +67,20 @@ def main() -> None:
     parser.add_argument("project", type=Path)
     parser.add_argument("story")
     parser.add_argument("episode")
+    parser.add_argument("--semantic-model", help="Opt in to paid OpenAI semantic proposals")
+    parser.add_argument("--cache-dir", type=Path, help="External semantic proposal cache")
+    parser.add_argument("--max-requests", type=int, default=1)
+    parser.add_argument("--review-file", type=Path, help="Operator decisions bound to snapshot")
     args = parser.parse_args()
+    if args.max_requests < 0:
+        parser.error("Request budget cannot be negative")
+    if args.semantic_model and args.cache_dir is None:
+        parser.error("Semantic mode requires an explicit external cache directory")
     source = args.project.resolve(strict=True)
     if not (source / "project.vscs").is_file():
         parser.error("Expected an existing project directory")
+    if args.cache_dir is not None and args.cache_dir.resolve().is_relative_to(source):
+        parser.error("Cache directory must be outside the source project")
     with tempfile.TemporaryDirectory(prefix="vscs-criticality-") as directory:
         root = Path(directory)
         copied = root / "project"
@@ -95,7 +112,30 @@ def main() -> None:
                 bindings.shots, bindings, services.require(ShotPlanningService)
             )
             snapshot = adapter.capture(args.story, args.episode)
-            print(json.dumps(asdict(snapshot), indent=2, ensure_ascii=False))
+            report = asdict(snapshot)
+            if args.semantic_model:
+                provider = OpenAICriticalityProvider(
+                    api_key=AICredentialStore().get_openai_api_key(), model=args.semantic_model
+                )
+                hybrid = propose_unresolved(
+                    snapshot, provider, args.cache_dir, max_requests=args.max_requests
+                )
+                adapter.assert_fresh(snapshot)
+                report["hybrid"] = json.loads(
+                    json.dumps(asdict(hybrid), default=lambda value: value.model_dump(mode="json"))
+                )
+            if args.review_file:
+                review = json.loads(args.review_file.read_text(encoding="utf-8-sig"))
+                if review["snapshot_fingerprint"] != snapshot.fingerprint:
+                    raise ValueError("Review belongs to a different evidence revision")
+                decisions = tuple(
+                    CriticalityReview(**{**item, "usage": AssetUsage(item["usage"])})
+                    for item in review["decisions"]
+                )
+                report["reviewed_assessments"] = [
+                    asdict(item) for item in adapter.review(snapshot, decisions)
+                ]
+            print(json.dumps(report, indent=2, ensure_ascii=False))
             projects.close()
 
 
