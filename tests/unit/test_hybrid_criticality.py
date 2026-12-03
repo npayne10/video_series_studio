@@ -26,7 +26,9 @@ OBJECTIVE = (
     "Keep the console and workstation visibly distinct, reveal the console controls clearly, "
     "and end on the console."
 )
-PURPOSE = "Establish the unoccupied inspection bay and conclude the automated diagnostics at the console."
+PURPOSE = (
+    "Establish the unoccupied inspection bay and conclude the automated diagnostics at the console."
+)
 
 
 def snapshot():
@@ -103,7 +105,9 @@ def proposals():
     return (
         proposal("console", "console", "required_action", ACTION, AssetUsage.PRIMARY),
         proposal("bay", "inspection bay", "narrative_purpose", PURPOSE, AssetUsage.PRIMARY),
-        proposal("workstation", "workstation", "production_objective", OBJECTIVE, AssetUsage.SECONDARY),
+        proposal(
+            "workstation", "workstation", "production_objective", OBJECTIVE, AssetUsage.SECONDARY
+        ),
     )
 
 

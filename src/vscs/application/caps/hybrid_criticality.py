@@ -120,12 +120,7 @@ def _candidates(snapshot: ProductionCriticalitySnapshot) -> tuple[SemanticCandid
             if len(bindings) != 1:
                 continue
             _, asset_id, name, scope, current, exempt = bindings[0]
-            if (
-                asset_id != assessment.asset_id
-                or scope != "visible_asset"
-                or not current
-                or exempt
-            ):
+            if asset_id != assessment.asset_id or scope != "visible_asset" or not current or exempt:
                 continue
             names = names_by_shot.get(original.shot_id, {})
             aliases = _aliases(name)
