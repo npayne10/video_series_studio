@@ -13,7 +13,7 @@ from vscs.application.caps.asset_criticality import (
     assess_asset_criticality,
 )
 from vscs.application.caps.authoritative_shot_text import ShotTextAuthorityError
-from vscs.application.caps.criticality_prominence import extract_prominence
+from vscs.application.caps.contextual_criticality import POLICY, interpret_composition, shot_fields
 from vscs.application.shots.service import ShotPlanningService
 from vscs.application.story.asset_resolver import (
     AssetBindingStatus,
@@ -33,6 +33,8 @@ class ProductionCriticalitySnapshot:
     warnings: tuple[str, ...]
     fingerprint: str
     reviewable_pairs: tuple[tuple[str, str], ...] = ()
+    shot_context: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    binding_context: tuple[tuple[str, str, str, str, bool, bool], ...] = ()
 
     @property
     def unresolved_pairs(self) -> tuple[tuple[str, str], ...]:
@@ -154,6 +156,9 @@ class ProductionCriticalityAdapter:
         for asset in assets:
             key = asset.name.strip().casefold()
             names[key] = names.get(key, 0) + 1
+        registered_names = tuple(sorted(asset.name for asset in assets))
+        shot_context: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+        binding_context: list[tuple[str, str, str, str, bool, bool]] = []
         reviewable: set[tuple[str, str]] = set()
         warnings: list[str] = []
         evidence: dict[str, list[AssetShotEvidence]] = {}
@@ -163,12 +168,15 @@ class ProductionCriticalityAdapter:
         if not selected or {shot.scene_id for shot in selected} != scene_ids:
             warnings.append("Episode has missing Scene or Shot coverage")
         payload: list[object] = [
+            POLICY,
+            registered_names,
             asdict(story),
             asdict(episode),
             [asdict(scene) for scene in sorted(scenes, key=lambda item: item.scene_id)],
         ]
         for shot in sorted(selected, key=lambda item: item.shot_id):
             current = self.shots.is_production_ready(shot)
+            shot_context.append((shot.shot_id, shot_fields(shot)))
             matched = legacy_by_id.get(shot.shot_id)
             if matched is not None and (
                 matched.scene_id != shot.scene_id or matched.sequence_number != shot.sequence_number
@@ -189,6 +197,16 @@ class ProductionCriticalityAdapter:
                 asset = registered[binding.asset_id]
                 name = asset.name.strip()
                 unique_name = bool(name) and names[name.casefold()] == 1
+                binding_context.append(
+                    (
+                        binding.binding_id,
+                        binding.asset_id,
+                        name,
+                        binding.visual_scope.value,
+                        current and upstream,
+                        exempt,
+                    )
+                )
                 revision = _fingerprint(
                     [
                         asdict(story),
@@ -201,6 +219,9 @@ class ProductionCriticalityAdapter:
                         exempt,
                         name,
                         unique_name,
+                        POLICY,
+                        registered_names,
+                        binding.expected_category.value,
                     ]
                 )
                 payload.append(revision)
@@ -236,7 +257,16 @@ class ProductionCriticalityAdapter:
                 if current and upstream:
                     reviewable.add((binding.asset_id, shot.shot_id))
                     if unique_name:
-                        for finding in extract_prominence(shot, name):
+                        interpretation = interpret_composition(
+                            shot,
+                            name,
+                            registered_names=registered_names,
+                            is_setting=binding.expected_category.value in {"location", "environment"},
+                        )
+                        warnings.extend(
+                            f"{binding.binding_id}: {warning}" for warning in interpretation.warnings
+                        )
+                        for finding in interpretation.findings:
                             evidence[binding.asset_id].append(
                                 AssetShotEvidence(
                                     asset_id=binding.asset_id,
@@ -255,7 +285,11 @@ class ProductionCriticalityAdapter:
                             )
                     else:
                         warnings.append(f"{binding.binding_id}: ambiguous canonical asset name")
-                if item.visible is None:
+                if not any(
+                    evidence_item.visible is not None
+                    for evidence_item in evidence[binding.asset_id]
+                    if evidence_item.shot_id == shot.shot_id
+                ):
                     warnings.append(f"{binding.binding_id}: visibility not established")
             if matched is not None:
                 bound = {binding.asset_id for binding in linked}
@@ -282,6 +316,8 @@ class ProductionCriticalityAdapter:
             tuple(warnings),
             fingerprint,
             tuple(sorted(reviewable)),
+            tuple(shot_context),
+            tuple(binding_context),
         )
 
     def review(
