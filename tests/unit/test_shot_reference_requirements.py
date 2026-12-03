@@ -52,7 +52,11 @@ def snapshot():
         assessment("unknown", "shot", AssetUsage.UNKNOWN, None),
     )
     return ProductionCriticalitySnapshot(
-        "story", "episode", assessments, (), "fingerprint",
+        "story",
+        "episode",
+        assessments,
+        (),
+        "fingerprint",
         shot_context=(("shot", (("required_action", ACTION),)),),
     )
 
@@ -102,27 +106,40 @@ def test_missing_shot_not_erased():
     original = snapshot()
     evidence = original.assessments[0].shots[0].evidence
     aggregate = assess_asset_criticality(
-        asset_id="console", scope_id="scope", evidence=evidence,
+        asset_id="console",
+        scope_id="scope",
+        evidence=evidence,
         expected_shot_ids=("shot", "missing"),
     )
     result = build_requirements(original, (aggregate,), ())
-    assert any(item.shot_id == "missing" and item.action is ReferenceAction.REVIEW for item in result)
+    assert any(
+        item.shot_id == "missing" and item.action is ReferenceAction.REVIEW for item in result
+    )
     assert aggregate.highest_evidenced_class is AssetCriticality.FEATURED
 
 
 def test_current_library_coverage_and_stale_lineage(tmp_path):
     master = ReferenceLibraryEntry(
-        reference_record_id=1, asset_id="console", reference_id="master",
-        family=CanonicalReferenceFamily.MASTER, view=VIEW.MASTER,
+        reference_record_id=1,
+        asset_id="console",
+        reference_id="master",
+        family=CanonicalReferenceFamily.MASTER,
+        view=VIEW.MASTER,
         origin=CanonicalReferenceOrigin.CHATGPT_MASTER,
-        lifecycle=CanonicalReferenceLifecycle.LOCKED, approved_by="operator",
+        lifecycle=CanonicalReferenceLifecycle.LOCKED,
+        approved_by="operator",
     )
     derived = ReferenceLibraryEntry(
-        reference_record_id=2, asset_id="console", reference_id="front",
-        family=CanonicalReferenceFamily.PRODUCTION_VIEW, view=VIEW.FRONT,
+        reference_record_id=2,
+        asset_id="console",
+        reference_id="front",
+        family=CanonicalReferenceFamily.PRODUCTION_VIEW,
+        view=VIEW.FRONT,
         origin=CanonicalReferenceOrigin.VSCS_DERIVED,
-        lifecycle=CanonicalReferenceLifecycle.APPROVED, parent_reference_id="master",
-        source_master_version="1", approved_by="operator",
+        lifecycle=CanonicalReferenceLifecycle.APPROVED,
+        parent_reference_id="master",
+        source_master_version="1",
+        approved_by="operator",
     )
     store = ReferenceLibraryStore(tmp_path)
     store.save(ReferenceLibrarySnapshot(entries=(master, derived)))
@@ -133,9 +150,13 @@ def test_current_library_coverage_and_stale_lineage(tmp_path):
         path = tmp_path / filename
         path.write_bytes(b"reference image")
         record = MagicMock(
-            cap_id=9, status=CanonicalReferenceStatus.APPROVED,
+            cap_id=9,
+            status=CanonicalReferenceStatus.APPROVED,
             reference_type=CanonicalReferenceType.IMAGE,
-            locked=True, approved_by="operator", version="1", file_path=path,
+            locked=True,
+            approved_by="operator",
+            version="1",
+            file_path=path,
         )
         records[record_id] = record
     refs.get.side_effect = records.__getitem__
