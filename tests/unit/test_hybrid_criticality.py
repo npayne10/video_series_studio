@@ -131,14 +131,17 @@ def test_actual_production_batch_and_cache(tmp_path):
     assert changed.cache_hits == 0
 
 
-@pytest.mark.parametrize("change", [
-    {"asset_id": "ship"},
-    {"shot_id": "other"},
-    {"alias": "workstation"},
-    {"excerpt": "invented console excerpt"},
-    {"field": "wrong"},
-    {"usage": AssetUsage.CONTEXT_ONLY},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"asset_id": "ship"},
+        {"shot_id": "other"},
+        {"alias": "workstation"},
+        {"excerpt": "invented console excerpt"},
+        {"field": "wrong"},
+        {"usage": AssetUsage.CONTEXT_ONLY},
+    ],
+)
 def test_reject_untrusted_proposal(tmp_path, change):
     provider = Provider((proposals()[0].model_copy(update=change),))
     result = propose_unresolved(snapshot(), provider, tmp_path)

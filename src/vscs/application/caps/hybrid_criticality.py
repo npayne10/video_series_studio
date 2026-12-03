@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from vscs.application.caps.asset_criticality import (
     AssetCriticality,
@@ -158,9 +158,7 @@ def _cached(path: Path) -> SemanticResponse | None:
 
 def _store(path: Path, response: SemanticResponse) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False
-    ) as temporary:
+    with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as temporary:
         temporary.write(response.model_dump_json())
         temporary_path = Path(temporary.name)
     try:
