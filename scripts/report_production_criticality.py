@@ -18,10 +18,13 @@ from vscs.application.caps.production_criticality import (
     CriticalityReview,
     ProductionCriticalityAdapter,
 )
+from vscs.application.caps.reference_service import CanonicalReferenceService
+from vscs.application.caps.shot_reference_requirements import ViewRequest, plan_shot_references
 from vscs.application.projects import ProjectService
 from vscs.application.shots import ShotPlanningService
 from vscs.application.story.bootstrap import register_governed_asset_resolution
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
+from vscs.domain.caps import CanonicalReferenceView
 from vscs.domain.projects import ProjectMetadata
 from vscs.infrastructure.ai.credentials import AICredentialStore
 from vscs.infrastructure.ai.criticality_provider import OpenAICriticalityProvider
@@ -71,7 +74,10 @@ def main() -> None:
     parser.add_argument("--cache-dir", type=Path, help="External semantic proposal cache")
     parser.add_argument("--max-requests", type=int, default=1)
     parser.add_argument("--review-file", type=Path, help="Operator decisions bound to snapshot")
+    parser.add_argument("--reference-requirements", action="store_true")
     args = parser.parse_args()
+    if args.reference_requirements and not args.review_file:
+        parser.error("Reference requirements require an evidence-bound review file")
     if args.max_requests < 0:
         parser.error("Request budget cannot be negative")
     if args.semantic_model and args.cache_dir is None:
@@ -135,6 +141,21 @@ def main() -> None:
                 report["reviewed_assessments"] = [
                     asdict(item) for item in adapter.review(snapshot, decisions)
                 ]
+                if args.reference_requirements:
+                    view_requests = tuple(
+                        ViewRequest(**{**item, "view": CanonicalReferenceView(item["view"])})
+                        for item in review.get("view_requests", [])
+                    )
+                    report["reference_requirements"] = asdict(
+                        plan_shot_references(
+                            adapter,
+                            snapshot,
+                            decisions,
+                            view_requests,
+                            source,
+                            services.require(CanonicalReferenceService),
+                        )
+                    )
             print(json.dumps(report, indent=2, ensure_ascii=False))
             projects.close()
 
