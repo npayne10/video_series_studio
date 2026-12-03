@@ -261,10 +261,12 @@ class ProductionCriticalityAdapter:
                             shot,
                             name,
                             registered_names=registered_names,
-                            is_setting=binding.expected_category.value in {"location", "environment"},
+                            is_setting=binding.expected_category.value
+                            in {"location", "environment"},
                         )
                         warnings.extend(
-                            f"{binding.binding_id}: {warning}" for warning in interpretation.warnings
+                            f"{binding.binding_id}: {warning}"
+                            for warning in interpretation.warnings
                         )
                         for finding in interpretation.findings:
                             evidence[binding.asset_id].append(
