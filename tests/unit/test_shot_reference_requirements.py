@@ -119,7 +119,7 @@ def test_current_library_coverage_and_stale_lineage(tmp_path):
     )
     derived = ReferenceLibraryEntry(
         reference_record_id=2, asset_id="console", reference_id="front",
-        family=CanonicalReferenceFamily.STANDARD, view=VIEW.FRONT,
+        family=CanonicalReferenceFamily.PRODUCTION_VIEW, view=VIEW.FRONT,
         origin=CanonicalReferenceOrigin.VSCS_DERIVED,
         lifecycle=CanonicalReferenceLifecycle.APPROVED, parent_reference_id="master",
         source_master_version="1", approved_by="operator",
