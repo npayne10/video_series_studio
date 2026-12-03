@@ -16,7 +16,10 @@ from vscs.application.caps.production_criticality import (
     ProductionCriticalitySnapshot,
 )
 from vscs.application.caps.reference_library import ReferenceLibraryStore
-from vscs.application.caps.reference_service import CanonicalReferenceError, CanonicalReferenceService
+from vscs.application.caps.reference_service import (
+    CanonicalReferenceError,
+    CanonicalReferenceService,
+)
 from vscs.application.caps.service import CAPError
 from vscs.domain.caps import CanonicalReferenceStatus, CanonicalReferenceType
 from vscs.domain.caps.production_contract import (
