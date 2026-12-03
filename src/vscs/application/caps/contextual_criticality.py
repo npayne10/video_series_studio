@@ -117,7 +117,9 @@ def interpret_composition(
             ):
                 continue
             for pattern, usage in rules:
-                if re.search(r"(?<!\w)" + pattern, excerpt, re.IGNORECASE):
-                    if not any(item.field == field and item.excerpt == excerpt for item in findings):
-                        findings.append(ProminenceFinding(field, excerpt, usage))
+                if not re.search(r"(?<!\w)" + pattern, excerpt, re.IGNORECASE):
+                    continue
+                finding = ProminenceFinding(field, excerpt, usage)
+                if finding not in findings:
+                    findings.append(finding)
     return ContextualInterpretation(tuple(findings))
