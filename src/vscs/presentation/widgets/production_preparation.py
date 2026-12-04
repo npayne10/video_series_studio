@@ -103,7 +103,7 @@ class CinematicObservationDialog(QDialog):
                 path, asset_id=item.asset_id, category=category
             )
         tech = QLabel(
-            f"Local technical evidence: {technical.width} × {technical.height}; "
+            f"Local technical evidence: {technical.width} x {technical.height}; "
             f"{technical.decision.value}. "
             + "; ".join(technical.warnings)
             + " (advisory, not an automatic visual pass)",
@@ -123,6 +123,13 @@ class CinematicObservationDialog(QDialog):
         root.addWidget(context)
         root.addWidget(QLabel("Review the actual image against the shot. Unknown is the default."))
         self.findings: dict[Criterion, tuple[QComboBox, QLineEdit]] = {}
+        prior = next(
+            (review for review in assessment.visual_reviews.reviews
+             if (review.asset_id, review.shot_id, review.view, review.orientation, review.reference_id)
+             == (item.asset_id, item.shot_id, item.view, item.orientation, reference.reference_id)),
+            None,
+        )
+        previous = {obs.criterion: obs for obs in prior.observations} if prior else {}
         form = QFormLayout()
         for criterion in Criterion:
             choice = QComboBox(self)
@@ -139,6 +146,20 @@ class CinematicObservationDialog(QDialog):
             row.addWidget(note, 1)
             form.addRow(criterion.value.title(), row)
             self.findings[criterion] = choice, note
+            observation = previous.get(criterion)
+            if observation is not None:
+                index = {
+                    Finding.UNKNOWN: 0, Finding.PASS: 1, Finding.MINOR: 2,
+                    Finding.MATERIAL: 3, Finding.NOT_APPLICABLE: 6,
+                }[observation.finding]
+                if observation.violates_explicit_requirement:
+                    index = 5
+                elif observation.affects_continuity:
+                    index = 4
+                elif observation.affects_shot:
+                    index = 3
+                choice.setCurrentIndex(index)
+                note.setText(observation.explanation)
         root.addLayout(form)
         self.confirm = QCheckBox("I inspected this reference and confirm these observations.", self)
         root.addWidget(self.confirm)
@@ -255,7 +276,8 @@ class ProductionPreparationDialog(QDialog):
         self.classify_button = QPushButton("Review classification…", self)
         self.view_button = QPushButton("Review viewpoint…", self)
         self.visual_button = QPushButton("Inspect / review image…", self)
-        for button in (self.classify_button, self.view_button, self.visual_button):
+        self.cap_button = QPushButton("Open CAP preparation…", self)
+        for button in (self.classify_button, self.view_button, self.visual_button, self.cap_button):
             actions.addWidget(button)
         root.addLayout(actions)
         self.detail = QPlainTextEdit(self)
@@ -271,6 +293,7 @@ class ProductionPreparationDialog(QDialog):
         self.classify_button.clicked.connect(self._classify)
         self.view_button.clicked.connect(self._view)
         self.visual_button.clicked.connect(self._visual)
+        self.cap_button.clicked.connect(self._open_cap)
         self.table.itemSelectionChanged.connect(self._selection)
         self.refresh()
 
@@ -339,6 +362,9 @@ class ProductionPreparationDialog(QDialog):
             current and item and item.view is not None and item.classification
             and item.action in {WorkAction.REVIEW, WorkAction.CORRECT, WorkAction.REUSE, WorkAction.DEFER}
             and any(ref.asset_id == item.asset_id for ref in current.references.coverage)
+        ))
+        self.cap_button.setEnabled(bool(
+            item and item.action in {WorkAction.PREPARE, WorkAction.CORRECT}
         ))
         self.import_button.setEnabled(current is not None)
         self.cache_button.setEnabled(bool(current and current.unresolved_pairs))
@@ -518,5 +544,40 @@ class ProductionPreparationDialog(QDialog):
             )
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._render(self.service.save_visual(current, dialog.review()))
+        except Exception as exc:
+            self._error(exc)
+
+    def _open_cap(self) -> None:
+        current, item = self.current, self._selected()
+        if current is None or item is None or item.action not in {
+            WorkAction.PREPARE, WorkAction.CORRECT
+        }:
+            return
+        try:
+            self.service.assert_current(current)
+            from vscs.presentation.widgets.cap_manager import CAPManagerWidget
+
+            manager = next(
+                (
+                    widget
+                    for widget in self.window().findChildren(CAPManagerWidget)
+                ),
+                None,
+            )
+            # A modal resolver may not own the main CAP manager; walk ancestors.
+            parent = self.parentWidget()
+            while manager is None and parent is not None:
+                manager = parent.findChild(CAPManagerWidget)
+                parent = parent.parentWidget()
+            if manager is None:
+                QMessageBox.information(
+                    self, "CAP preparation",
+                    f"Open {item.asset_id} in the CAP Manager using the existing governed workflow. "
+                    "No correction or generation has been authorized.",
+                )
+                return
+            if not manager.open_profile(item.asset_id):
+                QMessageBox.information(self, "CAP preparation", "CAP not found; prepare it in CAP Manager.")
+            self.refresh()
         except Exception as exc:
             self._error(exc)

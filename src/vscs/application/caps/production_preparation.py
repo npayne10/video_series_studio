@@ -62,14 +62,18 @@ class PreparationAssessment:
 
     @property
     def unresolved_pairs(self) -> tuple[tuple[str, str], ...]:
-        return tuple(
-            sorted(
-                (item.asset_id, shot.evidence[0].shot_id)
-                for item in self.classifications
-                for shot in item.shots
-                if shot.review_required
-            )
+        pairs = {
+            (item.asset_id, shot.evidence[0].shot_id)
+            for item in self.classifications
+            for shot in item.shots
+            if shot.review_required
+        }
+        pairs.update(
+            (item.asset_id, shot_id)
+            for item in self.classifications
+            for shot_id in item.missing_shot_ids
         )
+        return tuple(sorted(pairs))
 
 
 class CacheOnlyProvider:
