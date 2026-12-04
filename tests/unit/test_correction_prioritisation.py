@@ -98,7 +98,9 @@ def reviewed(refs, *, continuity=False, explicit=False, material=True):
                 explanation="Controlled operator observation for regression.",
                 affects_shot=primary and material and criterion is Criterion.DETAIL,
                 affects_continuity=primary and continuity and criterion is Criterion.DETAIL,
-                violates_explicit_requirement=primary and explicit and criterion is Criterion.DETAIL,
+                violates_explicit_requirement=primary
+                and explicit
+                and criterion is Criterion.DETAIL,
             )
             for criterion in Criterion
         )
