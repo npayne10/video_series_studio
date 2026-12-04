@@ -140,9 +140,11 @@ def _bound_reference(
     if requirement.view is CanonicalReferenceView.MASTER:
         if reference.view is not CanonicalReferenceView.MASTER:
             raise ValueError("MASTER requirement must use the approved MASTER")
-    elif requirement.action is ReferenceAction.REUSE:
-        if reference.reference_id not in requirement.reference_ids:
-            raise ValueError("Review reference is outside required approved coverage")
+    elif (
+        requirement.action is ReferenceAction.REUSE
+        and reference.reference_id not in requirement.reference_ids
+    ):
+        raise ValueError("Review reference is outside required approved coverage")
     if requirement.action in {ReferenceAction.NONE, ReferenceAction.OPTIONAL}:
         raise ValueError("No dedicated visual review required for this requirement")
     if requirement.classification is None or requirement.action is ReferenceAction.REQUIRED:
