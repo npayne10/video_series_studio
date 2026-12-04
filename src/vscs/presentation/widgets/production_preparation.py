@@ -263,6 +263,7 @@ class CinematicObservationDialog(QDialog):
     def _propose(self, live: bool) -> None:
         try:
             provider = CacheOnlyVisualProvider(self.model)
+
             def request(provider: VisualProvider, *, live: bool = False) -> VisualProposalResult:
                 return self.service.propose_visual(
                     self.assessment,
