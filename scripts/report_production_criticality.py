@@ -18,6 +18,10 @@ from vscs.application.caps.production_criticality import (
     CriticalityReview,
     ProductionCriticalityAdapter,
 )
+from vscs.application.caps.proportional_cinematic_acceptance import (
+    CinematicReviewFile,
+    assess_cinematic,
+)
 from vscs.application.caps.reference_service import CanonicalReferenceService
 from vscs.application.caps.shot_reference_requirements import ViewRequest, plan_shot_references
 from vscs.application.projects import ProjectService
@@ -75,7 +79,13 @@ def main() -> None:
     parser.add_argument("--max-requests", type=int, default=1)
     parser.add_argument("--review-file", type=Path, help="Operator decisions bound to snapshot")
     parser.add_argument("--reference-requirements", action="store_true")
+    parser.add_argument("--cinematic-acceptance", action="store_true")
+    parser.add_argument("--cinematic-review-file", type=Path)
     args = parser.parse_args()
+    if args.cinematic_acceptance and not args.reference_requirements:
+        parser.error("Cinematic acceptance requires current reference requirements")
+    if args.cinematic_review_file and not args.cinematic_acceptance:
+        parser.error("Cinematic review file requires cinematic acceptance mode")
     if args.reference_requirements and not args.review_file:
         parser.error("Reference requirements require an evidence-bound review file")
     if args.max_requests < 0:
@@ -146,16 +156,30 @@ def main() -> None:
                         ViewRequest(**{**item, "view": CanonicalReferenceView(item["view"])})
                         for item in review.get("view_requests", [])
                     )
-                    report["reference_requirements"] = asdict(
-                        plan_shot_references(
-                            adapter,
-                            snapshot,
-                            decisions,
-                            view_requests,
-                            source,
-                            services.require(CanonicalReferenceService),
-                        )
+                    reference_report = plan_shot_references(
+                        adapter,
+                        snapshot,
+                        decisions,
+                        view_requests,
+                        source,
+                        services.require(CanonicalReferenceService),
                     )
+                    report["reference_requirements"] = asdict(reference_report)
+                    if args.cinematic_acceptance:
+                        cinematic_review = (
+                            CinematicReviewFile.model_validate_json(
+                                args.cinematic_review_file.read_text(encoding="utf-8-sig")
+                            )
+                            if args.cinematic_review_file
+                            else None
+                        )
+                        cinematic = assess_cinematic(reference_report, cinematic_review)
+                        report["cinematic_acceptance"] = json.loads(
+                            json.dumps(
+                                asdict(cinematic),
+                                default=lambda value: value.model_dump(mode="json"),
+                            )
+                        )
             print(json.dumps(report, indent=2, ensure_ascii=False))
             projects.close()
 
