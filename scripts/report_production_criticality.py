@@ -163,7 +163,14 @@ def main() -> None:
                 ]
                 if args.reference_requirements:
                     view_requests = tuple(
-                        ViewRequest(**{**item, "view": CanonicalReferenceView(item["view"])})
+                        ViewRequest(
+                            **{
+                                **item,
+                                "view": CanonicalReferenceView(item["view"])
+                                if item["view"] is not None
+                                else None,
+                            }
+                        )
                         for item in review.get("view_requests", [])
                     )
                     reference_report = plan_shot_references(

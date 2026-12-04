@@ -55,7 +55,7 @@ class ViewRequest:
 
     asset_id: str
     shot_id: str
-    view: CanonicalReferenceView
+    view: CanonicalReferenceView | None
     field: str
     excerpt: str
     reviewer: str
@@ -174,6 +174,7 @@ def _view_evidence(snapshot: ProductionCriticalitySnapshot, request: ViewRequest
     fields = dict(snapshot.shot_context).get(request.shot_id, ())
     return (
         request.view is not CanonicalReferenceView.MASTER
+        and (request.view is not None or not request.orientation)
         and bool(request.reviewer.strip() and request.reason.strip() and request.excerpt.strip())
         and any(field == request.field and request.excerpt in text for field, text in fields)
     )
@@ -202,7 +203,9 @@ def build_requirements(
     for request in view_requests:
         pair = (request.asset_id, request.shot_id)
         if not _view_evidence(snapshot, request) or any(
-            existing.view is request.view and existing.orientation == request.orientation
+            existing.view is None
+            or request.view is None
+            or (existing.view is request.view and existing.orientation == request.orientation)
             for existing in requests.get(pair, [])
         ):
             raise ValueError("View request requires current unique shot evidence and review")
@@ -274,6 +277,8 @@ def build_requirements(
                 )
             )
             for request in views:
+                if request.view is None:
+                    continue
                 ids = tuple(
                     item.reference_id
                     for item in coverage
