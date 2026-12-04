@@ -39,7 +39,16 @@ from vscs.application.caps.shot_reference_requirements import (
     ViewRequest,
     plan_shot_references,
 )
+from vscs.application.caps.visual_proposals import (
+    BoundVisualProposal,
+    VisualContext,
+    VisualProposalResult,
+    VisualProvider,
+    proposal_fingerprint,
+    validate_proposal,
+)
 from vscs.application.story.asset_resolver import GovernedAssetResolutionService
+from vscs.domain.caps import CanonicalReferenceView
 
 
 class PlanningReviews(BaseModel):
@@ -262,6 +271,57 @@ class ProductionPreparationService:
         )
         self.assert_current(previous)
         return result
+
+    def propose_visual(
+        self,
+        previous: PreparationAssessment,
+        reference: ApprovedCoverage,
+        *,
+        asset_id: str,
+        shot_id: str,
+        view: CanonicalReferenceView | None,
+        orientation: str,
+        technical_summary: str,
+        provider: VisualProvider,
+        allow_one_request: bool = False,
+    ) -> VisualProposalResult:
+        self.assert_current(previous)
+        matches = tuple(
+            item for item in previous.references.requirements
+            if (item.asset_id, item.shot_id, item.view, item.orientation)
+            == (asset_id, shot_id, view, orientation)
+        )
+        if len(matches) != 1:
+            raise ValueError("Visual proposal requires a unique current shot requirement")
+        name = next(
+            (item[2] for item in previous.snapshot.binding_context if item[1] == asset_id),
+            asset_id,
+        )
+        context = VisualContext(
+            previous.references.fingerprint, matches[0], reference, name,
+            dict(previous.snapshot.shot_context).get(shot_id, ()), technical_summary,
+        )
+        image = self.image_bytes(previous, reference)
+        fingerprint = proposal_fingerprint(context, image, provider.identity)
+        path = self._path(f"proposal-{fingerprint}.json")
+        if path.exists():
+            cached = BoundVisualProposal.model_validate_json(path.read_text(encoding="utf-8"))
+            if cached.fingerprint != fingerprint or cached.provider != provider.identity:
+                raise ValueError("Cached visual proposal revision mismatch")
+            validate_proposal(context, cached.proposal)
+            self.assert_current(previous)
+            return VisualProposalResult(cached, 0, 1)
+        if not allow_one_request:
+            return VisualProposalResult(None, 0, 0)
+        try:
+            proposal = provider.propose(context, image)
+        except Exception as exc:
+            raise RuntimeError(f"Visual provider failed ({type(exc).__name__}); no automatic retry") from None
+        validate_proposal(context, proposal)
+        self.assert_current(previous)
+        bound = BoundVisualProposal(fingerprint=fingerprint, provider=provider.identity, proposal=proposal)
+        self._save(path, bound)
+        return VisualProposalResult(bound, 1, 0)
 
     def image_bytes(self, previous: PreparationAssessment, reference: ApprovedCoverage) -> bytes:
         self._check_root()

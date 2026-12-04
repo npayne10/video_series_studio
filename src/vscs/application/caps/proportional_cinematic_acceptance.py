@@ -76,6 +76,8 @@ class CinematicReview(BaseModel):
     reference_version: str
     reviewer: str = Field(min_length=1)
     observations: tuple[VisualObservation, ...]
+    proposal_fingerprint: str = ""
+    proposal_provider: str = ""
 
 
 class CinematicReviewFile(BaseModel):
