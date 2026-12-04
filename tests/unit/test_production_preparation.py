@@ -55,7 +55,14 @@ def fixture(tmp_path):
         ScenePlan("scene", "episode", 1, "Scene", "Scope", "Objective", 18, "Setting", ("Event",)),
     )
     shot = ShotPlan(
-        "shot", "scene", 1, "Title", "", "", 18, "The console is mentioned.",
+        "shot",
+        "scene",
+        1,
+        "Title",
+        "",
+        "",
+        18,
+        "The console is mentioned.",
         status=ShotPlanStatus.READY,
     )
     shots.list_plans.return_value = (shot,)
@@ -64,8 +71,14 @@ def fixture(tmp_path):
     legacy.list_shots.return_value = ()
     bindings.list_bindings.return_value = (
         ShotAssetBinding(
-            "binding", "shot", 1, "Prop", "Requirement", AssetCategory.PROP,
-            asset_id="asset", status=AssetBindingStatus.READY,
+            "binding",
+            "shot",
+            1,
+            "Prop",
+            "Requirement",
+            AssetCategory.PROP,
+            asset_id="asset",
+            status=AssetBindingStatus.READY,
         ),
     )
     bindings.browser.assets.list.return_value = (
@@ -80,15 +93,23 @@ def fixture(tmp_path):
     image.fill(0xFF888888)
     assert image.save(str(path))
     refs.get.return_value = MagicMock(
-        cap_id=9, status=CanonicalReferenceStatus.APPROVED,
-        reference_type=CanonicalReferenceType.IMAGE, locked=True,
-        approved_by="operator", version="1", file_path=path,
+        cap_id=9,
+        status=CanonicalReferenceStatus.APPROVED,
+        reference_type=CanonicalReferenceType.IMAGE,
+        locked=True,
+        approved_by="operator",
+        version="1",
+        file_path=path,
     )
     master = ReferenceLibraryEntry(
-        reference_record_id=1, asset_id="asset", reference_id="master",
-        family=CanonicalReferenceFamily.MASTER, view=CanonicalReferenceView.MASTER,
+        reference_record_id=1,
+        asset_id="asset",
+        reference_id="master",
+        family=CanonicalReferenceFamily.MASTER,
+        view=CanonicalReferenceView.MASTER,
         origin=CanonicalReferenceOrigin.CHATGPT_MASTER,
-        lifecycle=CanonicalReferenceLifecycle.LOCKED, approved_by="operator",
+        lifecycle=CanonicalReferenceLifecycle.LOCKED,
+        approved_by="operator",
     )
     store = ReferenceLibraryStore(tmp_path)
     store.save(ReferenceLibrarySnapshot(entries=(master,)))
@@ -98,22 +119,29 @@ def fixture(tmp_path):
 def classify(service, current):
     return service.save_classification(
         current,
-        CriticalityReview("asset", "shot", "operator", "Visible primary console", AssetUsage.PRIMARY, True),
+        CriticalityReview(
+            "asset", "shot", "operator", "Visible primary console", AssetUsage.PRIMARY, True
+        ),
     )
 
 
 def review(current, finding=Finding.MINOR):
     ref = current.references.coverage[0]
     return CinematicReview(
-        asset_id="asset", shot_id="shot", view=CanonicalReferenceView.MASTER,
-        reference_id=ref.reference_id, reference_version=ref.version,
-        image_sha256=ref.sha256, reviewer="operator",
+        asset_id="asset",
+        shot_id="shot",
+        view=CanonicalReferenceView.MASTER,
+        reference_id=ref.reference_id,
+        reference_version=ref.version,
+        image_sha256=ref.sha256,
+        reviewer="operator",
         observations=tuple(
             VisualObservation(
                 criterion=criterion,
                 finding=finding if criterion is Criterion.DETAIL else Finding.PASS,
                 explanation="Controlled regression observation.",
-                affects_shot=False, affects_continuity=False,
+                affects_shot=False,
+                affects_continuity=False,
                 violates_explicit_requirement=False,
             )
             for criterion in Criterion
@@ -174,8 +202,15 @@ def test_viewpoint_dismissal_is_reviewed_and_persistent(tmp_path):
     assert any(item.view is None for item in current.references.requirements)
     result = service.save_view(
         current,
-        ViewRequest("asset", "shot", None, "required_action", action, "operator",
-                    "The viewpoint applies to another asset."),
+        ViewRequest(
+            "asset",
+            "shot",
+            None,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies to another asset.",
+        ),
     )
     assert all(item.view is not None for item in result.references.requirements)
     assert result == service.assess("story", "episode")

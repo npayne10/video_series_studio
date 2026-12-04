@@ -263,9 +263,7 @@ class ProductionPreparationService:
         self.assert_current(previous)
         return result
 
-    def image_bytes(
-        self, previous: PreparationAssessment, reference: ApprovedCoverage
-    ) -> bytes:
+    def image_bytes(self, previous: PreparationAssessment, reference: ApprovedCoverage) -> bytes:
         self._check_root()
         if reference not in previous.references.coverage:
             raise ValueError("Image is outside approved coverage")

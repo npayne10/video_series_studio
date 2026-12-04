@@ -463,7 +463,10 @@ class GovernedAssetResolverDialog(QDialog):
             if episode is None:
                 raise ValueError("Episode is unavailable")
             dialog = ProductionPreparationDialog(
-                ProductionPreparationService(self.service), episode.story_id, episode.episode_id, self
+                ProductionPreparationService(self.service),
+                episode.story_id,
+                episode.episode_id,
+                self,
             )
             dialog.exec()
         except Exception as exc:

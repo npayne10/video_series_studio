@@ -77,9 +77,14 @@ class CinematicObservationDialog(QDialog):
             raise ValueError("Unable to decode approved reference; investigate the image")
         self.image = QLabel(self)
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image.setPixmap(pixmap.scaled(
-            850, 360, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        ))
+        self.image.setPixmap(
+            pixmap.scaled(
+                850,
+                360,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
         scroll = QScrollArea(self)
         scroll.setWidget(self.image)
         scroll.setWidgetResizable(True)
@@ -88,8 +93,12 @@ class CinematicObservationDialog(QDialog):
         full.setCheckable(True)
         full.toggled.connect(
             lambda checked: self.image.setPixmap(
-                pixmap if checked else pixmap.scaled(
-                    850, 360, Qt.AspectRatioMode.KeepAspectRatio,
+                pixmap
+                if checked
+                else pixmap.scaled(
+                    850,
+                    360,
+                    Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 )
             )
@@ -124,9 +133,24 @@ class CinematicObservationDialog(QDialog):
         root.addWidget(QLabel("Review the actual image against the shot. Unknown is the default."))
         self.findings: dict[Criterion, tuple[QComboBox, QLineEdit]] = {}
         prior = next(
-            (review for review in assessment.visual_reviews.reviews
-             if (review.asset_id, review.shot_id, review.view, review.orientation, review.reference_id)
-             == (item.asset_id, item.shot_id, item.view, item.orientation, reference.reference_id)),
+            (
+                review
+                for review in assessment.visual_reviews.reviews
+                if (
+                    review.asset_id,
+                    review.shot_id,
+                    review.view,
+                    review.orientation,
+                    review.reference_id,
+                )
+                == (
+                    item.asset_id,
+                    item.shot_id,
+                    item.view,
+                    item.orientation,
+                    reference.reference_id,
+                )
+            ),
             None,
         )
         previous = {obs.criterion: obs for obs in prior.observations} if prior else {}
@@ -134,9 +158,13 @@ class CinematicObservationDialog(QDialog):
         for criterion in Criterion:
             choice = QComboBox(self)
             for label in (
-                "Unknown", "Pass", "Minor — no shot, continuity or requirement impact",
-                "Material — shot impact", "Material — continuity impact",
-                "Material — explicit requirement violation", "Not applicable",
+                "Unknown",
+                "Pass",
+                "Minor — no shot, continuity or requirement impact",
+                "Material — shot impact",
+                "Material — continuity impact",
+                "Material — explicit requirement violation",
+                "Not applicable",
             ):
                 choice.addItem(label)
             note = QLineEdit(self)
@@ -149,8 +177,11 @@ class CinematicObservationDialog(QDialog):
             observation = previous.get(criterion)
             if observation is not None:
                 index = {
-                    Finding.UNKNOWN: 0, Finding.PASS: 1, Finding.MINOR: 2,
-                    Finding.MATERIAL: 3, Finding.NOT_APPLICABLE: 6,
+                    Finding.UNKNOWN: 0,
+                    Finding.PASS: 1,
+                    Finding.MINOR: 2,
+                    Finding.MATERIAL: 3,
+                    Finding.NOT_APPLICABLE: 6,
                 }[observation.finding]
                 if observation.violates_explicit_requirement:
                     index = 5
@@ -190,8 +221,13 @@ class CinematicObservationDialog(QDialog):
             if index == 0:
                 continue
             finding = (
-                Finding.PASS if index == 1 else Finding.MINOR if index == 2
-                else Finding.NOT_APPLICABLE if index == 6 else Finding.MATERIAL
+                Finding.PASS
+                if index == 1
+                else Finding.MINOR
+                if index == 2
+                else Finding.NOT_APPLICABLE
+                if index == 6
+                else Finding.MATERIAL
             )
             explanation = note.text().strip()
             if len(explanation) < 12:
@@ -258,7 +294,10 @@ class ProductionPreparationDialog(QDialog):
         self.cache_button = QPushButton("Read cached proposals", self)
         self.semantic_button = QPushButton("Request semantic proposals…", self)
         for button in (
-            self.refresh_button, self.import_button, self.cache_button, self.semantic_button
+            self.refresh_button,
+            self.import_button,
+            self.cache_button,
+            self.semantic_button,
         ):
             toolbar.addWidget(button)
         root.addLayout(toolbar)
@@ -320,15 +359,17 @@ class ProductionPreparationDialog(QDialog):
         self.table.setRowCount(len(items))
         names = {item[1]: item[2] for item in current.snapshot.binding_context}
         for row, item in enumerate(items):
-            for col, value in enumerate((
-                item.priority.value,
-                f"{item.asset_id} — {names.get(item.asset_id, '')}",
-                item.shot_id,
-                item.classification.value if item.classification else "?",
-                item.orientation or (item.view.value if item.view else "—"),
-                item.action.value.replace("_", " "),
-                item.next_step,
-            )):
+            for col, value in enumerate(
+                (
+                    item.priority.value,
+                    f"{item.asset_id} — {names.get(item.asset_id, '')}",
+                    item.shot_id,
+                    item.classification.value if item.classification else "?",
+                    item.orientation or (item.view.value if item.view else "—"),
+                    item.action.value.replace("_", " "),
+                    item.next_step,
+                )
+            ):
                 self.table.setItem(row, col, QTableWidgetItem(value))
         self.table.resizeColumnsToContents()
         self.status.setText(
@@ -350,22 +391,38 @@ class ProductionPreparationDialog(QDialog):
     def _selection(self) -> None:
         item = self._selected()
         current = self.current
-        self.classify_button.setEnabled(bool(
-            current and item and (item.asset_id, item.shot_id) in current.snapshot.unresolved_pairs
-            and (item.asset_id, item.shot_id) in current.snapshot.reviewable_pairs
-        ))
-        self.view_button.setEnabled(bool(
-            current and item and item.classification and item.classification.value != "E"
-            and item.view is None and item.action is WorkAction.REVIEW
-        ))
-        self.visual_button.setEnabled(bool(
-            current and item and item.view is not None and item.classification
-            and item.action in {WorkAction.REVIEW, WorkAction.CORRECT, WorkAction.REUSE, WorkAction.DEFER}
-            and any(ref.asset_id == item.asset_id for ref in current.references.coverage)
-        ))
-        self.cap_button.setEnabled(bool(
-            item and item.action in {WorkAction.PREPARE, WorkAction.CORRECT}
-        ))
+        self.classify_button.setEnabled(
+            bool(
+                current
+                and item
+                and (item.asset_id, item.shot_id) in current.snapshot.unresolved_pairs
+                and (item.asset_id, item.shot_id) in current.snapshot.reviewable_pairs
+            )
+        )
+        self.view_button.setEnabled(
+            bool(
+                current
+                and item
+                and item.classification
+                and item.classification.value != "E"
+                and item.view is None
+                and item.action is WorkAction.REVIEW
+            )
+        )
+        self.visual_button.setEnabled(
+            bool(
+                current
+                and item
+                and item.view is not None
+                and item.classification
+                and item.action
+                in {WorkAction.REVIEW, WorkAction.CORRECT, WorkAction.REUSE, WorkAction.DEFER}
+                and any(ref.asset_id == item.asset_id for ref in current.references.coverage)
+            )
+        )
+        self.cap_button.setEnabled(
+            bool(item and item.action in {WorkAction.PREPARE, WorkAction.CORRECT})
+        )
         self.import_button.setEnabled(current is not None)
         self.cache_button.setEnabled(bool(current and current.unresolved_pairs))
         self.semantic_button.setEnabled(bool(current and current.unresolved_pairs))
@@ -403,9 +460,14 @@ class ProductionPreparationDialog(QDialog):
             return
         try:
             planning = parse_planning_reviews(Path(path).read_text(encoding="utf-8-sig"))
-            if QMessageBox.question(
-                self, "Import reviewed planning", "Save these existing reviewed decisions for this evidence revision?"
-            ) != QMessageBox.StandardButton.Yes:
+            if (
+                QMessageBox.question(
+                    self,
+                    "Import reviewed planning",
+                    "Save these existing reviewed decisions for this evidence revision?",
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
                 return
             self._render(self.service.save_planning(current, planning))
         except Exception as exc:
@@ -420,16 +482,22 @@ class ProductionPreparationDialog(QDialog):
         try:
             provider = CacheOnlyProvider(model)
             if live:
-                if QMessageBox.question(
-                    self, "Paid semantic request",
-                    "Allow at most one paid request if no matching cache exists? No images are sent.",
-                ) != QMessageBox.StandardButton.Yes:
+                if (
+                    QMessageBox.question(
+                        self,
+                        "Paid semantic request",
+                        "Allow at most one paid request if no matching cache exists? No images are sent.",
+                    )
+                    != QMessageBox.StandardButton.Yes
+                ):
                     return
                 result = self.service.semantic(current, provider)
                 if result.proposals and not result.warnings:
                     self.proposals = {(p.asset_id, p.shot_id): p for p in result.proposals}
                     self._selection()
-                    self.status.setText(f"Cached proposals: {len(result.proposals)}; no API requests.")
+                    self.status.setText(
+                        f"Cached proposals: {len(result.proposals)}; no API requests."
+                    )
                     return
                 live_provider = OpenAICriticalityProvider(
                     api_key=AICredentialStore().get_openai_api_key(), model=model
@@ -463,17 +531,26 @@ class ProductionPreparationDialog(QDialog):
             if not ok:
                 return
             reason, ok = QInputDialog.getMultiLineText(
-                self, "Classification evidence", "Explain the reviewed role:",
+                self,
+                "Classification evidence",
+                "Explain the reviewed role:",
                 proposal.proposal.rationale + "\n" + proposal.proposal.excerpt if proposal else "",
             )
             if not ok:
                 return
             usage = {
-                labels[0]: AssetUsage.PRIMARY, labels[1]: AssetUsage.SECONDARY,
-                labels[2]: AssetUsage.INCIDENTAL, labels[3]: AssetUsage.PRIMARY,
+                labels[0]: AssetUsage.PRIMARY,
+                labels[1]: AssetUsage.SECONDARY,
+                labels[2]: AssetUsage.INCIDENTAL,
+                labels[3]: AssetUsage.PRIMARY,
             }[label]
             review = CriticalityReview(
-                item.asset_id, item.shot_id, reviewer, reason.strip(), usage, True,
+                item.asset_id,
+                item.shot_id,
+                reviewer,
+                reason.strip(),
+                usage,
+                True,
                 story_critical_visual_identity=label == labels[3],
             )
             self._render(self.service.save_classification(current, review))
@@ -495,7 +572,9 @@ class ProductionPreparationDialog(QDialog):
                 return
             field, excerpt = fields[excerpts.index(selected)]
             choices = ["No dedicated viewpoint required"] + [
-                view.value for view in CanonicalReferenceView if view is not CanonicalReferenceView.MASTER
+                view.value
+                for view in CanonicalReferenceView
+                if view is not CanonicalReferenceView.MASTER
             ]
             selected, ok = QInputDialog.getItem(
                 self, "Viewpoint requirement", "Attribute to selected asset:", choices, 0, False
@@ -514,11 +593,21 @@ class ProductionPreparationDialog(QDialog):
                 self, "Viewpoint review", "Explain the shot-specific decision:"
             )
             if ok:
-                self._render(self.service.save_view(
-                    current,
-                    ViewRequest(item.asset_id, item.shot_id, view, field, excerpt, reviewer,
-                                reason.strip(), orientation.strip()),
-                ))
+                self._render(
+                    self.service.save_view(
+                        current,
+                        ViewRequest(
+                            item.asset_id,
+                            item.shot_id,
+                            view,
+                            field,
+                            excerpt,
+                            reviewer,
+                            reason.strip(),
+                            orientation.strip(),
+                        ),
+                    )
+                )
         except Exception as exc:
             self._error(exc)
 
@@ -529,9 +618,13 @@ class ProductionPreparationDialog(QDialog):
         try:
             reviewer = self._reviewer()
             refs = [
-                ref for ref in current.references.coverage if ref.asset_id == item.asset_id
-                and (item.view is not CanonicalReferenceView.MASTER
-                     or ref.view is CanonicalReferenceView.MASTER)
+                ref
+                for ref in current.references.coverage
+                if ref.asset_id == item.asset_id
+                and (
+                    item.view is not CanonicalReferenceView.MASTER
+                    or ref.view is CanonicalReferenceView.MASTER
+                )
             ]
             names = [f"{ref.reference_id} — {ref.view.value}" for ref in refs]
             choice, ok = QInputDialog.getItem(
@@ -549,19 +642,18 @@ class ProductionPreparationDialog(QDialog):
 
     def _open_cap(self) -> None:
         current, item = self.current, self._selected()
-        if current is None or item is None or item.action not in {
-            WorkAction.PREPARE, WorkAction.CORRECT
-        }:
+        if (
+            current is None
+            or item is None
+            or item.action not in {WorkAction.PREPARE, WorkAction.CORRECT}
+        ):
             return
         try:
             self.service.assert_current(current)
             from vscs.presentation.widgets.cap_manager import CAPManagerWidget
 
             manager = next(
-                (
-                    widget
-                    for widget in self.window().findChildren(CAPManagerWidget)
-                ),
+                (widget for widget in self.window().findChildren(CAPManagerWidget)),
                 None,
             )
             # A modal resolver may not own the main CAP manager; walk ancestors.
@@ -571,13 +663,16 @@ class ProductionPreparationDialog(QDialog):
                 parent = parent.parentWidget()
             if manager is None:
                 QMessageBox.information(
-                    self, "CAP preparation",
+                    self,
+                    "CAP preparation",
                     f"Open {item.asset_id} in the CAP Manager using the existing governed workflow. "
                     "No correction or generation has been authorized.",
                 )
                 return
             if not manager.open_profile(item.asset_id):
-                QMessageBox.information(self, "CAP preparation", "CAP not found; prepare it in CAP Manager.")
+                QMessageBox.information(
+                    self, "CAP preparation", "CAP not found; prepare it in CAP Manager."
+                )
             self.refresh()
         except Exception as exc:
             self._error(exc)
