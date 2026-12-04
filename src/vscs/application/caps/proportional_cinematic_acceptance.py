@@ -239,10 +239,10 @@ def assess_cinematic(
             reviews[key] = review
     decisions: list[CinematicDecision] = []
     for requirement in report.requirements:
-        review = reviews.pop(_key(requirement), None)
-        if review is not None:
-            _bound_reference(requirement, review, report.coverage)
-            decisions.append(_evaluate(requirement, review))
+        submitted_review = reviews.pop(_key(requirement), None)
+        if submitted_review is not None:
+            _bound_reference(requirement, submitted_review, report.coverage)
+            decisions.append(_evaluate(requirement, submitted_review))
             continue
         action = requirement.action
         if action is ReferenceAction.NONE:
