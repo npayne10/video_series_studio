@@ -154,9 +154,7 @@ def _bound_reference(
     return reference
 
 
-def _evaluate(
-    requirement: ReferenceRequirement, review: CinematicReview
-) -> CinematicDecision:
+def _evaluate(requirement: ReferenceRequirement, review: CinematicReview) -> CinematicDecision:
     observations = {item.criterion: item for item in review.observations}
     if len(observations) != len(review.observations):
         raise ValueError("Duplicate cinematic criteria")

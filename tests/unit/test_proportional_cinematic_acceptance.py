@@ -36,8 +36,14 @@ def report(
         "report",
         (
             ReferenceRequirement(
-                "asset", "shot", classification, view, action, "Current demand",
-                ("master",), orientation=orientation,
+                "asset",
+                "shot",
+                classification,
+                view,
+                action,
+                "Current demand",
+                ("master",),
+                orientation=orientation,
             ),
         ),
         (ApprovedCoverage("asset", "master", VIEW.MASTER, "digest", "1"),),
@@ -94,7 +100,8 @@ def test_no_implicit_visual_pass(action, expected):
 
 
 @pytest.mark.parametrize(
-    "classification", [AssetCriticality.FEATURED, AssetCriticality.SUPPORTING, AssetCriticality.BACKGROUND]
+    "classification",
+    [AssetCriticality.FEATURED, AssetCriticality.SUPPORTING, AssetCriticality.BACKGROUND],
 )
 def test_nonmaterial_detail_does_not_trigger_correction(classification):
     current = report(classification=classification)
@@ -105,9 +112,12 @@ def test_nonmaterial_detail_does_not_trigger_correction(classification):
 
 def test_hero_detail_needs_explicit_pass():
     current = report(classification=AssetCriticality.HERO)
-    assert assess_cinematic(
-        current, review(current, Criterion.DETAIL, Finding.MINOR)
-    ).decisions[0].decision is Suitability.REVIEW
+    assert (
+        assess_cinematic(current, review(current, Criterion.DETAIL, Finding.MINOR))
+        .decisions[0]
+        .decision
+        is Suitability.REVIEW
+    )
 
 
 @pytest.mark.parametrize("classification", list(AssetCriticality)[:-1])
@@ -118,8 +128,9 @@ def test_visible_defect_never_waived(classification):
 
 
 def test_current_master_can_be_reviewed_for_specific_orientation():
-    current = report(action=ReferenceAction.REVIEW, view=VIEW.PRIMARY_THREE_QUARTER,
-                     orientation="front-left")
+    current = report(
+        action=ReferenceAction.REVIEW, view=VIEW.PRIMARY_THREE_QUARTER, orientation="front-left"
+    )
     result = assess_cinematic(current, review(current))
     assert result.decisions[0].decision is Suitability.REUSE
     assert result.decisions[0].orientation == "front-left"
@@ -164,8 +175,10 @@ def test_minor_without_impact_evidence_stays_unresolved():
     current = report()
     original = review(current, Criterion.DETAIL, Finding.MINOR)
     items = tuple(
-        item.model_copy(update={"affects_continuity": None}) if item.criterion is Criterion.DETAIL
-        else item for item in original.reviews[0].observations
+        item.model_copy(update={"affects_continuity": None})
+        if item.criterion is Criterion.DETAIL
+        else item
+        for item in original.reviews[0].observations
     )
     updated = original.reviews[0].model_copy(update={"observations": items})
     result = assess_cinematic(current, original.model_copy(update={"reviews": (updated,)}))
@@ -177,7 +190,8 @@ def test_explicit_requirement_violation_overrides_pass():
     original = review(current)
     items = tuple(
         item.model_copy(update={"violates_explicit_requirement": True})
-        if item.criterion is Criterion.DETAIL else item
+        if item.criterion is Criterion.DETAIL
+        else item
         for item in original.reviews[0].observations
     )
     updated = original.reviews[0].model_copy(update={"observations": items})
