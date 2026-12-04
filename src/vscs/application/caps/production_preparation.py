@@ -287,7 +287,8 @@ class ProductionPreparationService:
     ) -> VisualProposalResult:
         self.assert_current(previous)
         matches = tuple(
-            item for item in previous.references.requirements
+            item
+            for item in previous.references.requirements
             if (item.asset_id, item.shot_id, item.view, item.orientation)
             == (asset_id, shot_id, view, orientation)
         )
@@ -298,8 +299,12 @@ class ProductionPreparationService:
             asset_id,
         )
         context = VisualContext(
-            previous.references.fingerprint, matches[0], reference, name,
-            dict(previous.snapshot.shot_context).get(shot_id, ()), technical_summary,
+            previous.references.fingerprint,
+            matches[0],
+            reference,
+            name,
+            dict(previous.snapshot.shot_context).get(shot_id, ()),
+            technical_summary,
         )
         image = self.image_bytes(previous, reference)
         fingerprint = proposal_fingerprint(context, image, provider.identity)
@@ -316,10 +321,14 @@ class ProductionPreparationService:
         try:
             proposal = provider.propose(context, image)
         except Exception as exc:
-            raise RuntimeError(f"Visual provider failed ({type(exc).__name__}); no automatic retry") from None
+            raise RuntimeError(
+                f"Visual provider failed ({type(exc).__name__}); no automatic retry"
+            ) from None
         validate_proposal(context, proposal)
         self.assert_current(previous)
-        bound = BoundVisualProposal(fingerprint=fingerprint, provider=provider.identity, proposal=proposal)
+        bound = BoundVisualProposal(
+            fingerprint=fingerprint, provider=provider.identity, proposal=proposal
+        )
         self._save(path, bound)
         return VisualProposalResult(bound, 1, 0)
 

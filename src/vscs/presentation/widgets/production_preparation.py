@@ -158,7 +158,8 @@ class CinematicObservationDialog(QDialog):
         root.addLayout(proposal_actions)
         self.proposal_status = QLabel(
             "AI suggestions fill unknown criteria only. Review and confirm all findings before saving."
-            if self.model else "Enter an approved vision-capable model in Production Preparation to enable AI proposals.",
+            if self.model
+            else "Enter an approved vision-capable model in Production Preparation to enable AI proposals.",
             self,
         )
         self.proposal_status.setWordWrap(True)
@@ -277,12 +278,15 @@ class CinematicObservationDialog(QDialog):
 
             result = request(provider)
             if result.proposal is None and live:
-                if QMessageBox.question(
-                    self,
-                    "AI visual assessment",
-                    "Send this approved image and shot context to OpenAI for one paid request? "
-                    "The result is advisory and requires your review.",
-                ) != QMessageBox.StandardButton.Yes:
+                if (
+                    QMessageBox.question(
+                        self,
+                        "AI visual assessment",
+                        "Send this approved image and shot context to OpenAI for one paid request? "
+                        "The result is advisory and requires your review.",
+                    )
+                    != QMessageBox.StandardButton.Yes
+                ):
                     return
                 QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                 try:
@@ -403,7 +407,9 @@ class ProductionPreparationDialog(QDialog):
         self.reviewer.setText(str(self.settings.value("reviewer", "")))
         self.reviewer.editingFinished.connect(self._remember_reviewer)
         self.model = QLineEdit(self)
-        self.model.setPlaceholderText("Optional approved OpenAI model ID (vision-capable for images)")
+        self.model.setPlaceholderText(
+            "Optional approved OpenAI model ID (vision-capable for images)"
+        )
         settings.addWidget(QLabel("Reviewer"))
         settings.addWidget(self.reviewer)
         settings.addWidget(QLabel("Semantic model"))
@@ -478,7 +484,8 @@ class ProductionPreparationDialog(QDialog):
         selected = self._selected()
         selected_key = (
             (selected.asset_id, selected.shot_id, selected.view, selected.orientation)
-            if selected else None
+            if selected
+            else None
         )
         self.current = current
         items = current.priorities.items
@@ -507,7 +514,8 @@ class ProductionPreparationDialog(QDialog):
         if items:
             row = next(
                 (
-                    index for index, item in enumerate(items)
+                    index
+                    for index, item in enumerate(items)
                     if (item.asset_id, item.shot_id, item.view, item.orientation) == selected_key
                 ),
                 0,
@@ -565,8 +573,10 @@ class ProductionPreparationDialog(QDialog):
         if not current.references.warnings:
             lines.append("None")
         lines.extend(
-            ["Original deterministic evidence warnings (before operator review):",
-             *current.snapshot.warnings]
+            [
+                "Original deterministic evidence warnings (before operator review):",
+                *current.snapshot.warnings,
+            ]
         )
         lines.append("Current unresolved classifications: " + str(len(current.unresolved_pairs)))
         if item:
@@ -784,7 +794,12 @@ class ProductionPreparationDialog(QDialog):
             if not ok:
                 return
             dialog = CinematicObservationDialog(
-                self.service, current, item, refs[names.index(choice)], reviewer, self,
+                self.service,
+                current,
+                item,
+                refs[names.index(choice)],
+                reviewer,
+                self,
                 model=self.model.text(),
             )
             if dialog.exec() == QDialog.DialogCode.Accepted:

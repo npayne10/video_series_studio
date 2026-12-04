@@ -101,9 +101,7 @@ def proposal_fingerprint(context: VisualContext, image: bytes, provider: str) ->
         or (req.action is ReferenceAction.REUSE and ref.reference_id not in req.reference_ids)
     ):
         raise ValueError("Visual proposal is outside current approved review scope")
-    payload = json.dumps(
-        [POLICY, asdict(context), provider], sort_keys=True, ensure_ascii=False
-    )
+    payload = json.dumps([POLICY, asdict(context), provider], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

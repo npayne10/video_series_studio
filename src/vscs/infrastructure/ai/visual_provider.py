@@ -48,8 +48,15 @@ class OpenAIVisualProvider:
                 {
                     "role": "user",
                     "content": [
-                        {"type": "input_text", "text": json.dumps(asdict(context), ensure_ascii=False)},
-                        {"type": "input_image", "image_url": f"data:{mime};base64,{encoded}", "detail": "high"},
+                        {
+                            "type": "input_text",
+                            "text": json.dumps(asdict(context), ensure_ascii=False),
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": f"data:{mime};base64,{encoded}",
+                            "detail": "high",
+                        },
                     ],
                 }
             ],

@@ -297,9 +297,15 @@ def test_invalid_visual_proposal_not_cached(tmp_path, failure):
     if failure == "duplicate":
         observations += (observations[0],)
     elif failure == "quote":
-        observations = (observations[0].model_copy(update={"shot_requirement": "invented"}), *observations[1:])
+        observations = (
+            observations[0].model_copy(update={"shot_requirement": "invented"}),
+            *observations[1:],
+        )
     elif failure == "flags":
-        observations = (observations[0].model_copy(update={"affects_shot": True}), *observations[1:])
+        observations = (
+            observations[0].model_copy(update={"affects_shot": True}),
+            *observations[1:],
+        )
     else:
         observations = observations[:-1]
     provider.propose.return_value = VisualProposal(observations=observations)
@@ -328,8 +334,12 @@ def test_ai_dialog_draft_requires_confirmation_and_preserves_human_findings(qtbo
     service, _, _, _ = fixture(tmp_path)
     current = classify(service, service.assess("story", "episode"))
     dialog = CinematicObservationDialog(
-        service, current, current.priorities.items[0], current.references.coverage[0],
-        "operator", model="test-vision",
+        service,
+        current,
+        current.priorities.items[0],
+        current.references.coverage[0],
+        "operator",
+        model="test-vision",
     )
     qtbot.addWidget(dialog)
     choice, note = dialog.findings[Criterion.IDENTITY]
