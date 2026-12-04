@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from vscs.application.asset_resolution import AssetResolutionRequest, AssetResolutionStatus
+from vscs.application.caps.production_preparation import ProductionPreparationService
 from vscs.application.story import (
     AssetBindingStatus,
     GovernedAssetResolutionError,
@@ -36,6 +37,8 @@ from vscs.application.story import (
     ShotPlan,
 )
 from vscs.domain.assets import AssetCategory
+
+from .production_preparation import ProductionPreparationDialog
 
 EXCLUDED_CATEGORIES = {
     AssetCategory.CAMERA,
@@ -403,6 +406,11 @@ class GovernedAssetResolverDialog(QDialog):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         root.addLayout(toolbar)
+        self.preparation_button = QPushButton("Production Preparation…", self)
+        self.preparation_button.setObjectName("openProductionPreparation")
+        self.preparation_button.setEnabled(isinstance(service, GovernedAssetResolutionService))
+        self.preparation_button.clicked.connect(self._open_preparation)
+        root.addWidget(self.preparation_button)
 
         self.table = QTableWidget(0, 8, self)
         self.table.setObjectName("governedAssetResolverTable")
@@ -442,6 +450,24 @@ class GovernedAssetResolverDialog(QDialog):
         self._inference_proposals: tuple[ShotAssetRequirementProposal, ...] = ()
         self.refresh()
         self._refresh_inference_summary()
+
+    def _open_preparation(self) -> None:
+        try:
+            shot = self.service.shots.plan(self.shot_id)
+            if shot is None:
+                raise ValueError("Shot is unavailable")
+            scene = self.service.shots.scenes.plan(shot.scene_id)
+            if scene is None:
+                raise ValueError("Scene is unavailable")
+            episode = self.service.shots.scenes.episodes.plan(scene.episode_id)
+            if episode is None:
+                raise ValueError("Episode is unavailable")
+            dialog = ProductionPreparationDialog(
+                ProductionPreparationService(self.service), episode.story_id, episode.episode_id, self
+            )
+            dialog.exec()
+        except Exception as exc:
+            QMessageBox.warning(self, "Production preparation", str(exc))
 
     def refresh(self) -> None:
         """Reload current governed bindings and dependency readiness."""
