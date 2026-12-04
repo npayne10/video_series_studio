@@ -13,6 +13,10 @@ import yaml
 
 from vscs.application.asset_resolution import register_asset_resolution
 from vscs.application.caps.asset_criticality import AssetUsage
+from vscs.application.caps.correction_prioritisation import (
+    CorrectionEstimateFile,
+    prioritize_corrections,
+)
 from vscs.application.caps.hybrid_criticality import propose_unresolved
 from vscs.application.caps.production_criticality import (
     CriticalityReview,
@@ -81,7 +85,13 @@ def main() -> None:
     parser.add_argument("--reference-requirements", action="store_true")
     parser.add_argument("--cinematic-acceptance", action="store_true")
     parser.add_argument("--cinematic-review-file", type=Path)
+    parser.add_argument("--correction-priorities", action="store_true")
+    parser.add_argument("--correction-estimate-file", type=Path)
     args = parser.parse_args()
+    if args.correction_priorities and not args.cinematic_acceptance:
+        parser.error("Correction priorities require cinematic acceptance")
+    if args.correction_estimate_file and not args.correction_priorities:
+        parser.error("Correction estimates require correction priorities")
     if args.cinematic_acceptance and not args.reference_requirements:
         parser.error("Cinematic acceptance requires current reference requirements")
     if args.cinematic_review_file and not args.cinematic_acceptance:
@@ -180,6 +190,29 @@ def main() -> None:
                                 default=lambda value: value.model_dump(mode="json"),
                             )
                         )
+                        if args.correction_priorities:
+                            estimates = (
+                                CorrectionEstimateFile.model_validate_json(
+                                    args.correction_estimate_file.read_text(encoding="utf-8-sig")
+                                )
+                                if args.correction_estimate_file
+                                else None
+                            )
+                            durations = {
+                                shot_id: plan.target_runtime_seconds
+                                for shot_id, _ in snapshot.shot_context
+                                if (plan := bindings.shots.plan(shot_id)) is not None
+                            }
+                            priorities = prioritize_corrections(
+                                cinematic, reference_report, durations, estimates
+                            )
+                            adapter.assert_fresh(snapshot)
+                            report["correction_priorities"] = json.loads(
+                                json.dumps(
+                                    asdict(priorities),
+                                    default=lambda value: value.model_dump(mode="json"),
+                                )
+                            )
             print(json.dumps(report, indent=2, ensure_ascii=False))
             projects.close()
 
