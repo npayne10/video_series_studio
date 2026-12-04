@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -45,10 +46,16 @@ from vscs.application.caps.proportional_cinematic_acceptance import (
     VisualObservation,
 )
 from vscs.application.caps.shot_reference_requirements import ApprovedCoverage, ViewRequest
+from vscs.application.caps.visual_proposals import (
+    CacheOnlyVisualProvider,
+    VisualProposalResult,
+    VisualProvider,
+)
 from vscs.application.ciee.evaluator import CanonicalImageEvaluationEngine
 from vscs.domain.caps import CanonicalReferenceView
 from vscs.infrastructure.ai.credentials import AICredentialStore
 from vscs.infrastructure.ai.criticality_provider import OpenAICriticalityProvider
+from vscs.infrastructure.ai.visual_provider import OpenAIVisualProvider
 
 
 class CinematicObservationDialog(QDialog):
@@ -62,11 +69,19 @@ class CinematicObservationDialog(QDialog):
         reference: ApprovedCoverage,
         reviewer: str,
         parent: QWidget | None = None,
+        *,
+        model: str = "",
     ) -> None:
         super().__init__(parent)
         self.item = item
         self.reference = reference
         self.reviewer = reviewer
+        self.service = service
+        self.assessment = assessment
+        self.model = model.strip()
+        self.proposal_fingerprint = ""
+        self.proposal_provider = ""
+        self.source_observations: dict[Criterion, VisualObservation] = {}
         self.setWindowTitle(f"Cinematic review — {item.asset_id} / {item.view}")
         self.setObjectName("productionCinematicObservation")
         self.resize(980, 850)
@@ -120,6 +135,7 @@ class CinematicObservationDialog(QDialog):
         )
         tech.setWordWrap(True)
         root.addWidget(tech)
+        self.technical_summary = tech.text()
         context = QPlainTextEdit(self)
         context.setReadOnly(True)
         context.setMaximumHeight(110)
@@ -131,6 +147,22 @@ class CinematicObservationDialog(QDialog):
         )
         root.addWidget(context)
         root.addWidget(QLabel("Review the actual image against the shot. Unknown is the default."))
+        proposal_actions = QHBoxLayout()
+        self.cached_button = QPushButton("Load cached AI assessment", self)
+        self.ai_button = QPushButton("Propose assessment with AI…", self)
+        for button in (self.cached_button, self.ai_button):
+            button.setEnabled(bool(self.model))
+            proposal_actions.addWidget(button)
+        self.cached_button.clicked.connect(lambda: self._propose(False))
+        self.ai_button.clicked.connect(lambda: self._propose(True))
+        root.addLayout(proposal_actions)
+        self.proposal_status = QLabel(
+            "AI suggestions fill unknown criteria only. Review and confirm all findings before saving."
+            if self.model else "Enter an approved vision-capable model in Production Preparation to enable AI proposals.",
+            self,
+        )
+        self.proposal_status.setWordWrap(True)
+        root.addWidget(self.proposal_status)
         self.findings: dict[Criterion, tuple[QComboBox, QLineEdit]] = {}
         prior = next(
             (
@@ -154,6 +186,9 @@ class CinematicObservationDialog(QDialog):
             None,
         )
         previous = {obs.criterion: obs for obs in prior.observations} if prior else {}
+        if prior:
+            self.proposal_fingerprint = prior.proposal_fingerprint
+            self.proposal_provider = prior.proposal_provider
         form = QFormLayout()
         for criterion in Criterion:
             choice = QComboBox(self)
@@ -176,22 +211,12 @@ class CinematicObservationDialog(QDialog):
             self.findings[criterion] = choice, note
             observation = previous.get(criterion)
             if observation is not None:
-                index = {
-                    Finding.UNKNOWN: 0,
-                    Finding.PASS: 1,
-                    Finding.MINOR: 2,
-                    Finding.MATERIAL: 3,
-                    Finding.NOT_APPLICABLE: 6,
-                }[observation.finding]
-                if observation.violates_explicit_requirement:
-                    index = 5
-                elif observation.affects_continuity:
-                    index = 4
-                elif observation.affects_shot:
-                    index = 3
-                choice.setCurrentIndex(index)
-                note.setText(observation.explanation)
+                self._populate(observation)
+            choice.currentIndexChanged.connect(self._update_count)
         root.addLayout(form)
+        self.completion = QLabel(self)
+        root.addWidget(self.completion)
+        self._update_count()
         self.confirm = QCheckBox("I inspected this reference and confirm these observations.", self)
         root.addWidget(self.confirm)
         buttons = QDialogButtonBox(
@@ -203,6 +228,93 @@ class CinematicObservationDialog(QDialog):
         buttons.accepted.connect(self._validate)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+
+    @staticmethod
+    def _finding_index(observation: VisualObservation) -> int:
+        if observation.violates_explicit_requirement:
+            return 5
+        if observation.affects_continuity:
+            return 4
+        if observation.affects_shot:
+            return 3
+        return {
+            Finding.UNKNOWN: 0,
+            Finding.PASS: 1,
+            Finding.MINOR: 2,
+            Finding.MATERIAL: 3,
+            Finding.NOT_APPLICABLE: 6,
+        }[observation.finding]
+
+    def _populate(self, observation: VisualObservation) -> None:
+        choice, note = self.findings[observation.criterion]
+        self.source_observations[observation.criterion] = observation
+        choice.setCurrentIndex(self._finding_index(observation))
+        note.setText(observation.explanation)
+
+    def _update_count(self) -> None:
+        if not hasattr(self, "completion"):
+            return
+        count = sum(choice.currentIndex() != 0 for choice, _ in self.findings.values())
+        self.completion.setText(
+            f"{count}/{len(Criterion)} criteria assessed. Partial reviews remain unresolved."
+        )
+
+    def _propose(self, live: bool) -> None:
+        try:
+            provider = CacheOnlyVisualProvider(self.model)
+            def request(provider: VisualProvider, *, live: bool = False) -> VisualProposalResult:
+                return self.service.propose_visual(
+                    self.assessment,
+                    self.reference,
+                    asset_id=self.item.asset_id,
+                    shot_id=self.item.shot_id,
+                    view=self.item.view,
+                    orientation=self.item.orientation,
+                    technical_summary=self.technical_summary,
+                    provider=provider,
+                    allow_one_request=live,
+                )
+
+            result = request(provider)
+            if result.proposal is None and live:
+                if QMessageBox.question(
+                    self,
+                    "AI visual assessment",
+                    "Send this approved image and shot context to OpenAI for one paid request? "
+                    "The result is advisory and requires your review.",
+                ) != QMessageBox.StandardButton.Yes:
+                    return
+                QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                try:
+                    result = request(
+                        OpenAIVisualProvider(
+                            api_key=AICredentialStore().get_openai_api_key(),
+                            model=self.model,
+                        ),
+                        live=True,
+                    )
+                finally:
+                    QApplication.restoreOverrideCursor()
+            if result.proposal is None:
+                self.proposal_status.setText("No current cached proposal. No API request was made.")
+                return
+            count = 0
+            for observation in result.proposal.proposal.observations:
+                choice, _ = self.findings[observation.criterion]
+                if choice.currentIndex() == 0:
+                    self._populate(observation)
+                    count += 1
+            if count:
+                self.proposal_fingerprint = result.proposal.fingerprint
+                self.proposal_provider = result.proposal.provider
+                self.confirm.setChecked(False)
+            self.proposal_status.setText(
+                f"AI draft: {count} unknown criteria populated; {result.requests} requests, "
+                f"{result.cache_hits} cache hits. Check evidence and edit before confirming."
+            )
+            self._update_count()
+        except Exception as exc:
+            QMessageBox.warning(self, "Visual proposal unavailable", str(exc))
 
     def _validate(self) -> None:
         try:
@@ -232,6 +344,10 @@ class CinematicObservationDialog(QDialog):
             explanation = note.text().strip()
             if len(explanation) < 12:
                 raise ValueError(f"Provide a specific {criterion.value} observation")
+            original = self.source_observations.get(criterion)
+            if original is not None and index == self._finding_index(original):
+                observations.append(original.model_copy(update={"explanation": explanation}))
+                continue
             observations.append(
                 VisualObservation(
                     criterion=criterion,
@@ -254,6 +370,8 @@ class CinematicObservationDialog(QDialog):
             reference_version=self.reference.version,
             reviewer=self.reviewer,
             observations=tuple(observations),
+            proposal_fingerprint=self.proposal_fingerprint,
+            proposal_provider=self.proposal_provider,
         )
 
 
@@ -281,8 +399,11 @@ class ProductionPreparationDialog(QDialog):
         settings = QHBoxLayout()
         self.reviewer = QLineEdit(self)
         self.reviewer.setPlaceholderText("Reviewer name")
+        self.settings = QSettings("VSCS", "ProductionPreparation")
+        self.reviewer.setText(str(self.settings.value("reviewer", "")))
+        self.reviewer.editingFinished.connect(self._remember_reviewer)
         self.model = QLineEdit(self)
-        self.model.setPlaceholderText("Optional approved OpenAI model ID")
+        self.model.setPlaceholderText("Optional approved OpenAI model ID (vision-capable for images)")
         settings.addWidget(QLabel("Reviewer"))
         settings.addWidget(self.reviewer)
         settings.addWidget(QLabel("Semantic model"))
@@ -354,6 +475,11 @@ class ProductionPreparationDialog(QDialog):
             self._error(exc)
 
     def _render(self, current: PreparationAssessment) -> None:
+        selected = self._selected()
+        selected_key = (
+            (selected.asset_id, selected.shot_id, selected.view, selected.orientation)
+            if selected else None
+        )
         self.current = current
         items = current.priorities.items
         self.table.setRowCount(len(items))
@@ -379,7 +505,14 @@ class ProductionPreparationDialog(QDialog):
             "Advisory only; existing readiness gates remain mandatory."
         )
         if items:
-            self.table.selectRow(0)
+            row = next(
+                (
+                    index for index, item in enumerate(items)
+                    if (item.asset_id, item.shot_id, item.view, item.orientation) == selected_key
+                ),
+                0,
+            )
+            self.table.selectRow(row)
         self._selection()
 
     def _selected(self) -> CorrectionWorkItem | None:
@@ -428,7 +561,14 @@ class ProductionPreparationDialog(QDialog):
         self.semantic_button.setEnabled(bool(current and current.unresolved_pairs))
         if current is None:
             return
-        lines = list(current.snapshot.warnings + current.references.warnings)
+        lines = ["Current reference coverage warnings:", *current.references.warnings]
+        if not current.references.warnings:
+            lines.append("None")
+        lines.extend(
+            ["Original deterministic evidence warnings (before operator review):",
+             *current.snapshot.warnings]
+        )
+        lines.append("Current unresolved classifications: " + str(len(current.unresolved_pairs)))
         if item:
             lines.extend(item.reasons)
             lines.extend(item.deferred_minor_findings)
@@ -445,10 +585,21 @@ class ProductionPreparationDialog(QDialog):
             )
         self.detail.setPlainText("\n".join(lines))
 
+    def _remember_reviewer(self) -> None:
+        name = self.reviewer.text().strip()
+        if name:
+            self.settings.setValue("reviewer", name)
+
+    def _action_error(self, exc: Exception) -> None:
+        QMessageBox.warning(self, "Production preparation", str(exc))
+        # Retain valid worklist on input errors; recompute if evidence changed.
+        self.refresh()
+
     def _reviewer(self) -> str:
         name = self.reviewer.text().strip()
         if not name:
             raise ValueError("Enter the reviewer's name")
+        self._remember_reviewer()
         return name
 
     def _import(self) -> None:
@@ -471,7 +622,7 @@ class ProductionPreparationDialog(QDialog):
                 return
             self._render(self.service.save_planning(current, planning))
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
 
     def _semantic(self, live: bool) -> None:
         current = self.current
@@ -512,7 +663,7 @@ class ProductionPreparationDialog(QDialog):
                 f"cache hits: {result.cache_hits}. Review required. " + "; ".join(result.warnings)
             )
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
 
     def _classify(self) -> None:
         current, item = self.current, self._selected()
@@ -555,7 +706,7 @@ class ProductionPreparationDialog(QDialog):
             )
             self._render(self.service.save_classification(current, review))
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
 
     def _view(self) -> None:
         current, item = self.current, self._selected()
@@ -609,7 +760,7 @@ class ProductionPreparationDialog(QDialog):
                     )
                 )
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
 
     def _visual(self) -> None:
         current, item = self.current, self._selected()
@@ -633,12 +784,13 @@ class ProductionPreparationDialog(QDialog):
             if not ok:
                 return
             dialog = CinematicObservationDialog(
-                self.service, current, item, refs[names.index(choice)], reviewer, self
+                self.service, current, item, refs[names.index(choice)], reviewer, self,
+                model=self.model.text(),
             )
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._render(self.service.save_visual(current, dialog.review()))
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
 
     def _open_cap(self) -> None:
         current, item = self.current, self._selected()
@@ -675,4 +827,4 @@ class ProductionPreparationDialog(QDialog):
                 )
             self.refresh()
         except Exception as exc:
-            self._error(exc)
+            self._action_error(exc)
