@@ -41,6 +41,17 @@ class ReferenceLifecycleEvent(BaseModel):
     to_lifecycle: CanonicalReferenceLifecycle | None = None
 
 
+class CinematicReferenceAcceptance(BaseModel):
+    """Separate human cinematic-use decision; never canonical geometry authority."""
+
+    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
+
+    actor: str = Field(min_length=1)
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    assessment: str = Field(min_length=30)
+    comparison_sha256: dict[str, str] = Field(min_length=2)
+
+
 class ReferenceLibraryEntry(BaseModel):
     """Production metadata overlay for one structured CanonicalReference record."""
 
@@ -60,6 +71,7 @@ class ReferenceLibraryEntry(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     approved_by: str | None = Field(default=None, max_length=200)
     approved_at: datetime | None = None
+    cinematic_acceptance: CinematicReferenceAcceptance | None = None
     history: tuple[ReferenceLifecycleEvent, ...] = ()
 
     @model_validator(mode="after")
@@ -68,8 +80,13 @@ class ReferenceLibraryEntry(BaseModel):
         if is_master:
             if self.view is not CanonicalReferenceView.MASTER:
                 raise ValueError("MASTER library entries must use the MASTER view")
-            if self.origin is not CanonicalReferenceOrigin.CHATGPT_MASTER:
-                raise ValueError("MASTER library entries must originate from ChatGPT")
+            if self.origin not in (
+                CanonicalReferenceOrigin.CHATGPT_MASTER,
+                CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
+            ):
+                raise ValueError(
+                    "MASTER library entries require approved ChatGPT or local provenance"
+                )
             if self.parent_reference_id is not None:
                 raise ValueError("MASTER library entries cannot have a parent reference")
         elif self.origin is CanonicalReferenceOrigin.VSCS_DERIVED:

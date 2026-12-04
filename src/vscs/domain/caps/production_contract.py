@@ -62,6 +62,7 @@ class CanonicalReferenceOrigin(StrEnum):
     """Authoring/provenance source for a canonical reference."""
 
     CHATGPT_MASTER = "chatgpt_master"
+    HUMAN_APPROVED_LOCAL_MASTER = "human_approved_local_master"
     VSCS_DERIVED = "vscs_derived"
     IMPORTED_LEGACY = "imported_legacy"
     EXTERNAL = "external"
@@ -166,8 +167,11 @@ class ProductionReference(BaseModel):
         if is_master:
             if self.view is not CanonicalReferenceView.MASTER:
                 raise ValueError("MASTER family references must use the MASTER view")
-            if self.origin is not CanonicalReferenceOrigin.CHATGPT_MASTER:
-                raise ValueError("MASTER references must originate from ChatGPT")
+            if self.origin not in (
+                CanonicalReferenceOrigin.CHATGPT_MASTER,
+                CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
+            ):
+                raise ValueError("MASTER references require approved ChatGPT or local provenance")
             if self.parent_reference_id is not None:
                 raise ValueError("MASTER references cannot have a parent reference")
         elif self.origin is CanonicalReferenceOrigin.VSCS_DERIVED:

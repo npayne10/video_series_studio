@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from vscs.application.asset_resolution import AssetResolutionRequest, AssetResolutionStatus
+from vscs.application.caps.production_preparation import ProductionPreparationService
 from vscs.application.story import (
     AssetBindingStatus,
     GovernedAssetResolutionError,
@@ -36,6 +37,8 @@ from vscs.application.story import (
     ShotPlan,
 )
 from vscs.domain.assets import AssetCategory
+
+from .production_preparation import ProductionPreparationDialog
 
 EXCLUDED_CATEGORIES = {
     AssetCategory.CAMERA,
@@ -54,6 +57,7 @@ class AssetBindingEditorValues:
     expected_category: AssetCategory
     asset_id: str
     notes: str
+    cinematic_references: bool = False
 
 
 class AssetBindingEditorDialog(QDialog):
@@ -90,6 +94,11 @@ class AssetBindingEditorDialog(QDialog):
         self.asset_combo = QComboBox(self)
         self.asset_combo.setObjectName("governedAssetSelection")
         self.notes_edit = QPlainTextEdit(binding.notes if binding else "", self)
+        self.cinematic_checkbox = QCheckBox(
+            "Use human-accepted cinematic views for video (not canonical approval)", self
+        )
+        self.cinematic_checkbox.setObjectName("cinematicAssetReferenceMode")
+        self.cinematic_checkbox.setChecked(binding.cinematic_references if binding else False)
         self.readiness_label = QLabel(self)
         self.readiness_label.setObjectName("assetBindingReadiness")
         self.readiness_label.setWordWrap(True)
@@ -97,7 +106,8 @@ class AssetBindingEditorDialog(QDialog):
         guidance = QLabel(
             "Bind this Shot requirement to an existing project asset. Camera and lighting profiles are "
             "owned by later specialist planners. Production approval requires an approved Asset, CAP and "
-            "approved canonical reference.",
+            "approved references. Cinematic mode only substitutes independently accepted "
+            "video views; Asset and CAP approvals remain mandatory.",
             self,
         )
         guidance.setWordWrap(True)
@@ -108,6 +118,7 @@ class AssetBindingEditorDialog(QDialog):
         form.addRow("Requirement *", self.requirement_edit)
         form.addRow("Asset category *", self.category_combo)
         form.addRow("Project asset", self.asset_combo)
+        form.addRow("Reference authority", self.cinematic_checkbox)
         form.addRow("Notes", self.notes_edit)
         form.addRow("Current resolution", self.readiness_label)
 
@@ -126,6 +137,7 @@ class AssetBindingEditorDialog(QDialog):
 
         self.category_combo.currentIndexChanged.connect(lambda _index: self._reload_assets())
         self.asset_combo.currentIndexChanged.connect(self._refresh_readiness)
+        self.cinematic_checkbox.toggled.connect(self._refresh_readiness)
         self._reload_assets(binding.asset_id if binding else "")
 
     def _selected_category(self) -> AssetCategory | None:
@@ -171,13 +183,15 @@ class AssetBindingEditorDialog(QDialog):
                 require_cap=True,
                 require_approved_cap=True,
                 require_approved_references=True,
+                cinematic_references=self.cinematic_checkbox.isChecked(),
             )
         )
         if result.status is AssetResolutionStatus.RESOLVED:
             reference_count = len(result.references)
             cap_version = result.cap.version if result.cap is not None else "—"
             self.readiness_label.setText(
-                f"Resolved — approved CAP {cap_version}; {reference_count} approved canonical reference(s)."
+                f"Resolved — approved CAP {cap_version}; {reference_count} "
+                f"{'cinematic-use' if self.cinematic_checkbox.isChecked() else 'canonical'} reference(s)."
             )
             return
         diagnostics = "; ".join(item.message for item in result.diagnostics) or result.status.value
@@ -204,6 +218,7 @@ class AssetBindingEditorDialog(QDialog):
             expected_category=category,
             asset_id=str(self.asset_combo.currentData() or "").strip().upper(),
             notes=self.notes_edit.toPlainText().strip(),
+            cinematic_references=self.cinematic_checkbox.isChecked(),
         )
 
 
@@ -391,6 +406,11 @@ class GovernedAssetResolverDialog(QDialog):
             toolbar.addWidget(button)
         toolbar.addStretch(1)
         root.addLayout(toolbar)
+        self.preparation_button = QPushButton("Production Preparation…", self)
+        self.preparation_button.setObjectName("openProductionPreparation")
+        self.preparation_button.setEnabled(isinstance(service, GovernedAssetResolutionService))
+        self.preparation_button.clicked.connect(self._open_preparation)
+        root.addWidget(self.preparation_button)
 
         self.table = QTableWidget(0, 8, self)
         self.table.setObjectName("governedAssetResolverTable")
@@ -430,6 +450,27 @@ class GovernedAssetResolverDialog(QDialog):
         self._inference_proposals: tuple[ShotAssetRequirementProposal, ...] = ()
         self.refresh()
         self._refresh_inference_summary()
+
+    def _open_preparation(self) -> None:
+        try:
+            shot = self.service.shots.plan(self.shot_id)
+            if shot is None:
+                raise ValueError("Shot is unavailable")
+            scene = self.service.shots.scenes.plan(shot.scene_id)
+            if scene is None:
+                raise ValueError("Scene is unavailable")
+            episode = self.service.shots.scenes.episodes.plan(scene.episode_id)
+            if episode is None:
+                raise ValueError("Episode is unavailable")
+            dialog = ProductionPreparationDialog(
+                ProductionPreparationService(self.service),
+                episode.story_id,
+                episode.episode_id,
+                self,
+            )
+            dialog.exec()
+        except Exception as exc:
+            QMessageBox.warning(self, "Production preparation", str(exc))
 
     def refresh(self) -> None:
         """Reload current governed bindings and dependency readiness."""
@@ -719,6 +760,7 @@ class GovernedAssetResolverDialog(QDialog):
                 expected_category=values.expected_category,
                 asset_id=values.asset_id,
                 notes=values.notes,
+                cinematic_references=values.cinematic_references,
             )
         except GovernedAssetResolutionError as exc:
             QMessageBox.warning(self, "Asset Resolver", str(exc))
@@ -743,6 +785,7 @@ class GovernedAssetResolverDialog(QDialog):
                 expected_category=values.expected_category,
                 asset_id=values.asset_id,
                 notes=values.notes,
+                cinematic_references=values.cinematic_references,
             )
         except GovernedAssetResolutionError as exc:
             QMessageBox.warning(self, "Asset Resolver", str(exc))
