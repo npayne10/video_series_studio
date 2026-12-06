@@ -270,7 +270,9 @@ class CinematicObservationDialog(QDialog):
         try:
             configured = ConfiguredOpenAI.resolve(self.service.bindings.projects.configuration)
             if configured != self.configured:
-                raise ValueError("AI Settings changed; reopen the review to use the configured model")
+                raise ValueError(
+                    "AI Settings changed; reopen the review to use the configured model"
+                )
             provider = CacheOnlyVisualProvider(configured.model)
 
             def request(provider: VisualProvider, *, live: bool = False) -> VisualProposalResult:

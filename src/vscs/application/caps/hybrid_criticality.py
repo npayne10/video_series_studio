@@ -255,7 +255,9 @@ def propose_unresolved(
             try:
                 response = provider.propose(batch)
             except Exception as exc:
-                warnings.append(f"Semantic provider failed: {provider_failure(exc)}; review manually")
+                warnings.append(
+                    f"Semantic provider failed: {provider_failure(exc)}; review manually"
+                )
                 continue
         else:
             hits += 1
