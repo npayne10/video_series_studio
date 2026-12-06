@@ -33,43 +33,43 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 
 ## 2. Current position and next action
 
-**Active package: W2.7.1 — Resolve outstanding production reference requirements.** No new code needed to register the current bay candidate. Actual video execution remains on HOLD.
+**Active package: W2.7.1 — Resolve outstanding production reference requirements.** W2.7.1-03 registration verified; next W2.7.1-04 bay viewpoint applicability. Actual video execution remains on HOLD.
 
 | Item | Current evidence / status |
 |---|---|
 | Project | `D:\VSCS\C4B2B_DISPOSABLE_GPU_01` (disposable qualification) |
 | Story / Episode / Scene / Shot | STORY-001 / EP-001 / EP-001-SCN-001 / EP-001-SCN-001-SHT-001 |
 | Shot | Automated Console Inspection; 18 s planned, unoccupied engineering bay, advancing three-quarter front-left camera, one status tone, final console hold |
-| Production Preparation | Latest screenshot: 7 requirements; 0 unresolved classifications; 3 saved classification reviews; 2 saved visual reviews; P0=1, P1=0, P2=2, P3=0, P4=4 |
+| Production Preparation | 2026-12-06 post-registration screenshot: 7 requirements; 0 unresolved classifications; 3 saved classification reviews; 0 current saved visual reviews; P0=0, P1=0, P2=5, P3=0, P4=2; reference coverage warnings: None. Previous worklist had 2 saved visual reviews; report revision changed after registration. |
 | Model | Settings-sourced configured OpenAI model shown as `gpt-6.1-terra` in operator screenshot; successful live visual assessment. Do not assume availability on another account. |
 | Latest GitHub | [Run 47633253312](https://github.com/npayne10/video_series_studio/actions/runs/47633253312): 3,264 passed, Ruff and mypy green on application baseline above |
 | Windows evidence | W2.6.5: 3,225 passed, 2 expected symlink skips, 104 targeted, Ruff/mypy clean. W2.6.6C expected 3,262 + 2 skips, actual result not supplied. |
 | AI cache | Mocked cache regression passed; explicit live visual cache hit after revised policy not confirmed |
 | Asset Resolver | Current visible-ready counts not yet reverified. Preparation P4 is advisory and does not confer CAP/Asset/binding readiness. |
-| CAP-LOC-001 | Draft, no registered reference or files in asset folder at inventory; new external ChatGPT candidate generated and user saved to `D:\VSCS\Images\Futuristic Deep-Space Engineering Bay.png`. Import/approval/lock not confirmed. |
-| CAP-PRP-001 | MASTER reviewed and P4 reuse; local MASTER under canonical directory |
-| CAP-PRP-002 | Approved locked MASTER in legacy `references\CAP-PRP-002_CHATGPT_MASTER_v1_20261123.png`; AI proposal six criteria, viewpoint N/A, others Pass; operator saved; P4 reuse. Front-left requirement still P2. |
+| CAP-LOC-001 | Operator registered bay MASTER; refreshed worklist recognises CAP-LOC-001-REF-0017, no coverage warnings, MASTER P0→P2. Coverage rules require unique locked MASTER with approved locked underlying image record and project-local readable file. CAP/Asset readiness and detailed cinematic review are separate, unverified. |
+| CAP-PRP-001 | Previously reviewed P4 reuse; now P2 after report revision change. Local MASTER remains registered; no material defect reported. Reconfirm prior findings without unnecessary paid calls. |
+| CAP-PRP-002 | Approved locked MASTER in legacy `references\CAP-PRP-002_CHATGPT_MASTER_v1_20261123.png`; prior AI-assisted review saved (viewpoint N/A, others Pass), previously P4, now P2 after report revision change. Front-left requirement still P2. |
 | Nonvisual | CAP-SHP-001 survey vessel, CAP-TEC-001 camera: E/P4 no visual work |
 | Release | No merge, issue closure, paid call or GPU authorization implied |
 
 ### Exact next actions (in order)
 
 1. **COMPLETE:** owner approved Master Delivery Backlog Version 2.0 as the permanent operational baseline on 2026-12-06 and agreed to complete W2.7.1 and settle Issue #67 placement before progressing beyond it. No implementation or spending authorization for Issue #67 is inferred.
-2. Continue W2.7.1: inspect the saved bay candidate against current CAP and existing props; register it through Assets → Edit Selected → Browse → explicit ChatGPT MASTER confirmation → Save, if suitable. Use canonical folder for new file; do not move locked legacy MASTERs.
-3. Review bay viewpoint applicability (proposed no dedicated angle; console is the target). Review the actual console front-left reference; reuse if sufficient. Complete reference/planning edits before new AI assessments because whole-report fingerprint changes can invalidate prior visual reviews.
+2. **COMPLETE W2.7.1-03:** operator registered bay MASTER; post-registration screenshot verifies recognized locked coverage and P0 cleared. Do not move locked legacy MASTERs.
+3. **NEXT W2.7.1-04:** select bay unspecified-view row, Review viewpoint, use actual required_action evidence, decide whether dedicated angle is necessary (proposed no dedicated angle; console is target); save reviewed reason. Then W2.7.1-05 inspect actual console front-left reference; reuse if sufficient. Complete reference/planning edits before new paid visual assessments because whole-report fingerprint changes invalidate current reviews.
 4. Refresh, reconfirm unchanged prior findings where appropriate, resolve remaining actual authority gaps, and record fresh worklist. Do not force all rows to P4 or purchase new AI calls to clear cosmetic issues.
 5. At W2.7.1 closure, explicitly settle Issue #67 placement. Recommended sequence: W2.7.1 → W2.7.1A (Issue #67) → W2.7.2. If the owner instead elects to prove the first video before Issue #67, record that decision and revised dependency here before advancing. W2.7.2–3 must complete actual Asset Resolver, specialist planning, package, task, keyframe and provider gates using the Runbook. W2.7.4 requires separate one-job consent.
 6. Obtain remaining Windows regression/cache evidence in the next consolidated qualification, not a new isolated development cycle.
 
-### W2.7.1 live requirement ledger (last observed before new bay registration)
+### W2.7.1 live requirement ledger (2026-12-06 post-registration)
 
 | Asset | Class | Requirement | Priority | State |
 |---|---|---|---|---|
-| CAP-LOC-001 | B | MASTER | P0 | Candidate saved externally; lock not verified |
+| CAP-LOC-001 | B | MASTER | P2 | Locked coverage recognised; cinematic review pending |
 | CAP-LOC-001 | B | Viewpoint | P2 | Applicability review outstanding |
 | CAP-PRP-002 | B | Front-left | P2 | Inspect existing approved/current reference |
-| CAP-PRP-002 | B | MASTER | P4 | Reuse reviewed reference |
-| CAP-PRP-001 | C | MASTER | P4 | Reuse reviewed reference |
+| CAP-PRP-002 | B | MASTER | P2 | Prior P4; current review revision needs reconfirmation |
+| CAP-PRP-001 | C | MASTER | P2 | Prior P4; current review revision needs reconfirmation |
 | CAP-SHP-001 | E | Context | P4 | No visual work |
 | CAP-TEC-001 | E | Viewpoint context | P4 | No visual work |
 
@@ -126,7 +126,7 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 
 - [x] W2.7.1-01 Identify missing bay locked MASTER and inventory files/library; no existing candidate found.
 - [x] W2.7.1-02 Generate one external ChatGPT bay candidate with two existing prop references; operator saved image.
-- [ ] W2.7.1-03 Inspect candidate, verify identity/scene suitability and register approved locked MASTER in Assets.
+- [x] W2.7.1-03 Register approved locked bay MASTER in Assets. Operator selected generated candidate; 2026-12-06 post-registration screenshot confirms CAP-LOC-001-REF-0017, no reference coverage warnings and P0→P2. Environmental candidate suitability reviewed; detailed cinematic review remains W2.7.1-06. No application changes or paid calls.
 - [ ] W2.7.1-04 Decide bay-specific viewpoint applicability from actual shot; save reviewed decision.
 - [ ] W2.7.1-05 Inspect console front-left coverage, current parent/version, angle and visible controls. Reuse sufficient reference; generate only if material missing coverage, separately authorized.
 - [ ] W2.7.1-06 Refresh current report; re-review unchanged references if report revision invalidated; verify no unexplained unresolved critical reference requirement. Confirm no inadvertent Canon changes.
@@ -408,6 +408,7 @@ When new chats begin, reference this file first. On accepted completion, tick on
 | D-020 / 2026-12-06 | W2.7.1 active by owner approval; one bay candidate created externally and saved; registration unverified. Continue without new code until actual blocker. |
 | D-021 / 2026-12-06 | Issue #67 proposed for earlier automation delivery, no implementation/spend approval yet. Existing 23-Nov target remains approved; timing decision pending. |
 | D-022 / 2026-12-06 | Owner requested single truth and stability. Reconcile this existing register to version 2.0, preserve historical decisions, map all remaining deliverables to release. |
+| D-024 / 2026-12-06 | W2.7.1-03 completed based on operator screenshot: 7 requirements, 0 unresolved classifications, 3 saved classification reviews, 0 current saved visual reviews, P0=0/P2=5/P4=2, coverage warnings None, CAP-LOC-001-REF-0017. Prior visual reviews no longer current after coverage revision; complete viewpoint decisions first, then reconfirm unchanged evidence. No new code or paid calls required. W2.7.1-04 next. |
 | D-023 / 2026-12-06 | **Owner explicitly approved Master Delivery Backlog Version 2.0 as the permanent operational baseline.** Complete W2.7.1 and agree Issue #67 placement before progressing beyond it. Current next task W2.7.1-03; no further software development, paid calls, GPU work, merge or release authorized by this decision. Recommended Issue #67 placement after W2.7.1 and before W2.7.2; precise sequencing to be confirmed at the gate. |
 
 ## 10. Supporting documents (not competing operational backlogs)
@@ -427,4 +428,4 @@ When new chats begin, reference this file first. On accepted completion, tick on
 - [Issue #67 MASTER generation specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md) — approved target, implementation pending.
 - [W2.6.5 workflow integration](../Issue61_W2.6.5_Production_Workflow_Integration.md), [W2.6.6 automation](../Issue61_W2.6.6_End_To_End_Production_Acceptance.md), [W2.6.6A context](../Issue61_W2.6.6A_Context_Aware_Cinematic_Evaluation.md), [W2.6.6B configuration](../Issue61_W2.6.6B_Centralised_AI_Configuration.md), [W2.6.6C quotation validation](../Issue61_W2.6.6C_Resilient_Visual_Quotation_Validation.md) — implementation and qualification details.
 
-**Next update trigger:** W2.7.1-03 bay MASTER registration evidence, followed by remaining W2.7.1 reference requirements and explicit Issue #67 scheduling decision. Record any resulting change to report fingerprint and readiness. No paid or GPU call is authorized by this register.
+**Next update trigger:** W2.7.1-04 saved bay viewpoint decision, followed by W2.7.1-05 console front-left qualification and W2.7.1-06 consolidated reference readiness, then explicit Issue #67 scheduling decision. No paid or GPU call is authorized by this register.
