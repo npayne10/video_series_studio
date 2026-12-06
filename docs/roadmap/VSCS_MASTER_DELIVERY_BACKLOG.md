@@ -2,87 +2,381 @@
 
 | Document control | Value |
 |---|---|
-| ID / version | VSCS-DELIVERY-MASTER / 1.0 |
-| As of | 2026-11-26 (Africa/Johannesburg) |
+| ID / version | VSCS-DELIVERY-MASTER / 2.0 |
+| Status date | 2026-12-06 (Africa/Johannesburg) |
 | Owner / decision authority | Neill Payne |
-| Status | Active operational delivery baseline |
+| Operational baseline | Reconciled status and proposed forward sequencing; owner approval of new sequencing pending |
 | Repository | [npayne10/video_series_studio](https://github.com/npayne10/video_series_studio) |
-**Active development:** `issue-61-governed-master-workflow` / [Draft PR #66](https://github.com/npayne10/video_series_studio/pull/66)
+| Development branch | `issue-61-governed-master-workflow` |
+| Active PR | [#66 — open, draft, unmerged](https://github.com/npayne10/video_series_studio/pull/66) |
+| Last verified application baseline | [`597e6f6`](https://github.com/npayne10/video_series_studio/commit/597e6f6da4a7df52d230836afcb042fb5f5a9a22) |
+| Prior version / history | [Version 1.0 at prior commit](https://github.com/npayne10/video_series_studio/blob/597e6f6da4a7df52d230836afcb042fb5f5a9a22/docs/roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) |
 
-> **START HERE for every VSCS development session.** This is the single source of truth for **what we do next, priorities, delivery status, dependencies, accepted decisions, and unresolved blockers**. Update this document as part of the same PR/commit when a decision or capability status changes. Do not infer acceptance from a code commit or a passed unit test.
+> **START HERE in every development or production session.** This is the single operational source of truth for priority, current work, dependencies, acceptance status and next actions. Architecture specifications govern technical invariants; the Episode Runbook governs in-app execution order. They do not create competing operational queues. Where evidence is absent, status is unverified, not complete.
 
-## 1. Governing order and purpose
+## 1. Target, milestones and status rules
 
-This operational backlog supersedes previous **day-to-day priorities, W-number sequencing and status snapshots** where they conflict. The adopted [Architecture vNext Roadmap](VSCS_ARCHITECTURE_VNEXT_ROADMAP.md), [Production MVP Roadmap](../engineering/VSCS_Production_MVP_Roadmap.md), approved architecture decisions and individual capability contracts continue to govern **technical invariants, design and acceptance requirements**. A scheduling decision here does not silently approve an architectural change; record such a change in the appropriate ADR/specification too.
+**Target:** VSCS can take an approved Story through governed automated planning, canonical assets, references, preview/production rendering, cinematic QA, selective repair, speech/lip-sync, sound/music, timeline, mastered export and publishing. Prove a short production first, then a representative episode, then repeatable series production. The operator manages meaningful exceptions and creative approvals, not the internal engineering pipeline.
 
-**Delivery goal:** a governed Story/Shot and approved CAP references produce a real, quality-reviewed 15–20-second video; accepted shots assemble into scenes/episodes, followed by voice, shot-level lip-sync, audio, mastering and export. Complete a working short proof before attempting all 69 planned E01 shots.
-
-**Working rhythm:** one integrated capability at a time, GitHub-first on the approved branch/PR, automated Ruff lint/format + mypy + regression, and one focused Windows/operator acceptance. Preserve all protected references and historical GeneratedMedia. Actual GPU jobs, paid APIs, protected-data changes, merges and releases require **separate scoped human authorization**. No automatic AI-generated approvals.
-
-## 2. Current delivery position — read first
-
-| Item | Status / decision | Evidence or next condition |
+| Gate | Outcome | Status |
 |---|---|---|
-| **Current capability** | **UPSTREAM EPISODE PLANNING GATE — then W2.2** | 2026-11-26 real Asset Resolver: **5 declared / 0 production-ready / 3 visible unresolved-Draft-stale / 2 reviewed nonvisual**. Camera/Lighting/Environment Ready, Planning Review and Production Packages not yet accepted. **GPU launch ON HOLD.** [Full episode runbook](../user_manual/VSCS_Episode_Production_Runbook.md) |
-| **W0 — Baseline reconciliation** | Engineering reconciliation COMPLETE; live Windows shot contract still needs current-state confirmation | [W0 starting baseline](../engineering/VSCS_W0_Integrated_Delivery_Starting_Baseline_v1.md) |
-| **W1 — Governed visual references / Issue #61** | **Cinematic viewpoint qualification accepted on Windows, 2026-11-27**; strict canonical geometry approval remains separate | Operator confirmed Rear/Left/Right cinematic acceptance. Cinematic readiness 75% overall / 80% references; remaining CAP approval and generation readiness blockers. [Operator acceptance](../engineering/Issue_61_Cross_View_Cinematic_Acceptance.md) |
-| **Issue #61 W2.3 — Cinematic CAP / Asset Resolver** | **IMPLEMENTED; Windows operator acceptance pending** | Explicit cinematic per-binding opt-in; still requires approved Asset/CAP, current required views and production readiness. Strict default unchanged. No GPU execution change. [Acceptance](../engineering/Issue_61_W2_3_Cinematic_CAP_Asset_Resolver_Integration.md) |
-| **Issue #61 W2.4 — Automated CAP prose completion** | **IMPLEMENTED; Windows operator acceptance pending** | Offline reviewed-CAP preparation now proposes editable Visual Identity and Production Notes alongside structured knowledge. Existing text preserved; deferred design never promoted, and continuity prose withheld if review is incomplete. [Operator steps](../engineering/Issue_61_W2_4_Automated_CAP_Guidance_Completion.md) |
-| **Camera-angle refinement** | **DEFERRED / ACCEPT KNOWN LIMITATION FOR VIDEO PROOF** | Left/Right Detailed views remained angled; expected impact to cinematic shots is unmeasured. Reopen only on demonstrable video identity/continuity defect or strict product-view requirement |
-| **MiniMax H3 multi-frame** | **ASSESSED; DEFERRED / CONDITIONAL W2.3** | Existing governed **H3 Ref2VA** single-span route is distinct from unbound experimental timed multi-guide workflow; revisit only if first-clip continuity warrants it. No live trial implied |
-| **Current Windows checks** | 2026-11-26 operator reported Ruff check/format and mypy PASS; 23 focused tests PASS | These are verification of source, not live video acceptance |
-| **First proof contract** | PROPOSED, not yet frozen against persisted project/shot data | `CAP-PRP-002` diagnostic console, unoccupied engineering bay, advancing three-quarter front-left shot, target 15–20 s; validate current shot ID and Ready state |
-| **Merge / release** | NOT AUTHORIZED | PR #66 remains Draft; no automatic issue closure or release declaration |
+| G0 | Current integrated development baseline and qualification evidence | Partial: latest GitHub CI green; latest Windows and explicit cache reuse unverified |
+| G1 | First shot prepared, all actual authority gates READY | In progress |
+| M1 | First governed playable 15–20 s clip or documented approved provider-limited span | Pending |
+| M2 | At least two approved shots, persisted playable rough cut | Pending |
+| M3 | Spoken sequence with synchronized voice and lip-sync where applicable | Pending |
+| M4 | Reviewed, reopenable synchronized final export and manifest | Pending |
+| M5 | Representative complete pilot episode and publishing validation | Pending |
+| M6 | Repeatable series-ready release with recovery, usability and owner approval | Pending |
 
-### Immediate next action (the default answer to “what's next?”)
+Checklist convention: `[x]` means the **specific stated outcome** is evidenced; `[ ]` means outstanding even if code exists. Status labels: ACCEPTED (owner acceptance within stated scope); IMPLEMENTED (code exists, acceptance open); ACTIVE; PENDING; BLOCKED; DEFERRED (explicit revisit condition); VERIFY (evidence missing). Do not count a code-only task as production accepted. Do not report percentages of the whole product from checklist counts; work packages differ in size. A conditional task can close only by explicit owner-approved disposition, not by hiding it.
 
-**Complete reviewed CAP structured knowledge offline, then resume Asset Resolver for the diagnostic-console Shot.** Use **Prepare from Reviewed CAP (Offline)…** for reviewable Facts, visible affordances and Constraints with no provider call; human acceptance, CAP and Asset approval remain separate. Review the three visible rows (`CAP-LOC-001`, `CAP-PRP-002`, `CAP-PRP-001`), inspect their precise Partial/Draft CAP/Asset/reference blockers and complete valid human approvals. Preserve the two reviewed nonvisual classifications. Then finish **Camera Planner → Lighting Planner → Environment Planner → Planning Review → Production Packages** (all five compiler/review tabs) → Production Tasks and readiness. Only after these gates are current and approved may W2.2 H3 GPU qualification be considered, with a **separate one-use authorization**. Follow the [per-Episode production runbook](../user_manual/VSCS_Episode_Production_Runbook.md).
+## 2. Current position and next action
 
-## 3. Ordered delivery backlog
+**Active package: W2.7.1 — Resolve outstanding production reference requirements.** No new code needed to register the current bay candidate. Actual video execution remains on HOLD.
 
-These W-IDs are the **current operational work-package names**. The earlier [Accelerated Completion Assessment v1](../engineering/VSCS_Accelerated_Completion_Assessment_v1.md) used W2 for CAP readiness and W3 for first clip. This register **supersedes that package numbering** for execution; no previously delivered work is deleted. Effort ranges below are provisional engineering working days, **not commitments or additive elapsed schedules**. Re-estimate after the first video and export.
-
-| ID / priority | Deliverable and bounded scope | State | Dependency / acceptance exit | Indicative effort |
-|---|---|---|---|---|
-| **W0 / completed engineering** | Baseline, ancestry, integration map and protected project snapshot | COMPLETE (Windows shot recheck pending) | [W0 record](../engineering/VSCS_W0_Integrated_Delivery_Starting_Baseline_v1.md) | — |
-| **W1 / P0 enabling** | Governed MASTER, derived reference Candidates, independent human QC and source freshness | IMPLEMENTED; partial live qualification; deferred angle refinement | Approved Front available; strict Rear/Left/Right and unseen geometry NOT production-approved | No further camera work unless W2 exposes blocker |
-| **W2.1 / completed source review** | Reconcile **LTX-2.3/LTX-2.5**, governed **H3 Ref2VA** and experimental H3 timed multi-frame; select first clip route | **COMPLETE — source-level only** | [W2.1 evidence and exact readiness gates](../engineering/VSCS_W2_1_Video_Generation_Capability_Reconciliation.md); Windows models, Shot Ready and hardware remain unverified | — |
-| **W2.2 / P0 ACTIVE — UPSTREAM BLOCKED** | Operator-authorized first governed **15 s H3 Ref2VA** video; verify playable MP4, job provenance, recovery and GeneratedMedia QC; consider ~18 s LTX-2.5 spans only if blocked | **H3 safeguard implemented; Episode Asset Resolver and downstream planning/package gates INCOMPLETE; GPU HOLD** | [Windows acceptance](../engineering/VSCS_W2_2_First_Governed_Video_Windows_Acceptance.md): persisted Ready Shot/approved Introduction Keyframe; H3 models; separate GPU approval; human review | 4–9 d provisional |
-| **W2.3 / P1 conditional** | H3 timed multi-frame guides if needed after observing actual first-clip continuity | **DEFERRED**; source assessment complete | Reuse [H3-MF1–MF4 plan](../PHASE_20_H3_MF_MULTIFRAME_REFERENCE_WORKFLOW_ASSESSMENT.md); no unreviewed canvas/API execution; separate consent | 4–8 d only if justified |
-| **W3 / P0** | Assemble accepted shots into scenes/sequences; ordered timeline, continuity, trim/transition, durable playable rough cut | PENDING FIRST CLIP | Governed GeneratedMedia selection; no use of unapproved Candidates in final production | 4–8 d |
-| **W4 / P0** | Voice/narration/dialogue generation with stable actor/character identity and provenance | PENDING SHOT + TIMELINE TIMING | Verified voice files, timing, approvals, costs/rights recorded | 3–7 d provisional |
-| **W5 / P0** | Shot-level lip-sync for visible speakers; sync QC and derived-media review | PENDING VOICE/TIMING | Approved dialogue and locked timing; no destructive rewrite of source clip | 4–8 d provisional |
-| **W6 / P0** | Ambience, SFX/music, mixing, captions as needed; episode timeline export and master QC | PENDING W3–W5 | One playable synchronized, reviewed and reopenable exported proof | 5–10 d provisional |
-| **W7 / P0** | Complete pilot episode, multi-shot continuity, failure recovery, operator UAT, delivery packaging | PENDING SHORT PROOF | Actual approved shot list and export, not inferred from 69-shot planning | Re-estimate after proof |
-| **W8 / P1** | Repeatable production, batch automation, UX consolidation, publishing, first-run hardening | PENDING PILOT | Demonstrated reliability/throughput and release approval | Re-estimate after pilot |
-
-### Cross-cutting issue work — pull forward only if it blocks the active package
-
-| GitHub issue | Working disposition |
+| Item | Current evidence / status |
 |---|---|
-| [#61](https://github.com/npayne10/video_series_studio/issues/61) | W1 governed reference implementation delivered; retain open/draft until evidence and owner acceptance. Camera alignment deferred, not quietly marked solved. |
-| [#54](https://github.com/npayne10/video_series_studio/issues/54), [#55](https://github.com/npayne10/video_series_studio/issues/55), [#58](https://github.com/npayne10/video_series_studio/issues/58) | Shot-scoped CAP/completion truth and readiness; correct only blockers for visible assets in W2. |
-| [#53](https://github.com/npayne10/video_series_studio/issues/53) | Correct a visual asset only if production QC shows an actual blocking defect; respect attempt budgets. |
-| [#52](https://github.com/npayne10/video_series_studio/issues/52) | H3 multi-frame feasibility enters W2.1 now; full provider implementation remains conditional on a clear benefit. |
-| [#59](https://github.com/npayne10/video_series_studio/issues/59), [#60](https://github.com/npayne10/video_series_studio/issues/60) | Batch review usability fixes with adjacent UI work unless a blocking operator defect appears. |
-| [#67](https://github.com/npayne10/video_series_studio/issues/67) | In-app paid MASTER creation deferred while approved manual MASTER import serves the pilot. |
+| Project | `D:\VSCS\C4B2B_DISPOSABLE_GPU_01` (disposable qualification) |
+| Story / Episode / Scene / Shot | STORY-001 / EP-001 / EP-001-SCN-001 / EP-001-SCN-001-SHT-001 |
+| Shot | Automated Console Inspection; 18 s planned, unoccupied engineering bay, advancing three-quarter front-left camera, one status tone, final console hold |
+| Production Preparation | Latest screenshot: 7 requirements; 0 unresolved classifications; 3 saved classification reviews; 2 saved visual reviews; P0=1, P1=0, P2=2, P3=0, P4=4 |
+| Model | Settings-sourced configured OpenAI model shown as `gpt-6.1-terra` in operator screenshot; successful live visual assessment. Do not assume availability on another account. |
+| Latest GitHub | [Run 47633253312](https://github.com/npayne10/video_series_studio/actions/runs/47633253312): 3,264 passed, Ruff and mypy green on application baseline above |
+| Windows evidence | W2.6.5: 3,225 passed, 2 expected symlink skips, 104 targeted, Ruff/mypy clean. W2.6.6C expected 3,262 + 2 skips, actual result not supplied. |
+| AI cache | Mocked cache regression passed; explicit live visual cache hit after revised policy not confirmed |
+| Asset Resolver | Current visible-ready counts not yet reverified. Preparation P4 is advisory and does not confer CAP/Asset/binding readiness. |
+| CAP-LOC-001 | Draft, no registered reference or files in asset folder at inventory; new external ChatGPT candidate generated and user saved to `D:\VSCS\Images\Futuristic Deep-Space Engineering Bay.png`. Import/approval/lock not confirmed. |
+| CAP-PRP-001 | MASTER reviewed and P4 reuse; local MASTER under canonical directory |
+| CAP-PRP-002 | Approved locked MASTER in legacy `references\CAP-PRP-002_CHATGPT_MASTER_v1_20261123.png`; AI proposal six criteria, viewpoint N/A, others Pass; operator saved; P4 reuse. Front-left requirement still P2. |
+| Nonvisual | CAP-SHP-001 survey vessel, CAP-TEC-001 camera: E/P4 no visual work |
+| Release | No merge, issue closure, paid call or GPU authorization implied |
 
-Issue state above is a **planning disposition**, not a fresh GitHub issue-status audit. Reconcile GitHub issue/PR status before administratively closing or changing any item.
+### Exact next actions (in order)
 
-## 4. Production acceptance gates and evidence
+1. Owner confirms revised operational backlog and sequencing, including proposed Issue #67 placement below. This documentation update does not itself authorize implementation or spend.
+2. Continue W2.7.1: inspect the saved bay candidate against current CAP and existing props; register it through Assets → Edit Selected → Browse → explicit ChatGPT MASTER confirmation → Save, if suitable. Use canonical folder for new file; do not move locked legacy MASTERs.
+3. Review bay viewpoint applicability (proposed no dedicated angle; console is the target). Review the actual console front-left reference; reuse if sufficient. Complete reference/planning edits before new AI assessments because whole-report fingerprint changes can invalidate prior visual reviews.
+4. Refresh, reconfirm unchanged prior findings where appropriate, resolve remaining actual authority gaps, and record fresh worklist. Do not force all rows to P4 or purchase new AI calls to clear cosmetic issues.
+5. W2.7.2–3: complete actual Asset Resolver, specialist planning, package, task, keyframe and provider gates using the Runbook. W2.7.4 requires separate one-job consent.
+6. Obtain remaining Windows regression/cache evidence in the next consolidated qualification, not a new isolated development cycle.
 
-| Milestone | Demonstrable acceptance (not just source/tests) | Status |
+### W2.7.1 live requirement ledger (last observed before new bay registration)
+
+| Asset | Class | Requirement | Priority | State |
+|---|---|---|---|---|
+| CAP-LOC-001 | B | MASTER | P0 | Candidate saved externally; lock not verified |
+| CAP-LOC-001 | B | Viewpoint | P2 | Applicability review outstanding |
+| CAP-PRP-002 | B | Front-left | P2 | Inspect existing approved/current reference |
+| CAP-PRP-002 | B | MASTER | P4 | Reuse reviewed reference |
+| CAP-PRP-001 | C | MASTER | P4 | Reuse reviewed reference |
+| CAP-SHP-001 | E | Context | P4 | No visual work |
+| CAP-TEC-001 | E | Viewpoint context | P4 | No visual work |
+
+## 3. Permanent engineering and production principles
+
+- Story and approved Canon are authoritative. Do not infer authority from a generated image, AI proposal, draft plan or test result.
+- Production before perfection: every change must materially improve audience-visible quality, continuity, reliability, throughput or cost. Reuse before creation; defer low-value refinements.
+- Shot-driven asset criticality and reference demand; evaluate the correct scope: asset appearance, asset-relative viewpoint, scene composition, then temporal/audio/video requirements.
+- Central Settings controls provider/model/credentials. Dedicated image model belongs in Settings, not a second workflow-specific store. Cache-first, offline-first where possible; isolate recoverable AI deficiencies and preserve valid evidence.
+- AI proposes, human approves; explicit current evidence and provenance, immutable source files and historical media; no silent fallback, auto-approval, automatic paid retries or hidden GPU launches.
+- GitHub-first: inspect exact branch and PR; implement and test a consolidated increment; fix Ruff lint/format, mypy and regression failures in GitHub; verify full CI on exact final head before issuing local update commands. Then one focused Windows regression/real-world/UI acceptance.
+- No unnecessary isolated development or approval cycles; seek approval at meaningful gates. Owner authorization required for paid calls, live GPU jobs, protected project changes, merges and releases.
+- Keep this register updated with implementation AND acceptance evidence in the same PR/commit whenever state changes. Never silently renumber, delete or override decisions. Record proposed scope/priority changes separately until accepted.
+
+## 4. Ordered delivery checklist
+
+### W0 — Baseline and integration reconciliation
+
+- [x] W0.1 Engineering baseline and protected-data reconciliation (historical accepted scope; [evidence](../engineering/VSCS_W0_Integrated_Delivery_Starting_Baseline_v1.md)).
+- [ ] W0.2 VERIFY latest Windows code baseline, clean tracked tree, protected data and current project IDs; preserve known untracked audit files.
+- [ ] W0.3 VERIFY outstanding older PR ancestry/integration and actual default-branch merge state before release; no blanket merges.
+
+### W1 — Governed canonical references (Issue #61)
+
+- [x] W1.1 MASTER registration, locking/version governance and derived candidate route implemented; actual console MASTER locked.
+- [x] W1.2 Cross-view cinematic-use acceptance demonstrated on Windows, 2026-11-27; separate from strict canonical geometry approval.
+- [ ] W1.3 VERIFY current CAP/Asset/required-view approval and freshness for first-shot bindings; no universal readiness claim.
+- [ ] W1.4 DEFERRED precision angle / unseen geometry / Qwen workstation refinement (W2.5.3.7C.6): reopen only for material cinematic failure or strict explicit geometry requirement.
+
+### W2 — First governed video / production preparation
+
+- [x] W2.1 Provider source reconciliation: governed MiniMax H3 Ref2VA 15 s single-span first trial candidate; LTX-2.5 ~18 s multi-span fallback subject to qualification. [Provider decision](../engineering/VSCS_W2_1_Video_Generation_Capability_Reconciliation.md).
+- [ ] W2.2 BLOCKED first actual governed clip (execution delivered by W2.7.2–6 below). Do not execute before readiness and fresh consent.
+- [ ] W2.3 DEFERRED H3 timed multi-frame enhancement (#52); consider only after actual clip continuity evidence. Historical Issue #61 W2.3 cinematic CAP/Asset Resolver is a distinct implemented capability; its live readiness verification is W2.7.2.
+- [ ] W2.4 IMPLEMENTED automated CAP prose/structured knowledge proposals; verify actual accepted fields for first shot in W2.7.2. [W2.4 procedure](../engineering/Issue_61_W2_4_Automated_CAP_Guidance_Completion.md).
+- [ ] W2.5 VERIFY remaining CAP quality/correction acceptance only as needed; do not resume suspended refinement without production impact.
+
+#### W2.6 — Production-driven quality governance
+
+- [x] W2.6.1 ACCEPTED automated asset criticality, authoritative evidence, contextual and hybrid classification. Live semantic proposal + cache qualification; explicit operator approval.
+- [x] W2.6.2 ACCEPTED shot-driven reference requirements; reviewed scope and specific view demand.
+- [x] W2.6.3 ACCEPTED proportional cinematic acceptance; preserve uncertain/material distinctions.
+- [x] W2.6.4 ACCEPTED correction prioritisation.
+- [x] W2.6.5 ACCEPTED integrated Production Preparation; [CI 3227](https://github.com/npayne10/video_series_studio/actions/runs/47395216056), Windows 3225 + 2 skips; workstation P2→P4 on completed review.
+- [x] W2.6.6 FUNCTIONALLY ACCEPTED AI-assisted assessment, explicit confirmation, cache and UI enhancements; no further engine development requested.
+- [x] W2.6.6A FUNCTIONALLY ACCEPTED context-aware evaluation of isolated MASTER versus scene/video; console live 6/6, correct viewpoint N/A.
+- [x] W2.6.6B FUNCTIONALLY ACCEPTED central model configuration; real inference using configured model.
+- [x] W2.6.6C FUNCTIONALLY ACCEPTED resilient quotation validation; live response succeeded and regression covers partial response preservation. [Final application CI](https://github.com/npayne10/video_series_studio/actions/runs/47633253312).
+- [ ] W2.6-Q1 VERIFY final Windows Ruff, mypy, targeted/full regression on final code.
+- [ ] W2.6-Q2 VERIFY live visual cache hit (0 requests / 1 hit) and completed reviews across reopen, using unchanged evidence where possible.
+- [ ] W2.6-Q3 VERIFY real material/minor-defect workflow only if genuine findings occur; controlled regression already covers both. Do not invent defects or spend to force outcomes.
+
+#### W2.7.1 — ACTIVE Resolve outstanding production references
+
+- [x] W2.7.1-01 Identify missing bay locked MASTER and inventory files/library; no existing candidate found.
+- [x] W2.7.1-02 Generate one external ChatGPT bay candidate with two existing prop references; operator saved image.
+- [ ] W2.7.1-03 Inspect candidate, verify identity/scene suitability and register approved locked MASTER in Assets.
+- [ ] W2.7.1-04 Decide bay-specific viewpoint applicability from actual shot; save reviewed decision.
+- [ ] W2.7.1-05 Inspect console front-left coverage, current parent/version, angle and visible controls. Reuse sufficient reference; generate only if material missing coverage, separately authorized.
+- [ ] W2.7.1-06 Refresh current report; re-review unchanged references if report revision invalidated; verify no unexplained unresolved critical reference requirement. Confirm no inadvertent Canon changes.
+
+#### W2.7.1A — Proposed Issue #67 automated MASTER generation
+
+**Placement decision pending owner approval:** deliver before full production-ready release; recommended to bring forward after completing the current manual registration and before full end-to-end automation acceptance. Do not silently block the short pilot, already supported by manual import. If owner chooses to implement before first clip, update §2; otherwise proceed with W2.7 and return before M5/M6. [Approved target specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md), [Issue #67](https://github.com/npayne10/video_series_studio/issues/67).
+
+- [ ] 67-A Offline Story/CAP/shot-driven prompt and related-reference selection, source fingerprints, reviewed constraints and unresolved design blockers.
+- [ ] 67-B Central Settings dedicated image-generation model, parameters, credentials, provider compatibility, consent, budget and one-attempt guard.
+- [ ] 67-C Image generation/edit request and immutable candidate persistence, SHA-256, origin/provenance, standardised new MASTER paths, restart/idempotency and failure handling.
+- [ ] 67-D Context-aware AI assessment and operator review/correction; preserve original candidates; no automated promotion.
+- [ ] 67-E Explicit approval/lock/version registration with honest API-origin discriminator, current source checks, dependent-reference protection and atomicity.
+- [ ] 67-F Integration with shot-driven derived view generation, approval, readiness; retain manual import route.
+- [ ] 67-G Full GitHub CI, Windows tests and separate authorized real API image trial; verify cache/no unexpected costs, registration, reopen, downstream readiness and operator acceptance.
+
+#### W2.7.2 — Integrated production readiness (after W2.7.1)
+
+- [ ] W2.7.2-01 Verify current approved Story and persisted Ready Episode/Scene/Shot, correct duration/continuity and source revisions; accepted proposals actually compiled.
+- [ ] W2.7.2-02 Complete reviewed CAP knowledge, Visual Identity, Production Notes, Facts, Capabilities, Constraints for visible assets; preserve deferred facts.
+- [ ] W2.7.2-03 Verify actual approved Asset + CAP + required reference authority; use explicit cinematic binding opt-in only where warranted; retain two reviewed nonvisual scopes.
+- [ ] W2.7.2-04 Mark eligible visible Asset Resolver bindings Ready; record fresh counts, no unresolved/Draft/stale visible dependencies.
+- [ ] W2.7.2-05 Camera Planner Ready/current (framing, movement, lens, focus, continuity).
+- [ ] W2.7.2-06 Lighting Planner Ready/current.
+- [ ] W2.7.2-07 Environment Planner Ready/current.
+- [ ] W2.7.2-08 Planning Review approved, integrated renderer-neutral package current.
+
+#### W2.7.3 — Prepare governed generation inputs (after W2.7.2)
+
+- [ ] W2.7.3-01 Production Packages: Action & Performance → Create/Review/Mark Ready & Compile.
+- [ ] W2.7.3-02 Assets → Compile approved bindings and refs.
+- [ ] W2.7.3-03 Universal Description → Assemble/Review/Compile.
+- [ ] W2.7.3-04 Provider Output → compile selected provider with current prompt, reference slots, actual duration and limits.
+- [ ] W2.7.3-05 Production Review → Validate Package and human Approve for Production.
+- [ ] W2.7.3-06 Compile ProductionTasks; refresh readiness; correct obsolete task via governed supersession.
+- [ ] W2.7.3-07 For queue-backed route, resource registration, schedule revision/approval, Compile Approved Queue; H3 direct orchestration remains distinct.
+- [ ] W2.7.3-08 Validate exact introduction keyframe/guide images, asset placement, visual continuity and provider inputs; separate scene composition from asset review.
+- [ ] W2.7.3-09 Live no-generation preflight: authority, persisted freshness, operator readiness, installed models/nodes, GPU/VRAM, provider dry-run and execution profile; record plan and explicit READY. Preserve 18 s planning intent; if H3 limit 15 s, obtain documented duration/route decision before execution.
+
+#### W2.7.4 — Controlled first video (after W2.7.3; separate consent)
+
+- [ ] W2.7.4-01 Freeze exact source IDs/hashes, provider/model, prompt, duration, output directory, cost/resource budget and one-use authorization.
+- [ ] W2.7.4-02 Run one authorized GPU job; verify durable job identity, progress, no duplicate launches, actual playable MP4 and provenance. No automatic retry.
+- [ ] W2.7.4-03 Reconcile persisted result and task state; validate restart/recovery and protected source integrity. Failures stop at owning gate.
+
+#### W2.7.5 — Actual generated-video QA and repair
+
+- [ ] W2.7.5-01 Technical QA: playable file, codec, dimensions, frame rate/count, duration, corruption, artifacts, audio tracks where required.
+- [ ] W2.7.5-02 Visual/intent QA: recognizable identities, separated workstation/console, blue display, visible controls, lighting, camera progression, no unwanted movement or people.
+- [ ] W2.7.5-03 Temporal/continuity QA: movement, no unintended cuts or geometry drift, final hold, tone if included at this stage; compare prior/next shots when available; missing downstream audio not silently passed.
+- [ ] W2.7.5-04 Record findings with scope, severity, evidence and proportional action; use existing QA/repair tools where proven. If missing, implement minimum needed Phase 21 capability (structured findings, observed state, repair actions, selective regeneration, cost/attempt limits).
+- [ ] W2.7.5-05 Independently submit/review/approve/select GeneratedMedia for exact Shot, or reject and perform separately authorized bounded correction; preserve all attempts.
+- [ ] W2.7.6 Owner accepts first governed clip and production evidence; close M1 only with actual approved media. Review provider and throughput decisions; do not declare entire episode ready.
+
+### W3 — Multi-shot timeline and scene assembly (M2; Phase 23 foundation)
+
+- [ ] W3.1 VERIFY existing timeline/assembly capability and approved media-selection contracts; reconcile proposed postproduction architecture with existing workflow, no silent migration.
+- [ ] W3.2 Produce at least a second governed shot through W2.7 per-shot gates, approve and select; assess cross-shot identity, camera, screen direction and narrative continuity.
+- [ ] W3.3 Resolve episode shot set; stage approved media, in/out frames, order, trim/transitions, duration, handles and immutable revision; no rewrite of approved originals.
+- [ ] W3.4 FFmpeg/assembly execution, persisted playable rough cut, preview/verification, restart and revision comparison.
+- [ ] W3.5 Scene/sequence/episode assembly operator review; timeline timing baseline for dialogue. Close M2 with two or more accepted shots, not an empty UI.
+
+### W4 — Voice, narration and dialogue (Phase 22.1–5)
+
+- [ ] W4.1 Audit existing audio/voice capability; define canonical voice identity, speaker rights/consent and pronunciation/performance profiles.
+- [ ] W4.2 Compile dialogue/narration tasks from approved script and rough-cut timing, per-speaker text, language, emotional direction, pauses.
+- [ ] W4.3 Configure governed TTS provider and explicit budget; generate approved voice samples/takes, save provenance and immutable source audio.
+- [ ] W4.4 QA intelligibility, identity, pronunciation, timing and performance; select accepted takes, revise only affected segments.
+- [ ] W4.5 Persist synchronized dialogue/narration tracks with timeline and revision dependencies. Owner approves voice/timing.
+
+### W5 — Shot-level lip-sync (Phase 22.6–8; M3)
+
+- [ ] W5.1 Identify visible speaking faces and dialogue segments; no lip-sync on narration/offscreen/non-speaking shots.
+- [ ] W5.2 Validate provider capability, masks/tracking, frame ranges, multiple speakers where required, source identity and approved audio.
+- [ ] W5.3 Authorize controlled lip-sync run; register new derived media with exact source and audio lineage.
+- [ ] W5.4 QA audiovisual synchronization, identity, expressions, unwanted motion, technical quality and continuity; reject/repair selectively.
+- [ ] W5.5 Select approved synchronized media without destroying rough-cut/source clips; verify timeline timing and owner acceptance of spoken proof (M3).
+
+### W6 — Sound, music, finishing, mastering and export (M4)
+
+- [ ] W6.1 Generate/select ambience and SFX including shot-specific events; rights, timing and provenance.
+- [ ] W6.2 Music cue plan, provider/asset selection, license/rights, approved music takes and transitions.
+- [ ] W6.3 Dialogue/SFX/music mixing: balance, timing, fades, clipping/loudness, audio QA and synchronized tracks.
+- [ ] W6.4 Postprocessing, color/continuity finishing, titles/credits and subtitles/captions when required; keep non-destructive source linkage.
+- [ ] W6.5 Final episode timeline and playback review, complete coverage, no stale media, technical and editorial QA.
+- [ ] W6.6 Human episode approval; MasterProfile, actual mastered file, export profiles (delivery dimensions, codec, audio, captions).
+- [ ] W6.7 DeliveryArtifact, checksum/manifest, archive, reopen/verify final export and human delivery acceptance (M4).
+- [ ] W6.8 Publishing pathway: metadata, thumbnails, titles/descriptions, rights/attribution, delivery platform requirements; explicit publication consent, verify uploaded/delivered result where applicable.
+
+### W7 — Representative complete pilot episode (M5)
+
+- [ ] W7.1 Agree pilot scope and current accepted shot list (69 planned E01 shots are not automatically approved); confirm measurable production requirements.
+- [ ] W7.2 Complete in-app MASTER generation automation #67 if still outstanding, or obtain explicit scoped decision on MVP manual alternative; full automation target remains tracked to W8.
+- [ ] W7.3 Execute actual episode workflow per shot, scene, dialogue, audio and assembly; use reusable assets and incremental production.
+- [ ] W7.4 Demonstrate end-to-end quality loop: technical/visual/intent/continuity findings, prioritized repair, selective re-render, persistent QA and human decisions; verify any Phase 21 gaps exposed by pilot.
+- [ ] W7.5 Prove coherent approved mastered episode, subtitles/music/SFX where relevant, exports and publishing validation.
+- [ ] W7.6 Measure actual shot yield, time, GPU/VRAM, provider costs, regeneration/review overhead and manual interventions; compare quality and production goals, prioritize only material gaps.
+- [ ] W7.7 Owner pilot acceptance; record outstanding release blockers, not unbounded perfection work.
+
+### W8 — Production-grade UX, hardening, series readiness and release (M6)
+
+- [ ] W8.1 Consolidate workflow coordinator, continuous readiness, issue/decision UI, dashboard, workspace registry, Story and canonical library navigation. Batch/exception-led operator workflow, consolidated approvals where safe, no redundant configuration.
+- [ ] W8.2 Retire/migrate SSIE, ACPP authority, legacy shot planning, redundant asset resolution and obsolete UI only after replacement parity, persisted data compatibility and regression proof; explicit scoped decision for retained legacy paths.
+- [ ] W8.3 Production scheduling/orchestration and provider robustness: resources, graph, queue, worker claims/leases, retry policies, cancellation, monitoring, capability registry, prompt/task integration, output registration, take selection and frame extraction. Verify existing implementation; fill only real gaps.
+- [ ] W8.4 Failure injection and recovery certification: provider unavailable, GPU failure/OOM, invalid output, cancellation, stale authority, missing reference, QA failure, app restart, partial write, duplicate execution; no lost or fabricated state.
+- [ ] W8.5 Performance and operational measurement: large registries, DB, queue/UI, historical duration/cost estimates, batching, memory/throughput and cost controls using pilot data. Optional cost-tracking/optimization scope decided by owner, not silently dropped.
+- [ ] W8.6 Production memory and multi-episode/season coordination; shared asset/version/voice continuity, dependency invalidation, approved source preservation and scheduling.
+- [ ] W8.7 Project archive/restore and portability, backup/migration (including legacy MASTER path standardization if justified), credential handling, security/privacy, reproducible install and dependency/model preflight.
+- [ ] W8.8 Complete user documentation, first-run setup, troubleshooting, operator guides, current Runbook, known limitations; validate clean Windows installation on supported hardware.
+- [ ] W8.9 Consolidated system/regression/UAT with real representative workflows, fix critical/high blockers, document owner-accepted nonblocking limitations. Reconcile open issues and historical PRs by evidence, no automatic closure/merge.
+- [ ] W8.10 Release candidate: version, changelog, distribution artifacts, integrity checks, rollback, compatibility, acceptance record. Explicit merge/release approval, production lock and final v1.0 release.
+- [ ] W8.11 M6 final product acceptance: independent creator can import Story, approve plans, handle meaningful exceptions, produce and review a complete episode, export and publish repeatably, without manual internal pipeline operation. Owner signs off; subsequent enhancements enter platform evolution.
+
+## 5. Open issue and conditional backlog reconciliation
+
+GitHub open issue inventory checked against current branch on 2026-12-06. These are dispositions, not administrative closures.
+
+| Issue | Scope | Disposition / trigger |
 |---|---|---|
-| **M1 — First video** | 15–20 s target or documented provider-limited governed span; real MP4, provenance, GeneratedMedia QC and operator acceptance | PENDING |
-| **M2 — Multi-shot assembly** | Two or more approved shots combined into a selectable, persisted and playable scene/sequence; continuity review | PENDING |
-| **M3 — Spoken sequence** | Approved voice/dialogue synchronized with visible speaking shot(s), reviewed lip-sync and understandable mix | PENDING |
-| **M4 — First exported proof** | Playable final file with verified shots/audio/export manifest, restart recovery and human QC | PENDING |
-| **M5 — Pilot episode** | Accepted shot set, completed scenes, coherent edited episode and final master/export | PENDING |
-| **M6 — Repeatable release** | Automated recovery, operator guides, normal first-run acceptance, explicit release authorization | PENDING |
+| [#67](https://github.com/npayne10/video_series_studio/issues/67) | Governed in-app OpenAI MASTER generation | W2.7.1A, proposed pull-forward; required for automation target |
+| [#61](https://github.com/npayne10/video_series_studio/issues/61), PR #66 | Governed MASTER/derived reference workflow | W1/W2.6/W2.7; keep draft pending current acceptance and merge consent |
+| [#55](https://github.com/npayne10/video_series_studio/issues/55) | C4B.2B production qualification and fix backlog | W2.7.2–6, then pilot; reconcile actual blockers |
+| [#54](https://github.com/npayne10/video_series_studio/issues/54) | Story-grounded CAP fields/evidence | W2.4/W2.7.2; verify existing offline and reviewed automation |
+| [#58](https://github.com/npayne10/video_series_studio/issues/58) | Correlated multi-field correction | W2.5/W2.7.5; only genuine evidence-backed material defect |
+| [#53](https://github.com/npayne10/video_series_studio/issues/53) | Qwen mask-provider qualification | Deferred until actual material defect warrants GPU qualification |
+| [#52](https://github.com/npayne10/video_series_studio/issues/52) | H3 multi-frame | Deferred until actual temporal continuity evidence warrants |
+| [#59](https://github.com/npayne10/video_series_studio/issues/59), [#60](https://github.com/npayne10/video_series_studio/issues/60) | Candidate evaluation reopening, CAP UI feedback/focus | Verify against actual workflow, consolidate with W8.1 unless blocking |
+| Legacy MASTER storage layout | Old references/ vs canonical asset folders | W8.7 housekeeping; no manual movement/rename of registered files |
+| Whole-report review invalidation | Unchanged assets may lose current review on unrelated change | Observe actual cost; selective evidence reuse only if material workflow overhead |
+| Per-reference AI requests / synchronous UI | Batch exception review and responsive UI | W8.1/W8.5, pull forward only measured need |
 
-**Provisional time reference:** [Accelerated Completion Assessment v1](../engineering/VSCS_Accelerated_Completion_Assessment_v1.md) estimated first 18-second proof **3–6 elapsed weeks**, full pilot **8–16 weeks**, repeatable release **12–24 weeks** from its original planning kickoff. Those are old planning bands, **not deadlines**; do not reset or claim them as updated forecasts. Replace with measured time-to-first-video and clip throughput as soon as W2 yields real output.
+Older open PRs #3–49 (with gaps) cover Story analysis, XPD, CAP, behaviour profiles, planning and package compilers; inspect actual ancestry and scope before release at W0.3/W8.9. Open PR state alone does not imply missing implementation, and no merge/closure is authorised here.
 
-## 5. Binding decisions — change log
+## 6. Architecture coverage index (not a second checklist)
+
+Every adopted Architecture vNext numbered subphase below maps to the operational packages that will verify or deliver it. Implementation status of every legacy subphase has **not** been independently audited in this documentation increment. Existing capability should be verified/reused rather than redeveloped; expand a task into bounded implementation work when its gate exposes a gap.
+
+| Architecture subphase | Delivery package(s) |
+|---|---|
+| 19.6.1 — ProductionTask Domain & Governance | W2.7.2–3, W8.3 |
+| 19.6.2 — ProductionTask Compilation | W2.7.2–3, W8.3 |
+| 19.6.3 — Production Pipeline Stage Modernisation | W2.7.2–3, W8.3 |
+| 19.6.4 — ProductionGraph Integration | W2.7.2–3, W8.3 |
+| 19.6.5 — Production Resource & Capability Model | W2.7.2–3, W8.3 |
+| 19.6.6 — Production Scheduler | W2.7.2–3, W8.3 |
+| 19.6.7 — ProductionSchedule Persistence & Review | W2.7.2–3, W8.3 |
+| 19.6.8 — ProductionQueue Generalisation | W2.7.2–3, W8.3 |
+| 19.6.9 — Worker, Claim, Lease & Retry Integration | W2.7.2–3, W8.3 |
+| 19.6.10 — Scheduling Monitoring & Recovery | W2.7.2–3, W8.3 |
+| 19.6.11 — Production Scheduling UI | W2.7.2–3, W8.3 |
+| 19.6.12 — Production Readiness Integration | W2.7.2–3, W8.3 |
+| 19.6.13 — Integration & Functional Acceptance | W2.7.2–3, W8.3 |
+| 20.1 — Provider Capability Registry | W2.1–2, W2.7.3–6, W8.3 |
+| 20.2 — Live ComfyUI Connectivity | W2.1–2, W2.7.3–6, W8.3 |
+| 20.3 — PromptGraph → ProductionTask Integration | W2.1–2, W2.7.3–6, W8.3 |
+| 20.4 — Provider Compilation Orchestration | W2.1–2, W2.7.3–6, W8.3 |
+| 20.5 — GeneratedMedia Registry | W2.1–2, W2.7.3–6, W8.3 |
+| 20.6 — Take / Candidate Management | W2.1–2, W2.7.3–6, W8.3 |
+| 20.7 — Automated Output Registration | W2.1–2, W2.7.3–6, W8.3 |
+| 20.8 — Frame / Reference Extraction | W2.1–2, W2.7.3–6, W8.3 |
+| 20.9 — Live Production Monitoring | W2.1–2, W2.7.3–6, W8.3 |
+| 20.10 — Integration & Functional Acceptance | W2.1–2, W2.7.3–6, W8.3 |
+| 21.1 — QualityFinding Domain | W2.6, W2.7.5–6, W7.4 |
+| 21.2 — Technical Media QA | W2.6, W2.7.5–6, W7.4 |
+| 21.3 — Visual QA | W2.6, W2.7.5–6, W7.4 |
+| 21.4 — Production Intent QA | W2.6, W2.7.5–6, W7.4 |
+| 21.5 — Continuity QA | W2.6, W2.7.5–6, W7.4 |
+| 21.6 — Observed Production State | W2.6, W2.7.5–6, W7.4 |
+| 21.7 — RepairAction Domain | W2.6, W2.7.5–6, W7.4 |
+| 21.8 — PRE/CIEE Migration | W2.6, W2.7.5–6, W7.4 |
+| 21.9 — Automated Repair Loop | W2.6, W2.7.5–6, W7.4 |
+| 21.10 — Quality Workspace | W2.6, W2.7.5–6, W7.4 |
+| 21.11 — Issues & Decisions Foundation | W2.6, W2.7.5–6, W7.4 |
+| 21.12 — Integration & Functional Acceptance | W2.6, W2.7.5–6, W7.4 |
+| 22.1 — Canonical Voice Profiles | W4–W6 |
+| 22.2 — Dialogue Task Compilation | W4–W6 |
+| 22.3 — TTS Provider Adapter | W4–W6 |
+| 22.4 — Pronunciation & Performance Profiles | W4–W6 |
+| 22.5 — Dialogue Takes & QA | W4–W6 |
+| 22.6 — Lip-Sync Task Integration | W4–W6 |
+| 22.7 — Multi-Speaker Lip-Sync | W4–W6 |
+| 22.8 — Lip-Sync QA | W4–W6 |
+| 22.9 — Ambience & SFX | W4–W6 |
+| 22.10 — Music Cue Model | W4–W6 |
+| 22.11 — Music Provider Integration | W4–W6 |
+| 22.12 — Audio Mix | W4–W6 |
+| 22.13 — Integration & Functional Acceptance | W4–W6 |
+| 23.1 — Timeline Domain | W3, W6 |
+| 23.2 — Approved Media Selection | W3, W6 |
+| 23.3 — FFmpeg Provider/Executor | W3, W6 |
+| 23.4 — Shot Post-Processing | W3, W6 |
+| 23.5 — Scene Assembly | W3, W6 |
+| 23.6 — Episode Assembly | W3, W6 |
+| 23.7 — Titles & Credits | W3, W6 |
+| 23.8 — Subtitle / Caption Pipeline | W3, W6 |
+| 23.9 — Episode Audio Mix | W3, W6 |
+| 23.10 — Post-Production Workspace | W3, W6 |
+| 23.11 — Integration & Functional Acceptance | W3, W6 |
+| 24.1 — Episode-Level QA | W6–W7 |
+| 24.2 — Episode Review | W6–W7 |
+| 24.3 — Episode Approval | W6–W7 |
+| 24.4 — MasterProfile | W6–W7 |
+| 24.5 — Master Generation | W6–W7 |
+| 24.6 — DeliveryArtifact | W6–W7 |
+| 24.7 — Export Profiles | W6–W7 |
+| 24.8 — Checksums & Delivery Manifest | W6–W7 |
+| 24.9 — Archive | W6–W7 |
+| 24.10 — Delivery Workspace | W6–W7 |
+| 24.11 — Integration & Functional Acceptance | W6–W7 |
+| 25.1 — ProductionWorkflowCoordinator | W8.1–2 |
+| 25.2 — Unified Issues & Decisions | W8.1–2 |
+| 25.3 — Continuous Production Readiness | W8.1–2 |
+| 25.4 — Dashboard vNext | W8.1–2 |
+| 25.5 — WorkspaceRegistry | W8.1–2 |
+| 25.6 — Story UX Consolidation | W8.1–2 |
+| 25.7 — Canonical Library UI Consolidation | W8.1–2 |
+| 25.8 — Production Navigation Refactor | W8.1–2 |
+| 25.9 — Legacy ShotPlanningService Retirement | W8.1–2 |
+| 25.10 — SSIE Retirement | W8.1–2 |
+| 25.11 — ACPP Authority Retirement | W8.1–2 |
+| 25.12 — Asset Resolution Consolidation | W8.1–2 |
+| 25.13 — Legacy UI Removal | W8.1–2 |
+| 25.14 — Integration & Functional Acceptance | W8.1–2 |
+| 26.1 — Real Episode Production | W7–W8 |
+| 26.2 — Failure Injection | W7–W8 |
+| 26.3 — Recovery Certification | W7–W8 |
+| 26.4 — Performance Profiling | W7–W8 |
+| 26.5 — Scheduling Optimisation | W7–W8 |
+| 26.6 — Production Cost Tracking | W7–W8 |
+| 26.7 — Production Memory | W7–W8 |
+| 26.8 — Multi-Episode Coordination | W7–W8 |
+| 26.9 — Project Archive / Restore Certification | W7–W8 |
+| 26.10 — Product Acceptance | W7–W8 |
+
+## 7. Definition of done and maintenance procedure
+
+**Each increment:** exact task ID and agreed scope; source/evidence review; code + unit/integration/UI tests as applicable; GitHub exact-head Ruff lint/format, mypy and full regression; focused Windows and actual provider/UI qualification where relevant; owner acceptance; update status, evidence and next action. No tests need to be invented for an operator-only decision. Documentation-only commits record their own CI applicability separately. For any live action: explicit fresh bounded authorization and proof of resulting persisted state.
+
+**Each production milestone:** actual reviewed output, correct scope/version/hash/provenance, restart/freshness and recovery evidence, owner approval. Production readiness means all mandatory gates and deliverables, not all possible enhancements; deferred items need explicit disposition and must not compromise mandatory readiness.
+
+**Every session starts with §2 and §4.** Confirm repository head, actual current project and latest evidence. No work outside active package without documenting a material blocker and owner-approved sequencing change. Every handoff records:
+- active ID, completed tasks and actual results;
+- exact commit/PR and CI run, Windows/UI evidence if available;
+- unresolved blockers and decisions/limitations;
+- next exact task, authorization requirements and local commands only after relevant full CI;
+- updated checklist in this same file (do not rely on chat memory for status).
+
+When new chats begin, reference this file first. On accepted completion, tick only the outcome demonstrated and add dated evidence. Use Git history for old versions; never create a second active master backlog.
+
+## 8. Historical binding decisions (retained verbatim except heading)
 
 | ID / date | Decision | Consequence and revisit trigger |
 |---|---|---|
@@ -105,16 +399,17 @@ Issue state above is a **planning disposition**, not a fresh GitHub issue-status
 | **D-017 / 2026-11-27** | **Cross-view cinematic-use acceptance distinct from canonical approval** | Explicit operator QC compares MASTER, approved Front and candidate cardinal views, records cross-view/image-hash evidence with freshness checks and offers an opt-in cinematic readiness/projection API. Strict readiness remains unchanged; no default video-execution bypass, automatic canonical promotion or GPU authorization. [Acceptance](../engineering/Issue_61_Cross_View_Cinematic_Acceptance.md) |
 | **D-011 / 2026-11-26** | **Restore the actual end-to-end Episode sequence as W2.2 prerequisite; halt video trial until planning and package authority are current** | Screenshot shows 5 asset bindings, 0 Ready, 3 visible unresolved/Draft/stale and 2 reviewed nonvisual. Complete Asset Resolver → Camera → Lighting → Environment → Planning Review → package compiler tabs → Tasks/Readiness. Keep H3 code ready but no GPU. [Runbook](../user_manual/VSCS_Episode_Production_Runbook.md) |
 
-## 6. Update protocol — mandatory for every development handoff
+## 9. Current decision log (December reconciliation)
 
-1. **Start:** read §2 (current position), then §3 (next package), §5 (decisions) and linked capability specifications. Confirm GitHub branch/PR head and local worktree without overwriting user changes.
-2. **Before code:** state exact active backlog ID, scope, accepted constraints and whether special authority is needed. Reconcile only relevant source and outstanding issues.
-3. **On completion or decision:** update the package status, concrete evidence, new blockers, next action and dated decision in **this file** in the same GitHub PR commit as implementation/documentation. A proposed change is not marked accepted until Neill approves it.
-4. **Handoff:** provide GitHub PR/commit, exact Windows `git fetch`/`git pull --ff-only` commands, Ruff check/format, mypy, focused/full pytest commands and focused UI acceptance steps as applicable.
-5. **Weekly or material change:** re-estimate after real video/assembly throughput; reconcile related GitHub issues/ADRs/specs. Preserve history by adding a decision entry; supersede rather than silently erase an earlier approval.
-6. **Authority:** only Neill may approve paid calls, real GPU/video trials, protected project mutations, merge/release and production-reference/media approval. GitHub commits and automated tests never substitute for this consent.
+| ID / date | Decision / evidence |
+|---|---|
+| D-018 / 2026-12-06 reconciliation | W2.6.1–5 owner accepted; W2.6.6/A/B/C functionally accepted by live console/workstation review and owner instruction not to develop further. Latest Windows and explicit cache evidence remain open; end-to-end video not accepted. |
+| D-019 / 2026-12-06 | Adopt context-aware evaluation: canonical asset vs viewpoint vs scene composition vs video; centralized model configuration; recoverable response deficiencies isolated; proportional correction. Already implemented in W2.6.6A–C. |
+| D-020 / 2026-12-06 | W2.7.1 active by owner approval; one bay candidate created externally and saved; registration unverified. Continue without new code until actual blocker. |
+| D-021 / 2026-12-06 | Issue #67 proposed for earlier automation delivery, no implementation/spend approval yet. Existing 23-Nov target remains approved; timing decision pending. |
+| D-022 / 2026-12-06 | Owner requested single truth and stability. Reconcile this existing register to version 2.0, preserve historical decisions, map all remaining deliverables to release; owner review of new forward sequencing pending. |
 
-## 7. Supporting documents (not competing operational backlogs)
+## 10. Supporting documents (not competing operational backlogs)
 
 - [Architecture vNext Roadmap](VSCS_ARCHITECTURE_VNEXT_ROADMAP.md) — adopted long-term architectural sequencing and dependency constraints.
 - [Production MVP Roadmap](../engineering/VSCS_Production_MVP_Roadmap.md) — product and commercial objectives.
@@ -128,5 +423,7 @@ Issue state above is a **planning disposition**, not a fresh GitHub issue-status
 - [H3 Multi-Frame Assessment](../PHASE_20_H3_MF_MULTIFRAME_REFERENCE_WORKFLOW_ASSESSMENT.md) — exact source-workflow findings and qualification gates.
 - [Episode Assembly and Postproduction Architecture](../PHASE_20_18_2_3_7_EPISODE_ASSEMBLY_TIMELINE_POSTPRODUCTION_ARCHITECTURE.md) — proposed timeline/voice/lip-sync architecture; architectural changes still require approval.
 - [Decision register](DECISIONS.md), [Milestone tracker](MILESTONE_TRACKER.md), [Release plan](RELEASE_PLAN.md) — retained historical and specialist records; their stale snapshots do not override §2–5 of this file.
+- [Issue #67 MASTER generation specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md) — approved target, implementation pending.
+- [W2.6.5 workflow integration](../Issue61_W2.6.5_Production_Workflow_Integration.md), [W2.6.6 automation](../Issue61_W2.6.6_End_To_End_Production_Acceptance.md), [W2.6.6A context](../Issue61_W2.6.6A_Context_Aware_Cinematic_Evaluation.md), [W2.6.6B configuration](../Issue61_W2.6.6B_Centralised_AI_Configuration.md), [W2.6.6C quotation validation](../Issue61_W2.6.6C_Resilient_Visual_Quotation_Validation.md) — implementation and qualification details.
 
-**Next update trigger:** Windows CAP-PRP-002 offline reviewed-knowledge preparation/approval, then Asset Resolver resolves the three currently blocked visible requirements, then current Camera/Lighting/Environment Ready, Planning Review Approved/Integrated and Production Packages approved; only then W2.2 readiness and separately authorized GPU trial.
+**Next update trigger:** owner review of this register / Issue #67 sequencing, then W2.7.1-03 bay MASTER registration evidence. Record any resulting change to report fingerprint and readiness. No paid or GPU call is authorized by this register.
