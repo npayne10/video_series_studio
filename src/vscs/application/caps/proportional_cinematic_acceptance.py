@@ -34,6 +34,16 @@ class Criterion(StrEnum):
     TECHNICAL = "technical"
 
 
+class AssessmentScope(StrEnum):
+    ASSET_APPEARANCE = "asset_appearance"
+    ASSET_VIEWPOINT = "asset_viewpoint"
+    STATIC_CONTINUITY = "static_continuity"
+    TECHNICAL = "technical"
+    SCENE_COMPOSITION = "scene_composition"
+    VIDEO_TEMPORAL = "video_temporal"
+    UNRESOLVED = "unresolved"
+
+
 class Finding(StrEnum):
     PASS = "pass"
     MINOR = "minor"
@@ -62,6 +72,8 @@ class VisualObservation(BaseModel):
     affects_shot: bool | None = None
     affects_continuity: bool | None = None
     violates_explicit_requirement: bool | None = None
+    assessment_scope: AssessmentScope | None = None
+    image_evidence: str = ""
 
 
 class CinematicReview(BaseModel):
@@ -208,7 +220,7 @@ def _evaluate(requirement: ReferenceRequirement, review: CinematicReview) -> Cin
         reasons = tuple(unresolved)
     else:
         decision = Suitability.REUSE
-        reasons = ("Explicit shot-specific observations support reuse",)
+        reasons = ("Explicit observations support reference reuse within its shot scope",)
     return CinematicDecision(
         requirement.asset_id,
         requirement.shot_id,

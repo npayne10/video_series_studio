@@ -146,7 +146,10 @@ class CinematicObservationDialog(QDialog):
             )
         )
         root.addWidget(context)
-        root.addWidget(QLabel("Review the actual image against the shot. Unknown is the default."))
+        root.addWidget(QLabel(
+            "Reference scope: visible asset appearance and applicable asset-relative viewpoint. "
+            "Scene composition, motion, audio and cross-shot continuity are evaluated later."
+        ))
         proposal_actions = QHBoxLayout()
         self.cached_button = QPushButton("Load cached AI assessment", self)
         self.ai_button = QPushButton("Propose assessment with AI…", self)

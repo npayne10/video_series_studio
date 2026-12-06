@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
 from vscs.application.caps.proportional_cinematic_acceptance import (
+    AssessmentScope,
     Criterion,
     Finding,
     VisualObservation,
@@ -21,7 +23,7 @@ from vscs.application.caps.shot_reference_requirements import (
 )
 from vscs.domain.caps import CanonicalReferenceView
 
-POLICY = "W2.6.6-visual-v1"
+POLICY = "W2.6.6A-visual-v2"
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 
@@ -54,6 +56,7 @@ class VisualContext:
     asset_name: str
     shot_fields: tuple[tuple[str, str], ...]
     technical_summary: str
+    other_asset_names: tuple[str, ...] = ()
 
 
 class VisualProvider(Protocol):
@@ -105,8 +108,94 @@ def proposal_fingerprint(context: VisualContext, image: bytes, provider: str) ->
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+# Conservative provenance filter: only independently attributable, static
+# constraint clauses may support a machine-proposed explicit asset violation.
+# Unattributed/pronominal clauses remain context, not hard machine authority.
+_LATER_STAGE = re.compile(
+    r"\b(?:beside|next to|adjacent to|between|spatial|composition|framing|"
+    r"camera|shot|scene|room|background|lighting|illumination|reflection|"
+    r"move[sd]?|moving|movement|advanc\w*|settle\w*|hold[sd]?|"
+    r"sound|tone|audio|cut[s]?|duration|diagnostics? (?:are|is) finished)\b",
+    re.IGNORECASE,
+)
+_SCOPE_BY_CRITERION = {
+    Criterion.IDENTITY: AssessmentScope.ASSET_APPEARANCE,
+    Criterion.GEOMETRY: AssessmentScope.ASSET_APPEARANCE,
+    Criterion.DETAIL: AssessmentScope.ASSET_APPEARANCE,
+    Criterion.VIEWPOINT: AssessmentScope.ASSET_VIEWPOINT,
+    Criterion.CONTINUITY: AssessmentScope.STATIC_CONTINUITY,
+    Criterion.TECHNICAL: AssessmentScope.TECHNICAL,
+}
+_LATER_SCOPES = {AssessmentScope.SCENE_COMPOSITION, AssessmentScope.VIDEO_TEMPORAL}
+
+
+def _aliases(name: str) -> tuple[str, ...]:
+    words = name.strip().casefold().split()
+    return tuple(" ".join(words[i:]) for i in range(len(words)) if len(" ".join(words[i:])) >= 3)
+
+
+def _mentions(text: str, aliases: tuple[str, ...]) -> bool:
+    return any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", text.casefold()) for alias in aliases)
+
+
+def asset_constraints(context: VisualContext) -> tuple[str, ...]:
+    other_aliases = tuple(
+        alias for name in context.other_asset_names for alias in _aliases(name)
+    )
+    own_aliases = tuple(
+        alias for alias in _aliases(context.asset_name) if alias not in other_aliases
+    )
+    return tuple(
+        clause.strip()
+        for field, value in context.shot_fields
+        if field == "shot_constraints"
+        for clause in re.split(r"[.!?;\n]+", value)
+        if clause.strip()
+        and _mentions(clause, own_aliases)
+        and not _mentions(clause, other_aliases)
+        and not _LATER_STAGE.search(clause)
+    )
+
+
+def _local_quote(context: VisualContext, observation: VisualObservation) -> bool:
+    quote = observation.shot_requirement
+    if not quote or _LATER_STAGE.search(quote):
+        return False
+    if observation.criterion is Criterion.VIEWPOINT:
+        req = context.requirement
+        return (
+            req.view is not CanonicalReferenceView.MASTER
+            and bool(req.source_excerpt)
+            and quote in req.source_excerpt
+        )
+    return any(quote in clause for clause in asset_constraints(context))
+
+
+def _defer(context: VisualContext, observation: VisualObservation, reason: str) -> VisualObservation:
+    # A MASTER has no dedicated shot-relative angle requirement. For an actual
+    # requested view or static continuity, uncertainty must remain unresolved.
+    optional_view = (
+        observation.criterion is Criterion.VIEWPOINT
+        and context.requirement.view is CanonicalReferenceView.MASTER
+    )
+    return observation.model_copy(
+        update={
+            "finding": Finding.NOT_APPLICABLE if optional_view else Finding.UNKNOWN,
+            "explanation": reason,
+            "shot_requirement": "",
+            "affects_shot": False,
+            "affects_continuity": False,
+            "violates_explicit_requirement": False,
+            "assessment_scope": _SCOPE_BY_CRITERION[observation.criterion],
+            "image_evidence": "",
+        }
+    )
+
+
+
 def validate_proposal(context: VisualContext, proposal: VisualProposal) -> VisualProposal:
     seen: set[Criterion] = set()
+    checked: list[VisualObservation] = []
     for observation in proposal.observations:
         if observation.criterion in seen:
             raise ValueError("Duplicate visual proposal criteria")
@@ -131,6 +220,27 @@ def validate_proposal(context: VisualContext, proposal: VisualProposal) -> Visua
             raise ValueError("Unknown proposal cannot establish material impact")
         if observation.violates_explicit_requirement and not quote:
             raise ValueError("Explicit violation must cite current shot text")
+        scope = observation.assessment_scope
+        if scope is None:
+            raise ValueError("Visual proposal must declare its assessment scope")
+        if scope in _LATER_SCOPES:
+            stage = "scene composition" if scope is AssessmentScope.SCENE_COMPOSITION else "generated video"
+            checked.append(
+                _defer(context, observation, f"Deferred to {stage}; not a defect of this reference. "
+                       "Assess only the visible asset or required asset-relative view.")
+            )
+        elif scope is AssessmentScope.UNRESOLVED:
+            checked.append(_defer(context, observation, "Asset applicability is unresolved; inspect the actual reference."))
+        elif scope is not _SCOPE_BY_CRITERION[observation.criterion]:
+            checked.append(_defer(context, observation, "Criterion scope is inconsistent; review the applicable image evidence."))
+        elif observation.criterion is Criterion.VIEWPOINT and context.requirement.view is CanonicalReferenceView.MASTER and observation.finding is Finding.MATERIAL:
+            checked.append(_defer(context, observation, "No dedicated shot-relative angle is required of the MASTER. Assess visible detail separately."))
+        elif (observation.finding is Finding.MATERIAL or observation.violates_explicit_requirement) and quote and not _local_quote(context, observation):
+            checked.append(_defer(context, observation, "Quoted requirement is not independently attributable to this asset reference; review its applicability at the correct stage."))
+        elif observation.finding in {Finding.PASS, Finding.MINOR, Finding.MATERIAL} and len(observation.image_evidence.strip()) < 12:
+            checked.append(_defer(context, observation, "Insufficient specific visible image evidence; operator inspection required."))
+        else:
+            checked.append(observation)
     if seen != set(Criterion):
         raise ValueError("Visual proposal must cover every criterion, using unknown when necessary")
-    return proposal
+    return proposal.model_copy(update={"observations": tuple(checked)})

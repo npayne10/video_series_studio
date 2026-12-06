@@ -305,6 +305,7 @@ class ProductionPreparationService:
             name,
             dict(previous.snapshot.shot_context).get(shot_id, ()),
             technical_summary,
+            tuple(sorted({item[2] for item in previous.snapshot.binding_context if item[1] != asset_id})),
         )
         image = self.image_bytes(previous, reference)
         fingerprint = proposal_fingerprint(context, image, provider.identity)
@@ -313,7 +314,9 @@ class ProductionPreparationService:
             cached = BoundVisualProposal.model_validate_json(path.read_text(encoding="utf-8"))
             if cached.fingerprint != fingerprint or cached.provider != provider.identity:
                 raise ValueError("Cached visual proposal revision mismatch")
-            validate_proposal(context, cached.proposal)
+            checked = validate_proposal(context, cached.proposal)
+            if checked != cached.proposal:
+                raise ValueError("Cached visual proposal no longer meets scope policy")
             self.assert_current(previous)
             return VisualProposalResult(cached, 0, 1)
         if not allow_one_request:
@@ -324,7 +327,7 @@ class ProductionPreparationService:
             raise RuntimeError(
                 f"Visual provider failed ({type(exc).__name__}); no automatic retry"
             ) from None
-        validate_proposal(context, proposal)
+        proposal = validate_proposal(context, proposal)
         self.assert_current(previous)
         bound = BoundVisualProposal(
             fingerprint=fingerprint, provider=provider.identity, proposal=proposal
