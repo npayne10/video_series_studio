@@ -326,9 +326,7 @@ class CinematicObservationDialog(QDialog):
                 for criterion, (choice, _) in self.findings.items()
                 if choice.currentIndex() == 0
             ]
-            pending = (
-                " Manual review needed: " + ", ".join(unresolved) + "." if unresolved else ""
-            )
+            pending = " Manual review needed: " + ", ".join(unresolved) + "." if unresolved else ""
             self.proposal_status.setText(
                 f"AI draft: {count} draft criteria loaded; {result.requests} requests, "
                 f"{result.cache_hits} cache hits. Check evidence and edit before confirming."
