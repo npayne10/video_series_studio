@@ -159,16 +159,25 @@ def asset_constraints(context: VisualContext) -> tuple[str, ...]:
 
 def _local_quote(context: VisualContext, observation: VisualObservation) -> bool:
     quote = observation.shot_requirement
-    if not quote or _LATER_STAGE.search(quote):
+    if not quote.strip().rstrip(".!?;") or _LATER_STAGE.search(quote):
         return False
     if observation.criterion is Criterion.VIEWPOINT:
         req = context.requirement
+        angle = req.orientation or (req.view.value if req.view is not None else "")
+        angle = angle.removeprefix("primary_")
+
+        def normalize(value: str) -> str:
+            return re.sub(r"[-_\s]+", " ", value.casefold())
+
         return (
             req.view is not CanonicalReferenceView.MASTER
-            and bool(req.source_excerpt)
+            and bool(req.source_excerpt and angle)
             and quote in req.source_excerpt
+            and re.search(
+                r"(?<!\w)" + re.escape(normalize(angle)) + r"(?!\w)", normalize(quote)
+            ) is not None
         )
-    return any(quote in clause for clause in asset_constraints(context))
+    return any(quote.strip().rstrip(".!?;") in clause for clause in asset_constraints(context))
 
 
 def _defer(context: VisualContext, observation: VisualObservation, reason: str) -> VisualObservation:
@@ -235,6 +244,14 @@ def validate_proposal(context: VisualContext, proposal: VisualProposal) -> Visua
             checked.append(_defer(context, observation, "Criterion scope is inconsistent; review the applicable image evidence."))
         elif observation.criterion is Criterion.VIEWPOINT and context.requirement.view is CanonicalReferenceView.MASTER and observation.finding is Finding.MATERIAL:
             checked.append(_defer(context, observation, "No dedicated shot-relative angle is required of the MASTER. Assess visible detail separately."))
+        elif observation.finding is Finding.MATERIAL and (
+            _mentions(observation.image_evidence, tuple(
+                alias for name in context.other_asset_names for alias in _aliases(name)
+                if alias not in _aliases(context.asset_name)
+            ))
+            or _LATER_STAGE.search(observation.image_evidence)
+        ):
+            checked.append(_defer(context, observation, "Proposed material evidence refers to another asset or downstream production context; inspect the visible asset itself."))
         elif (observation.finding is Finding.MATERIAL or observation.violates_explicit_requirement) and quote and not _local_quote(context, observation):
             checked.append(_defer(context, observation, "Quoted requirement is not independently attributable to this asset reference; review its applicability at the correct stage."))
         elif observation.finding in {Finding.PASS, Finding.MINOR, Finding.MATERIAL} and len(observation.image_evidence.strip()) < 12:

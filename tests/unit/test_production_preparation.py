@@ -17,6 +17,7 @@ from vscs.application.caps.production_preparation import (
     parse_planning_reviews,
 )
 from vscs.application.caps.proportional_cinematic_acceptance import (
+    AssessmentScope,
     CinematicReview,
     Criterion,
     Finding,
@@ -237,10 +238,30 @@ def test_worklist_and_refresh_ui(qtbot, tmp_path):
     assert "1 saved classification reviews" in dialog.status.text()
 
 
+def scoped_observations(current):
+    scopes = {
+        Criterion.IDENTITY: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.GEOMETRY: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.DETAIL: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.VIEWPOINT: AssessmentScope.ASSET_VIEWPOINT,
+        Criterion.CONTINUITY: AssessmentScope.STATIC_CONTINUITY,
+        Criterion.TECHNICAL: AssessmentScope.TECHNICAL,
+    }
+    return tuple(
+        item.model_copy(
+            update={
+                "assessment_scope": scopes[item.criterion],
+                "image_evidence": "Controlled visible regression evidence.",
+            }
+        )
+        for item in review(current).observations
+    )
+
+
 def visual_provider(current):
     provider = MagicMock()
     provider.identity = "openai:test-vision"
-    provider.propose.return_value = VisualProposal(observations=review(current).observations)
+    provider.propose.return_value = VisualProposal(observations=scoped_observations(current))
     return provider
 
 
@@ -293,7 +314,7 @@ def test_invalid_visual_proposal_not_cached(tmp_path, failure):
     service, _, _, _ = fixture(tmp_path)
     current = classify(service, service.assess("story", "episode"))
     provider = visual_provider(current)
-    observations = review(current).observations
+    observations = scoped_observations(current)
     if failure == "duplicate":
         observations += (observations[0],)
     elif failure == "quote":
