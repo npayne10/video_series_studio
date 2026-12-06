@@ -23,7 +23,7 @@ from vscs.application.caps.shot_reference_requirements import (
 )
 from vscs.domain.caps import CanonicalReferenceView
 
-POLICY = "W2.6.6A-visual-v2"
+POLICY = "W2.6.6C-visual-v3"
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 
@@ -180,12 +180,17 @@ def _local_quote(context: VisualContext, observation: VisualObservation) -> bool
 
 
 def _defer(
-    context: VisualContext, observation: VisualObservation, reason: str
+    context: VisualContext,
+    observation: VisualObservation,
+    reason: str,
+    *,
+    optional_master_view: bool = True,
 ) -> VisualObservation:
     # A MASTER has no dedicated shot-relative angle requirement. For an actual
     # requested view or static continuity, uncertainty must remain unresolved.
     optional_view = (
-        observation.criterion is Criterion.VIEWPOINT
+        optional_master_view
+        and observation.criterion is Criterion.VIEWPOINT
         and context.requirement.view is CanonicalReferenceView.MASTER
     )
     return observation.model_copy(
@@ -212,8 +217,6 @@ def validate_proposal(context: VisualContext, proposal: VisualProposal) -> Visua
         if len(observation.explanation.strip()) < 12:
             raise ValueError("Visual proposal lacks an explanation")
         quote = observation.shot_requirement
-        if quote and not any(quote in value for _, value in context.shot_fields):
-            raise ValueError("Visual proposal contains unsupported shot quotation")
         impacts = (
             observation.affects_shot,
             observation.affects_continuity,
@@ -227,12 +230,21 @@ def validate_proposal(context: VisualContext, proposal: VisualProposal) -> Visua
             raise ValueError("Material proposal must identify actual impact")
         if observation.finding is Finding.UNKNOWN and any(value is True for value in impacts):
             raise ValueError("Unknown proposal cannot establish material impact")
-        if observation.violates_explicit_requirement and not quote:
-            raise ValueError("Explicit violation must cite current shot text")
         scope = observation.assessment_scope
         if scope is None:
             raise ValueError("Visual proposal must declare its assessment scope")
-        if scope in _LATER_SCOPES:
+        if (quote and not any(quote in value for _, value in context.shot_fields)) or (
+            observation.violates_explicit_requirement and not quote.strip()
+        ):
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Unverified shot quotation removed; inspect this criterion against the original shot text.",
+                    optional_master_view=False,
+                )
+            )
+        elif scope in _LATER_SCOPES:
             stage = (
                 "scene composition"
                 if scope is AssessmentScope.SCENE_COMPOSITION

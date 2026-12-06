@@ -276,3 +276,54 @@ def test_policy_revision_and_asset_context_change_cache_fingerprint():
     now = proposal_fingerprint(ctx, IMAGE, "openai:test")
     assert now != old
     assert now != proposal_fingerprint(replace(ctx, other_asset_names=()), IMAGE, "openai:test")
+
+
+@pytest.mark.parametrize(
+    "quote,finding,explicit",
+    [
+        ("The console is required to have four buttons.", Finding.MATERIAL, True),
+        ("Paraphrased description of console", Finding.PASS, False),
+        ("", Finding.MATERIAL, True),
+        ("   ", Finding.MATERIAL, True),
+    ],
+)
+def test_unverified_quote_is_unknown_without_discarding_other_findings(quote, finding, explicit):
+    ctx = context()
+    original = proposal(
+        Criterion.DETAIL,
+        finding=finding,
+        shot_requirement=quote,
+        affects_shot=finding is Finding.MATERIAL,
+        violates_explicit_requirement=explicit,
+    )
+    result = validate_proposal(ctx, original)
+    affected = next(item for item in result.observations if item.criterion is Criterion.DETAIL)
+    assert affected.finding is Finding.UNKNOWN
+    assert not affected.shot_requirement
+    assert not affected.violates_explicit_requirement
+    assert not affected.affects_shot
+    assert not affected.image_evidence
+    assert "Unverified shot quotation" in affected.explanation
+    assert all(
+        item == before
+        for item, before in zip(result.observations, original.observations, strict=True)
+        if item.criterion is not Criterion.DETAIL
+    )
+    assert assess(ctx, result) is Suitability.REVIEW
+    assert validate_proposal(ctx, result) == result
+
+
+def test_unsupported_master_view_quote_is_not_silently_accepted():
+    ctx = context()
+    result = validate_proposal(
+        ctx,
+        proposal(
+            Criterion.VIEWPOINT,
+            finding=Finding.MATERIAL,
+            shot_requirement="Invented viewpoint obligation",
+            affects_shot=True,
+            violates_explicit_requirement=True,
+        ),
+    )
+    assert finding(result, Criterion.VIEWPOINT).finding is Finding.UNKNOWN
+    assert assess(ctx, result) is Suitability.REVIEW

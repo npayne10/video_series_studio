@@ -315,7 +315,7 @@ def test_visual_proposal_cache_and_explicit_review(tmp_path):
     bindings.resolver.references.approve.assert_not_called()
 
 
-@pytest.mark.parametrize("failure", ["duplicate", "quote", "flags", "incomplete"])
+@pytest.mark.parametrize("failure", ["duplicate", "flags", "incomplete"])
 def test_invalid_visual_proposal_not_cached(tmp_path, failure):
     service, _, _, _ = fixture(tmp_path)
     current = classify(service, service.assess("story", "episode"))
@@ -323,11 +323,6 @@ def test_invalid_visual_proposal_not_cached(tmp_path, failure):
     observations = scoped_observations(current)
     if failure == "duplicate":
         observations += (observations[0],)
-    elif failure == "quote":
-        observations = (
-            observations[0].model_copy(update={"shot_requirement": "invented"}),
-            *observations[1:],
-        )
     elif failure == "flags":
         observations = (
             observations[0].model_copy(update={"affects_shot": True}),
@@ -477,3 +472,38 @@ def test_visual_settings_change_requires_reopen(qtbot, tmp_path, monkeypatch):
     dialog.cached_button.click()
     assert "reopen" in messages[0]
     assert not service.assess("story", "episode").visual_reviews.reviews
+
+
+def test_unsupported_quote_preserves_partial_proposal_and_cache(tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    original = scoped_observations(current)
+    provider.propose.return_value = VisualProposal(
+        observations=tuple(
+            item.model_copy(update={"shot_requirement": "invented quotation"})
+            if item.criterion is Criterion.IDENTITY
+            else item
+            for item in original
+        )
+    )
+    result = propose(service, current, provider, live=True)
+    assert result.requests == 1 and result.proposal is not None
+    observations = result.proposal.proposal.observations
+    identity = next(item for item in observations if item.criterion is Criterion.IDENTITY)
+    assert identity.finding is Finding.UNKNOWN
+    assert identity.shot_requirement == ""
+    assert "Unverified shot quotation" in identity.explanation
+    assert [item for item in observations if item.criterion is not Criterion.IDENTITY] == [
+        item for item in original if item.criterion is not Criterion.IDENTITY
+    ]
+    assert current == service.assess("story", "episode")
+    cached = propose(service, current, CacheOnlyVisualProvider("test-vision"))
+    assert cached.cache_hits == 1 and cached.requests == 0
+    assert cached.proposal == result.proposal
+    provider.propose.assert_called_once()
+    reviewed = service.save_visual(
+        current, review(current).model_copy(update={"observations": observations})
+    )
+    assert reviewed.priorities.items[0].action is WorkAction.REVIEW
+    assert not reviewed.priorities.execution_authorized

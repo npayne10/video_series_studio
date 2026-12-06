@@ -321,9 +321,18 @@ class CinematicObservationDialog(QDialog):
                 self.proposal_fingerprint = result.proposal.fingerprint
                 self.proposal_provider = result.proposal.provider
                 self.confirm.setChecked(False)
+            unresolved = [
+                criterion.value
+                for criterion, (choice, _) in self.findings.items()
+                if choice.currentIndex() == 0
+            ]
+            pending = (
+                " Manual review needed: " + ", ".join(unresolved) + "." if unresolved else ""
+            )
             self.proposal_status.setText(
-                f"AI draft: {count} unknown criteria populated; {result.requests} requests, "
+                f"AI draft: {count} draft criteria loaded; {result.requests} requests, "
                 f"{result.cache_hits} cache hits. Check evidence and edit before confirming."
+                + pending
             )
             self._update_count()
         except Exception as exc:
