@@ -19,6 +19,7 @@ from vscs.application.caps.asset_criticality import (
     AssetUsage,
     assess_asset_criticality,
 )
+from vscs.application.caps.provider_diagnostics import provider_failure
 from vscs.application.caps.production_criticality import ProductionCriticalitySnapshot
 
 POLICY = "W2.6.1D-v1"
@@ -254,7 +255,7 @@ def propose_unresolved(
             try:
                 response = provider.propose(batch)
             except Exception as exc:
-                warnings.append(f"Semantic provider failed ({type(exc).__name__}); review manually")
+                warnings.append(f"Semantic provider failed: {provider_failure(exc)}; review manually")
                 continue
         else:
             hits += 1

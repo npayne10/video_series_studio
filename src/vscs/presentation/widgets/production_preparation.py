@@ -53,7 +53,7 @@ from vscs.application.caps.visual_proposals import (
 )
 from vscs.application.ciee.evaluator import CanonicalImageEvaluationEngine
 from vscs.domain.caps import CanonicalReferenceView
-from vscs.infrastructure.ai.credentials import AICredentialStore
+from vscs.infrastructure.ai.configured_openai import ConfiguredOpenAI
 from vscs.infrastructure.ai.criticality_provider import OpenAICriticalityProvider
 from vscs.infrastructure.ai.visual_provider import OpenAIVisualProvider
 
@@ -70,7 +70,7 @@ class CinematicObservationDialog(QDialog):
         reviewer: str,
         parent: QWidget | None = None,
         *,
-        model: str = "",
+        configured: ConfiguredOpenAI | None = None,
     ) -> None:
         super().__init__(parent)
         self.item = item
@@ -78,7 +78,8 @@ class CinematicObservationDialog(QDialog):
         self.reviewer = reviewer
         self.service = service
         self.assessment = assessment
-        self.model = model.strip()
+        self.configured = configured
+        self.model = configured.model if configured else ""
         self.proposal_fingerprint = ""
         self.proposal_provider = ""
         self.source_observations: dict[Criterion, VisualObservation] = {}
@@ -164,7 +165,7 @@ class CinematicObservationDialog(QDialog):
         self.proposal_status = QLabel(
             "AI suggestions fill unknown criteria only. Review and confirm all findings before saving."
             if self.model
-            else "Enter an approved vision-capable model in Production Preparation to enable AI proposals.",
+            else "Enable OpenAI and configure its model in VSCS Settings to use AI proposals.",
             self,
         )
         self.proposal_status.setWordWrap(True)
@@ -267,7 +268,10 @@ class CinematicObservationDialog(QDialog):
 
     def _propose(self, live: bool) -> None:
         try:
-            provider = CacheOnlyVisualProvider(self.model)
+            configured = ConfiguredOpenAI.resolve(self.service.bindings.projects.configuration)
+            if configured != self.configured:
+                raise ValueError("AI Settings changed; reopen the review to use the configured model")
+            provider = CacheOnlyVisualProvider(configured.model)
 
             def request(provider: VisualProvider, *, live: bool = False) -> VisualProposalResult:
                 return self.service.propose_visual(
@@ -288,7 +292,7 @@ class CinematicObservationDialog(QDialog):
                     QMessageBox.question(
                         self,
                         "AI visual assessment",
-                        "Send this approved image and shot context to OpenAI for one paid request? "
+                        f"Send this approved image and shot context to OpenAI ({configured.model}) for one paid request? "
                         "The result is advisory and requires your review.",
                     )
                     != QMessageBox.StandardButton.Yes
@@ -297,10 +301,7 @@ class CinematicObservationDialog(QDialog):
                 QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
                 try:
                     result = request(
-                        OpenAIVisualProvider(
-                            api_key=AICredentialStore().get_openai_api_key(),
-                            model=self.model,
-                        ),
+                        OpenAIVisualProvider.from_configuration(configured),
                         live=True,
                     )
                 finally:
@@ -413,12 +414,14 @@ class ProductionPreparationDialog(QDialog):
         self.reviewer.setText(str(self.settings.value("reviewer", "")))
         self.reviewer.editingFinished.connect(self._remember_reviewer)
         self.model = QLineEdit(self)
-        self.model.setPlaceholderText(
-            "Optional approved OpenAI model ID (vision-capable for images)"
-        )
+        self.model.setReadOnly(True)
+        self.model.setObjectName("configuredPreparationModel")
+        self.model.setToolTip("Authoritative model from VSCS Settings; change it there.")
+        self.configured: ConfiguredOpenAI | None = None
+        self._refresh_model()
         settings.addWidget(QLabel("Reviewer"))
         settings.addWidget(self.reviewer)
-        settings.addWidget(QLabel("Semantic model"))
+        settings.addWidget(QLabel("Configured OpenAI model"))
         settings.addWidget(self.model)
         root.addLayout(settings)
         toolbar = QHBoxLayout()
@@ -476,7 +479,18 @@ class ProductionPreparationDialog(QDialog):
         self.status.setText(f"Assessment unavailable: {exc}. Refresh after resolving the issue.")
         self._selection()
 
+    def _refresh_model(self) -> None:
+        try:
+            configured = ConfiguredOpenAI.resolve(self.service.bindings.projects.configuration)
+        except ValueError:
+            configured = None
+        if configured != self.configured:
+            self.proposals.clear()
+        self.configured = configured
+        self.model.setText(configured.model if configured else "OpenAI disabled — configure in Settings")
+
     def refresh(self) -> None:
+        self._refresh_model()
         try:
             previous = self.current
             current = self.service.assess(self.story_id, self.episode_id)
@@ -571,8 +585,9 @@ class ProductionPreparationDialog(QDialog):
             bool(item and item.action in {WorkAction.PREPARE, WorkAction.CORRECT})
         )
         self.import_button.setEnabled(current is not None)
-        self.cache_button.setEnabled(bool(current and current.unresolved_pairs))
-        self.semantic_button.setEnabled(bool(current and current.unresolved_pairs))
+        enabled = bool(current and current.unresolved_pairs and self.configured)
+        self.cache_button.setEnabled(enabled)
+        self.semantic_button.setEnabled(enabled)
         if current is None:
             return
         lines = ["Current reference coverage warnings:", *current.references.warnings]
@@ -642,36 +657,26 @@ class ProductionPreparationDialog(QDialog):
 
     def _semantic(self, live: bool) -> None:
         current = self.current
-        model = self.model.text().strip()
-        if current is None or not model:
-            QMessageBox.warning(self, "Semantic proposals", "Enter an approved API model ID.")
+        if current is None:
             return
         try:
-            provider = CacheOnlyProvider(model)
-            if live:
+            self._refresh_model()
+            configured = ConfiguredOpenAI.resolve(self.service.bindings.projects.configuration)
+            provider = CacheOnlyProvider(configured.model)
+            result = self.service.semantic(current, provider)
+            if live and any("request budget reached" in warning for warning in result.warnings):
                 if (
                     QMessageBox.question(
                         self,
                         "Paid semantic request",
-                        "Allow at most one paid request if no matching cache exists? No images are sent.",
+                        f"Use the configured model {configured.model} for at most one paid request? "
+                        "No images are sent.",
                     )
                     != QMessageBox.StandardButton.Yes
                 ):
                     return
-                result = self.service.semantic(current, provider)
-                if result.proposals and not result.warnings:
-                    self.proposals = {(p.asset_id, p.shot_id): p for p in result.proposals}
-                    self._selection()
-                    self.status.setText(
-                        f"Cached proposals: {len(result.proposals)}; no API requests."
-                    )
-                    return
-                live_provider = OpenAICriticalityProvider(
-                    api_key=AICredentialStore().get_openai_api_key(), model=model
-                )
+                live_provider = OpenAICriticalityProvider.from_configuration(configured)
                 result = self.service.semantic(current, live_provider, allow_one_request=True)
-            else:
-                result = self.service.semantic(current, provider)
             self.proposals = {(p.asset_id, p.shot_id): p for p in result.proposals}
             self._selection()
             self.status.setText(
@@ -784,6 +789,7 @@ class ProductionPreparationDialog(QDialog):
             return
         try:
             reviewer = self._reviewer()
+            self._refresh_model()
             refs = [
                 ref
                 for ref in current.references.coverage
@@ -806,7 +812,7 @@ class ProductionPreparationDialog(QDialog):
                 refs[names.index(choice)],
                 reviewer,
                 self,
-                model=self.model.text(),
+                configured=self.configured,
             )
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._render(self.service.save_visual(current, dialog.review()))

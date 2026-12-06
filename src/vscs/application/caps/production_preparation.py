@@ -32,6 +32,7 @@ from vscs.application.caps.proportional_cinematic_acceptance import (
     CinematicReviewFile,
     assess_cinematic,
 )
+from vscs.application.caps.provider_diagnostics import provider_failure
 from vscs.application.caps.reference_library import ReferenceLibraryStore
 from vscs.application.caps.shot_reference_requirements import (
     ApprovedCoverage,
@@ -329,7 +330,7 @@ class ProductionPreparationService:
             proposal = provider.propose(context, image)
         except Exception as exc:
             raise RuntimeError(
-                f"Visual provider failed ({type(exc).__name__}); no automatic retry"
+                f"Visual provider failed: {provider_failure(exc, vision=True)}; no automatic retry"
             ) from None
         proposal = validate_proposal(context, proposal)
         self.assert_current(previous)
