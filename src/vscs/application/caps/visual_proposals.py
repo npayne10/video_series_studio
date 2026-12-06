@@ -135,13 +135,13 @@ def _aliases(name: str) -> tuple[str, ...]:
 
 
 def _mentions(text: str, aliases: tuple[str, ...]) -> bool:
-    return any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", text.casefold()) for alias in aliases)
+    return any(
+        re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", text.casefold()) for alias in aliases
+    )
 
 
 def asset_constraints(context: VisualContext) -> tuple[str, ...]:
-    other_aliases = tuple(
-        alias for name in context.other_asset_names for alias in _aliases(name)
-    )
+    other_aliases = tuple(alias for name in context.other_asset_names for alias in _aliases(name))
     own_aliases = tuple(
         alias for alias in _aliases(context.asset_name) if alias not in other_aliases
     )
@@ -173,14 +173,15 @@ def _local_quote(context: VisualContext, observation: VisualObservation) -> bool
             req.view is not CanonicalReferenceView.MASTER
             and bool(req.source_excerpt and angle)
             and quote in req.source_excerpt
-            and re.search(
-                r"(?<!\w)" + re.escape(normalize(angle)) + r"(?!\w)", normalize(quote)
-            ) is not None
+            and re.search(r"(?<!\w)" + re.escape(normalize(angle)) + r"(?!\w)", normalize(quote))
+            is not None
         )
     return any(quote.strip().rstrip(".!?;") in clause for clause in asset_constraints(context))
 
 
-def _defer(context: VisualContext, observation: VisualObservation, reason: str) -> VisualObservation:
+def _defer(
+    context: VisualContext, observation: VisualObservation, reason: str
+) -> VisualObservation:
     # A MASTER has no dedicated shot-relative angle requirement. For an actual
     # requested view or static continuity, uncertainty must remain unresolved.
     optional_view = (
@@ -199,7 +200,6 @@ def _defer(context: VisualContext, observation: VisualObservation, reason: str) 
             "image_evidence": "",
         }
     )
-
 
 
 def validate_proposal(context: VisualContext, proposal: VisualProposal) -> VisualProposal:
@@ -233,29 +233,89 @@ def validate_proposal(context: VisualContext, proposal: VisualProposal) -> Visua
         if scope is None:
             raise ValueError("Visual proposal must declare its assessment scope")
         if scope in _LATER_SCOPES:
-            stage = "scene composition" if scope is AssessmentScope.SCENE_COMPOSITION else "generated video"
+            stage = (
+                "scene composition"
+                if scope is AssessmentScope.SCENE_COMPOSITION
+                else "generated video"
+            )
             checked.append(
-                _defer(context, observation, f"Deferred to {stage}; not a defect of this reference. "
-                       "Assess only the visible asset or required asset-relative view.")
+                _defer(
+                    context,
+                    observation,
+                    f"Deferred to {stage}; not a defect of this reference. "
+                    "Assess only the visible asset or required asset-relative view.",
+                )
             )
         elif scope is AssessmentScope.UNRESOLVED:
-            checked.append(_defer(context, observation, "Asset applicability is unresolved; inspect the actual reference."))
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Asset applicability is unresolved; inspect the actual reference.",
+                )
+            )
         elif scope is not _SCOPE_BY_CRITERION[observation.criterion]:
-            checked.append(_defer(context, observation, "Criterion scope is inconsistent; review the applicable image evidence."))
-        elif observation.criterion is Criterion.VIEWPOINT and context.requirement.view is CanonicalReferenceView.MASTER and observation.finding is Finding.MATERIAL:
-            checked.append(_defer(context, observation, "No dedicated shot-relative angle is required of the MASTER. Assess visible detail separately."))
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Criterion scope is inconsistent; review the applicable image evidence.",
+                )
+            )
+        elif (
+            observation.criterion is Criterion.VIEWPOINT
+            and context.requirement.view is CanonicalReferenceView.MASTER
+            and observation.finding is Finding.MATERIAL
+        ):
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "No dedicated shot-relative angle is required of the MASTER. Assess visible detail separately.",
+                )
+            )
         elif observation.finding is Finding.MATERIAL and (
-            _mentions(observation.image_evidence, tuple(
-                alias for name in context.other_asset_names for alias in _aliases(name)
-                if alias not in _aliases(context.asset_name)
-            ))
+            _mentions(
+                observation.image_evidence,
+                tuple(
+                    alias
+                    for name in context.other_asset_names
+                    for alias in _aliases(name)
+                    if alias not in _aliases(context.asset_name)
+                ),
+            )
             or _LATER_STAGE.search(observation.image_evidence)
         ):
-            checked.append(_defer(context, observation, "Proposed material evidence refers to another asset or downstream production context; inspect the visible asset itself."))
-        elif (observation.finding is Finding.MATERIAL or observation.violates_explicit_requirement) and quote and not _local_quote(context, observation):
-            checked.append(_defer(context, observation, "Quoted requirement is not independently attributable to this asset reference; review its applicability at the correct stage."))
-        elif observation.finding in {Finding.PASS, Finding.MINOR, Finding.MATERIAL} and len(observation.image_evidence.strip()) < 12:
-            checked.append(_defer(context, observation, "Insufficient specific visible image evidence; operator inspection required."))
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Proposed material evidence refers to another asset or downstream production context; inspect the visible asset itself.",
+                )
+            )
+        elif (
+            (observation.finding is Finding.MATERIAL or observation.violates_explicit_requirement)
+            and quote
+            and not _local_quote(context, observation)
+        ):
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Quoted requirement is not independently attributable to this asset reference; review its applicability at the correct stage.",
+                )
+            )
+        elif (
+            observation.finding in {Finding.PASS, Finding.MINOR, Finding.MATERIAL}
+            and len(observation.image_evidence.strip()) < 12
+        ):
+            checked.append(
+                _defer(
+                    context,
+                    observation,
+                    "Insufficient specific visible image evidence; operator inspection required.",
+                )
+            )
         else:
             checked.append(observation)
     if seen != set(Criterion):

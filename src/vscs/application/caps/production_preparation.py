@@ -305,7 +305,11 @@ class ProductionPreparationService:
             name,
             dict(previous.snapshot.shot_context).get(shot_id, ()),
             technical_summary,
-            tuple(sorted({item[2] for item in previous.snapshot.binding_context if item[1] != asset_id})),
+            tuple(
+                sorted(
+                    {item[2] for item in previous.snapshot.binding_context if item[1] != asset_id}
+                )
+            ),
         )
         image = self.image_bytes(previous, reference)
         fingerprint = proposal_fingerprint(context, image, provider.identity)

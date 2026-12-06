@@ -71,7 +71,9 @@ class OpenAIVisualProvider:
                             "text": json.dumps(
                                 {
                                     **asdict(context),
-                                    "independently_attributed_asset_constraints": asset_constraints(context),
+                                    "independently_attributed_asset_constraints": asset_constraints(
+                                        context
+                                    ),
                                 },
                                 ensure_ascii=False,
                             ),
