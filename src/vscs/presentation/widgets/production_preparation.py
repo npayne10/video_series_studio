@@ -487,7 +487,9 @@ class ProductionPreparationDialog(QDialog):
         if configured != self.configured:
             self.proposals.clear()
         self.configured = configured
-        self.model.setText(configured.model if configured else "OpenAI disabled — configure in Settings")
+        self.model.setText(
+            configured.model if configured else "OpenAI disabled — configure in Settings"
+        )
 
     def refresh(self) -> None:
         self._refresh_model()

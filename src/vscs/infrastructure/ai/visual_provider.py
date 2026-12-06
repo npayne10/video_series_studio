@@ -14,7 +14,6 @@ from vscs.application.caps.visual_proposals import (
     asset_constraints,
     image_media_type,
 )
-
 from vscs.infrastructure.ai.configured_openai import ConfiguredOpenAI, checked_client
 
 INSTRUCTIONS = (

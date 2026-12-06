@@ -19,7 +19,9 @@ class ConfiguredOpenAI:
     def resolve(cls, configuration: ConfigurationService) -> ConfiguredOpenAI:
         settings = configuration.settings.ai
         if settings.provider is not AIProvider.OPENAI:
-            raise ValueError("OpenAI is not enabled in VSCS Settings; offline assessment remains available")
+            raise ValueError(
+                "OpenAI is not enabled in VSCS Settings; offline assessment remains available"
+            )
         model = settings.openai_model.strip()
         if not model:
             raise ValueError("Configure an OpenAI model in VSCS Settings")
@@ -29,7 +31,9 @@ class ConfiguredOpenAI:
         try:
             key = AICredentialStore().get_openai_api_key()
         except Exception:
-            raise ValueError("Unable to read OpenAI credentials; check secure storage in Settings") from None
+            raise ValueError(
+                "Unable to read OpenAI credentials; check secure storage in Settings"
+            ) from None
         if not key:
             raise ValueError("Configure an OpenAI API key in VSCS Settings")
         return key
@@ -50,8 +54,12 @@ def checked_client(api_key: str, model: str, *, vision: bool) -> Any:
     # Standard /models responses normally omit these optional fields.
     modalities = getattr(metadata, "input_modalities", None)
     if vision and isinstance(modalities, (list, tuple)) and "image" not in modalities:
-        raise ValueError("Configured model does not advertise image input; change VSCS Settings. No inference submitted.")
+        raise ValueError(
+            "Configured model does not advertise image input; change VSCS Settings. No inference submitted."
+        )
     structured = getattr(metadata, "supports_structured_outputs", None)
     if structured is False:
-        raise ValueError("Configured model does not support structured output; change VSCS Settings. No inference submitted.")
+        raise ValueError(
+            "Configured model does not support structured output; change VSCS Settings. No inference submitted."
+        )
     return client

@@ -19,8 +19,8 @@ from vscs.application.caps.asset_criticality import (
     AssetUsage,
     assess_asset_criticality,
 )
-from vscs.application.caps.provider_diagnostics import provider_failure
 from vscs.application.caps.production_criticality import ProductionCriticalitySnapshot
+from vscs.application.caps.provider_diagnostics import provider_failure
 
 POLICY = "W2.6.1D-v1"
 BATCH_SIZE = 12

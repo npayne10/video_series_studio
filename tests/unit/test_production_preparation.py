@@ -463,8 +463,12 @@ def test_visual_settings_change_requires_reopen(qtbot, tmp_path, monkeypatch):
     current = classify(service, service.assess("story", "episode"))
     config = bindings.projects.configuration
     dialog = CinematicObservationDialog(
-        service, current, current.priorities.items[0], current.references.coverage[0],
-        "operator", configured=ConfiguredOpenAI.resolve(config),
+        service,
+        current,
+        current.priorities.items[0],
+        current.references.coverage[0],
+        "operator",
+        configured=ConfiguredOpenAI.resolve(config),
     )
     qtbot.addWidget(dialog)
     messages = []
