@@ -40,6 +40,8 @@ from vscs.domain.caps.production_contract import (
     CanonicalReferenceView,
 )
 from vscs.domain.caps.reference_library import ReferenceLibraryEntry, ReferenceLibrarySnapshot
+from vscs.infrastructure.ai.configured_openai import ConfiguredOpenAI
+from vscs.infrastructure.configuration import AIProvider, ConfigurationService
 from vscs.presentation.widgets.production_preparation import (
     CinematicObservationDialog,
     ProductionPreparationDialog,
@@ -53,6 +55,10 @@ def fixture(tmp_path):
     bindings.shots = shots
     bindings.projects = legacy.projects = shots.projects
     bindings.projects.project_directory = tmp_path
+    configuration = ConfigurationService(tmp_path / "settings.yaml")
+    configuration.settings.ai.provider = AIProvider.OPENAI
+    configuration.settings.ai.openai_model = "test-vision"
+    bindings.projects.configuration = configuration
     episodes = shots.scenes.episodes
     episodes.stories.story.return_value = StoryRecord("story", "Story", status=StoryStatus.APPROVED)
     episodes.plan.return_value = EpisodePlan(
@@ -360,7 +366,7 @@ def test_ai_dialog_draft_requires_confirmation_and_preserves_human_findings(qtbo
         current.priorities.items[0],
         current.references.coverage[0],
         "operator",
-        model="test-vision",
+        configured=ConfiguredOpenAI.resolve(service.bindings.projects.configuration),
     )
     qtbot.addWidget(dialog)
     choice, note = dialog.findings[Criterion.IDENTITY]
@@ -417,3 +423,53 @@ def test_actual_review_material_explicit_violation_blocks(qtbot, tmp_path):
     assert saved.priorities.items[0].priority is Priority.BLOCKING
     assert saved.priorities.items[0].action is WorkAction.CORRECT
     assert not saved.priorities.execution_authorized
+
+
+def test_configured_model_is_read_only_and_refreshes(qtbot, tmp_path):
+    service, _, bindings, _ = fixture(tmp_path)
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    assert dialog.model.isReadOnly()
+    assert dialog.model.text() == "test-vision"
+    assert dialog.cache_button.isEnabled()
+    bindings.projects.configuration.settings.ai.openai_model = "changed-model"
+    dialog.refresh()
+    assert dialog.model.text() == "changed-model"
+    bindings.projects.configuration.settings.ai.provider = AIProvider.TEMPLATE
+    dialog.refresh()
+    assert not dialog.cache_button.isEnabled()
+    assert not dialog.semantic_button.isEnabled()
+    assert dialog.table.rowCount() == 1
+    assert dialog.classify_button.isEnabled()
+
+
+def test_configured_visual_cache_separates_model_ids(tmp_path):
+    service, _, bindings, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    assert propose(service, current, provider, live=True).requests == 1
+    config = bindings.projects.configuration
+    configured = ConfiguredOpenAI.resolve(config)
+    hit = propose(service, current, CacheOnlyVisualProvider(configured.model))
+    assert hit.cache_hits == 1 and hit.requests == 0
+    config.settings.ai.openai_model = "other-model"
+    configured = ConfiguredOpenAI.resolve(config)
+    miss = propose(service, current, CacheOnlyVisualProvider(configured.model))
+    assert miss.cache_hits == 0 and miss.requests == 0 and miss.proposal is None
+
+
+def test_visual_settings_change_requires_reopen(qtbot, tmp_path, monkeypatch):
+    service, _, bindings, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    config = bindings.projects.configuration
+    dialog = CinematicObservationDialog(
+        service, current, current.priorities.items[0], current.references.coverage[0],
+        "operator", configured=ConfiguredOpenAI.resolve(config),
+    )
+    qtbot.addWidget(dialog)
+    messages = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args[-1]))
+    config.settings.ai.openai_model = "new-model"
+    dialog.cached_button.click()
+    assert "reopen" in messages[0]
+    assert not service.assess("story", "episode").visual_reviews.reviews
