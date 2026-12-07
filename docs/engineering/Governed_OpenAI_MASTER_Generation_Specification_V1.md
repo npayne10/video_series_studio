@@ -1,9 +1,9 @@
 # Governed OpenAI MASTER generation and approval — specification v1.0
 
-**67-D development status:** 67-D internal review foundation now records one immutable human review per candidate attempt, covering every accepted CAP field with Accept/Reject/Defer and evidence. Reopening revalidates the current request and image hash without provider calls. This is not yet an operator-facing workflow; correction, approval/locking and derived integration remain outstanding.
+**AP1 development status:** AP1 practical in-app API MASTER workflow implemented, pending exact-head CI and Windows/operator qualification. First MASTER registration only; active or historical authority blocks replacement. Rejected/deferred attempts can be regenerated with separate consent using the same reviewed prompt; advanced AI scoring/ROI correction remains deferred under D-030. No real paid call or video job is authorised.
 
 **Decision:** Target workflow approved by Neill on 2026-11-23.
-**Implementation:** initial 67-A offline preparation and 67-B/C central image settings, one-call adapter and isolated candidate-attempt persistence foundation, pending engineering and operator qualification. Paid generation is not exposed in the UI. Remaining 67-D–G and complete 67-B/C qualification outstanding; no API MASTER locking yet.
+**Implementation:** AP1 practical candidate generation, regeneration, human review, first-MASTER registration and derived/readiness integration coded; CI and operator qualification pending. The full target below remains tracked, including governed replacement, advanced correction and recovery requirements.
 **Tracking:** [Issue #67](https://github.com/npayne10/video_series_studio/issues/67), separate from [Issue #61](https://github.com/npayne10/video_series_studio/issues/61) and its [draft PR #66](https://github.com/npayne10/video_series_studio/pull/66).
 **Boundary:** No API spend, GPU job, CAP/Canon promotion, MASTER registration, derived image approval or video generation is authorised by this specification alone.
 
