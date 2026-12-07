@@ -125,7 +125,7 @@ class DerivedReferenceGenerationService:
             self._resolve_locked_master(asset_id)
         except DerivedReferenceGenerationError as exc:
             return False, str(exc)
-        return True, "Approved, locked ChatGPT MASTER and reference record agree"
+        return True, "Approved, locked MASTER and reference record agree"
 
     def _resolve_locked_master(
         self, asset_id: str
@@ -152,7 +152,7 @@ class DerivedReferenceGenerationService:
         )
         if master is None:
             raise DerivedReferenceGenerationError(
-                "A locked ChatGPT MASTER is required before derived references can be generated"
+                "A locked MASTER is required before derived references can be generated"
             )
         master_record = self.references.get(master.reference_record_id)
         if (
@@ -169,6 +169,11 @@ class DerivedReferenceGenerationService:
             raise DerivedReferenceGenerationError(
                 f"MASTER reference file does not exist: {master_record.file_path}"
             )
+        if (
+            master.source_sha256
+            and sha256(master_path.read_bytes()).hexdigest() != master.source_sha256
+        ):
+            raise DerivedReferenceGenerationError("Locked MASTER source hash mismatch")
         return project, entries, master, master_record, master_path
 
     def generate_missing_required(
