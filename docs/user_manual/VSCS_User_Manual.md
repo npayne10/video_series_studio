@@ -1,5 +1,7 @@
 # Video Series Studio (VSCS) — User Manual
 
+**67-D development status:** 67-D internal review foundation now records one immutable human review per candidate attempt, covering every accepted CAP field with Accept/Reject/Defer and evidence. Reopening revalidates the current request and image hash without provider calls. This is not yet an operator-facing workflow; correction, approval/locking and derived integration remain outstanding.
+
 > **For every new Episode, follow the [End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md) in order.** Its Stage B Asset Resolver, Camera, Lighting, Environment and Planning Review gates must be completed **before** Production Packages, ProductionTask preparation or GPU video generation. The historical phase acceptance sections below are reference material, not permission to skip those gates.
 
 **Document status:** Living user/operator manual, current Production Preparation workflow updated 2026-12-07  
