@@ -5,7 +5,7 @@
 | ID / version | VSCS-DELIVERY-MASTER / 2.0 |
 | Status date | 2026-12-07 (Africa/Johannesburg) |
 | Owner / decision authority | Neill Payne |
-| Operational baseline | **OWNER APPROVED — 2026-12-06.** Permanent operational source of truth; precise Issue #67 placement remains a separate sequencing decision. |
+| Operational baseline | **OWNER APPROVED — 2026-12-06.** Permanent operational source of truth; Accelerated Production Delivery Mode approved 2026-12-07. |
 | Repository | [npayne10/video_series_studio](https://github.com/npayne10/video_series_studio) |
 | Development branch | `issue-61-governed-master-workflow` |
 | Active PR | [#66 — open, draft, unmerged](https://github.com/npayne10/video_series_studio/pull/66) |
@@ -30,6 +30,23 @@
 | M6 | Repeatable series-ready release with recovery, usability and owner approval | Pending |
 
 Checklist convention: `[x]` means the **specific stated outcome** is evidenced; `[ ]` means outstanding even if code exists. Status labels: ACCEPTED (owner acceptance within stated scope); IMPLEMENTED (code exists, acceptance open); ACTIVE; PENDING; BLOCKED; DEFERRED (explicit revisit condition); VERIFY (evidence missing). Do not count a code-only task as production accepted. Do not report percentages of the whole product from checklist counts; work packages differ in size. A conditional task can close only by explicit owner-approved disposition, not by hiding it.
+
+### Accelerated Production Delivery Mode — owner approved 2026-12-07 (D-030)
+
+**Commercial priority:** deliver a usable Xorix Trilogy marketing teaser (30–60 seconds), then a cinematic trailer (2–3 minutes), followed by longer promotional films and Cordrex Trilogy marketing. Qualify the existing production pipeline with real outputs rather than pursuing feature completeness first. Retain all original W-items, historical decisions, acceptance gates and phase mappings below; these packages group execution, not replace or close requirements.
+
+| Consolidated package | Existing requirement mapping | Exit outcome |
+|---|---|---|
+| AP1 — Automated MASTER and reference readiness | W0.2, W1.3, W2.6-Q1–Q3, W2.7.1A (67-A–G) | Practical governed candidate review, reject/regenerate, explicit locking and required-reference integration; one consolidated qualification |
+| AP2 — Executable shot | W2.2, W2.4–5, W2.7.2–6 | Actual approved playable first clip; specialist plans, binding, queue, provider and output QA gates retained |
+| AP3 — Commercial teaser rough cut | W3, applicable W7.1–4 | 30–60 s Xorix teaser using approved shots and persisted timeline |
+| AP4 — Finished commercial export | W4–6, applicable W7.4–6 | Reviewed sound/music, narration if required, lip-sync only for visible speakers, titles, mastering, manifest and publish-ready export |
+| AP5 — Trailer and representative pilot | remaining W7, M5 | 2–3 minute Xorix trailer, then representative episode; use measured production findings |
+| AP6 — Series readiness and release | W0.3, W8, M6, all retained deferred items | Repeatable Xorix/Cordrex workflow, release qualification and explicit disposition of remaining requirements |
+
+W2.7.1A remains active before AP2. For Issue #67, practical candidate review, reject/regenerate, approval/lock and existing derived integration are essential; sophisticated automated visual scoring, ROI-specific correction and extensive correction-history UI may be deferred until after the first commercial export if the simple workflow is safe and usable. Preserve the full specification and original 67-D requirement; record remaining enhancements as deferred, not completed. No reduction of consent, provenance, hash, freshness, human approval, atomicity, dependency or production gates. Existing manual import remains supported. First teaser may use music and titles without visible dialogue where the approved creative plan permits; W4/W5 spoken proof remains outstanding until actually demonstrated.
+
+Prioritisation: unblock production 40%, material quality/continuity 30%, operator effort/time 20%, production cost 10%. Use these as decision guidance, not fabricated progress percentages. One consolidated GitHub development and exact-head CI cycle, then one local update and integrated operator qualification per functional package. Reopen deferred refinements on material production failure or after first commercial export. Do not invent defects or require redundant generation. No spending, GPU execution, publication or merge is authorized by this strategy alone.
 
 ## 2. Current position and next action
 
@@ -408,6 +425,7 @@ When new chats begin, reference this file first. On accepted completion, tick on
 | D-020 / 2026-12-06 | W2.7.1 active by owner approval; one bay candidate created externally and saved; registration unverified. Continue without new code until actual blocker. |
 | D-021 / 2026-12-06 | Issue #67 proposed for earlier automation delivery, no implementation/spend approval yet. Existing 23-Nov target remains approved; timing decision pending. |
 | D-022 / 2026-12-06 | Owner requested single truth and stability. Reconcile this existing register to version 2.0, preserve historical decisions, map all remaining deliverables to release. |
+| D-030 / 2026-12-07 | Owner approved Accelerated Production Delivery Mode and consolidated AP1–AP6 delivery sequence. Preserve every outstanding requirement; first commercially usable Xorix teaser/export is the immediate outcome. No paid/GPU/merge authorization inferred. |
 | D-029 / 2026-12-07 | Owner approved Issue #67 implementation before W2.7.2. Initial 67-A offline prompt/evidence increment; remaining provider, candidate, review, approval and derived integration remain open. No paid execution authorised. |
 | D-028 / 2026-12-07 | W2.7.1 consolidated reference worklist functionally qualified: final operator screenshot shows 6/6 P4, 4 saved visual reviews, 3 classification reviews, zero unresolved classifications, no coverage warnings. No extra view or refinement justified. Explicit reopen sequence and protected-file hashes not independently evidenced; existing verification tasks retained. Issue #67 placement decision next; no implementation, spend, GPU, merge or release authorized. |
 | D-027 / 2026-12-07 | W2.7.1-05 accepted from operator screenshots: approved MASTER selected for separate front-left review; both console rows P4. 6 requirements, 2 visual reviews, 3 classification reviews, zero unresolved classifications, P0/P1/P3=0, P2=2, P4=4, coverage warnings None. W2.7.1-06 next. Manual example updated to reflect live verification. |
