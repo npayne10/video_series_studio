@@ -1,6 +1,6 @@
 # VSCS — Operator Help and User Manual Index
 
-**67-D development status:** 67-D internal review foundation now records one immutable human review per candidate attempt, covering every accepted CAP field with Accept/Reject/Defer and evidence. Reopening revalidates the current request and image hash without provider calls. This is not yet an operator-facing workflow; correction, approval/locking and derived integration remain outstanding.
+**AP1 development status:** AP1 practical in-app API MASTER workflow implemented, pending exact-head CI and Windows/operator qualification. First MASTER registration only; active or historical authority blocks replacement. Rejected/deferred attempts can be regenerated with separate consent using the same reviewed prompt; advanced AI scoring/ROI correction remains deferred under D-030. No real paid call or video job is authorised.
 
 ## Automated structured CAP completion
 
@@ -8,7 +8,7 @@ For an existing human-reviewed CAP, **Structured Production Knowledge → Prepar
 
 ## Issue #67 — Offline MASTER prompt preparation
 
-[Current operator procedure](VSCS_User_Manual.md#issue-67--prepare-openai-master-prompt-offline) (implementation awaiting qualification). Story/CAP-bound preparation is offline. Settings now includes separate image model/quality/attempt limit controls for the initial internal candidate-only provider foundation. Paid image generation is not exposed in the UI; separate review/approval remains outstanding.
+[Current operator procedure](VSCS_User_Manual.md#issue-67--prepare-openai-master-prompt-offline) (implementation awaiting qualification). Story/CAP-bound preparation is offline. Settings now includes separate image model/quality/attempt limit controls for the initial internal candidate-only provider foundation. The separate [candidate workflow](VSCS_User_Manual.md#issue-67--openai-master-candidate-workflow-pending-qualification) requires explicit paid consent and independent human approval; Windows qualification remains outstanding.
 
 ## Current Production Preparation and reference qualification
 
