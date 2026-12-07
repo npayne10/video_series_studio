@@ -173,7 +173,10 @@ class ProductionReference(BaseModel):
                 CanonicalReferenceOrigin.OPENAI_API_MASTER,
                 CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
             ):
-                raise ValueError("MASTER references require approved image provenance")
+                raise ValueError(
+                    "MASTER references require approved ChatGPT or local provenance, "
+                    "or approved OpenAI API provenance"
+                )
             if self.parent_reference_id is not None:
                 raise ValueError("MASTER references cannot have a parent reference")
         elif self.origin is CanonicalReferenceOrigin.VSCS_DERIVED:
