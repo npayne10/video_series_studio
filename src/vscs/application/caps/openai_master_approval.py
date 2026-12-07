@@ -48,6 +48,26 @@ class MasterApprovalService:
         finally:
             lock.rmdir()
 
+    def ensure_available(self, request: MasterImageRequest) -> None:
+        """Block new generation when registration is not available for this asset."""
+        root = self.candidates._root()
+        self.candidates._directory(request)
+        asset_id = request.preparation.asset_id
+        references = self.candidates.preparation.references
+        snapshot = ReferenceLibraryStore(root).load()
+        if any(
+            entry.asset_id == asset_id
+            and entry.lifecycle is not CanonicalReferenceLifecycle.ARCHIVED
+            for entry in snapshot.entries
+        ) or any(
+            ref.role is CanonicalReferenceRole.PRIMARY
+            and ref.status is not CanonicalReferenceStatus.ARCHIVED
+            for ref in references.list_for_cap(asset_id)
+        ):
+            raise ValueError("Existing authority requires the governed replacement workflow")
+        if any(entry.asset_id == asset_id for entry in snapshot.entries):
+            raise ValueError("Historical MASTER requires governed version replacement")
+
     def _approve(
         self, request: MasterImageRequest, attempt_id: str, approver: str, root: Path
     ) -> ReferenceLibraryEntry:
@@ -64,19 +84,7 @@ class MasterApprovalService:
         cap = references.caps.get(asset_id)
         library = ReferenceLibraryService(references)
         store = ReferenceLibraryStore(root)
-        snapshot = store.load()
-        if any(
-            entry.asset_id == asset_id
-            and entry.lifecycle is not CanonicalReferenceLifecycle.ARCHIVED
-            for entry in snapshot.entries
-        ) or any(
-            ref.role is CanonicalReferenceRole.PRIMARY
-            and ref.status is not CanonicalReferenceStatus.ARCHIVED
-            for ref in references.list_for_cap(asset_id)
-        ):
-            raise ValueError("Existing authority requires the governed replacement workflow")
-        if any(entry.asset_id == asset_id for entry in snapshot.entries):
-            raise ValueError("Historical MASTER requires governed version replacement")
+        self.ensure_available(request)
         directory = self.candidates._directory(request)
         attempt = _safe_path(root, (directory / attempt_id).relative_to(root))
         journal = _safe_path(root, (attempt / "approval_intent.json").relative_to(root))
