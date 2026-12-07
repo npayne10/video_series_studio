@@ -317,7 +317,7 @@ Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001` (Portable Diagnostic 
 5. Close the review window and navigate **Story → Automation → Shot Proposals**. The observed completion reports one Shot proposal across one Scene proposal; no governed Shot Plan created yet.
 6. Return to **Story → Proposal Review**, expand EP-001 and EP-001-SC-001, select the Shot and inspect duration, subject, viewpoint, movement and dialogue against the approved Story. Enter reviewer and notes, **Mark Selected Reviewed**, **Accept Selected**, then **Compile Accepted…**.
 7. The observed second compilation reports one Episode reused, one Scene reused, one Shot created, one Ready promotion, zero deferred specialist proposals and zero blockers. This proves governed compilation, not the exact persisted Shot duration, asset binding or final production readiness. Verify the intended diagnostic instrument binding and 15-second target in the owning planner as needed.
-8. Next use **Canonical Profiles → CAP Batch…**, select the Approved Story and **Discover Shot Assets**. If the instrument is absent, inspect the governed Shot asset binding; do not repeat planning or Story generation to repair missing bindings. CAP Batch discovery and subsequent MASTER generation remain to be qualified for this project.
+8. Next use **Canonical Profiles → CAP Batch…**, select the Approved Story and **Discover Shot Assets**. If the instrument is absent, inspect the governed Shot asset binding; do not repeat planning or Story generation to repair missing bindings. CAP Batch discovery subsequently succeeded after creating the Draft asset binding through Asset Resolver; see section 6.0. CAP preparation and MASTER generation remain to be qualified.
 
 ### 4.4 Other Automation actions — source-confirmed scope
 
@@ -398,6 +398,20 @@ The new progress window does **not** generate planning authority, auto-accept pr
 **Not yet integrated:** Resolve Assets, Performance, Environment, Camera & Lighting, Continuity and Review Gaps. They still require threading/SQLite safety checks. Full test acceptance and real Windows UI confirmation of the two migrated actions are pending; the prior baseline of **2,405 passed** predates these new changes.
 
 ## 6. Assets, CAPs and the canonical workflow — UI verified through read-only acceptance
+
+### 6.0 Establish governed Draft Shot asset bindings before CAP discovery
+
+After compiling the accepted Episode, Scene and Shot proposals, create the actual Shot asset requirement records before opening CAP Batch. A Ready Shot Plan alone does not establish asset resolution.
+
+1. Navigate **Story → Episode Planner → Scene Planner… → Shot Planner…**; select the intended Episode, Scene and Shot.
+2. Open **Asset Resolver…**, then click **Analyze Requirements**.
+3. Inspect the **Automated Asset Requirement Inference** confirmation: asset ID, name, category, visibility suggestion, confidence and current resolution. Verify that the inferred requirements correspond to the approved Story and current Shot.
+4. Click **Yes** only when the proposed Draft bindings are correct. Manual bindings are preserved. Do not mark an incomplete visible binding Ready.
+5. Close the planning dialogs; navigate **Canonical Profiles → CAP Batch…**, select the Approved Story and click **Discover Shot Assets**.
+6. If discovery reports `Governed planning source missing: ...\planning\asset_resolutions.json`, return to the Asset Resolver and establish the governed binding through the UI. Do not manually create the JSON file, regenerate the Story or duplicate Shot proposals.
+7. Select the discovered asset and click **Prepare CAP Context (Offline)**. Verify current approved Story evidence, physical design details and provenance before any separately consented paid CAP proposal generation.
+
+**AP1 observed evidence (2026-12-07):** In disposable project `VSCS_AP1_MASTER_QUALIFICATION`, initial CAP discovery reported the missing `planning/asset_resolutions.json` source. The inference confirmation for `EP-001-SCN-001-SHT-001` proposed exactly one visible Prop/Technology requirement mapped to `CAP-PRP-001 — Portable Diagnostic Instrument`, deterministic confidence 88%, Partial resolution, one new Draft binding and zero stale bindings. Following application of the inferred binding and return to CAP Batch, the operator supplied a screenshot showing Approved Story `STORY-001`, selected `CAP-PRP-001`, and “Missing CAP — will require explicit creation”. This confirms discovery recovery; CAP creation, review, MASTER registration and production readiness remain outstanding. No manual JSON edits or repeat planning generation were needed.
 
 ### 6.1 Asset discovery and context
 
