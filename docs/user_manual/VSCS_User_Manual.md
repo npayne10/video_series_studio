@@ -14,6 +14,10 @@ This manual lives in the VSCS repository and must change with each material UI o
 
 **Verification:** implementation inspected on current development branch; hybrid classification and live AI MASTER review functionally accepted; bay MASTER registration and viewpoint dismissal demonstrated in Windows screenshots; console MASTER reconfirmed on 2026-12-07. Specific front-left reuse was demonstrated on 2026-12-07: existing approved console MASTER selected for separate front-left review, both console rows P4, two current visual reviews. Consolidated preparation worklist qualified on 2026-12-07: 6/6 P4, four saved visual reviews, three saved classification reviews, zero unresolved classifications and no coverage warnings. The final operator screenshot was provided following the refresh/reopen procedure request; a separate reopen trace and protected-file hash audit were not supplied. This does not establish full Asset Resolver, CAP, downstream production or video readiness. Consult the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for live progress; this is an operator procedure, not a competing status register.
 
+### Issue #67 — Prepare OpenAI MASTER Prompt (Offline)
+
+Initial implementation, pending operator qualification. From **Canonical Profiles → Prepare Visual Identity… → Prepare OpenAI MASTER Prompt (Offline)…**, select an Approved/Locked Story. The dialog displays the reviewed CAP fields, source fingerprints, deferred fields, blockers, prompt and related approved MASTER reference IDs/hashes for explicitly related location props. Stale or missing Story/CAP review context blocks readiness. Review the output; no API calls, candidate registration or MASTER approval occur. Paid generation, correction and locking remain planned in Issue #67; the current qualified manual import route remains available.
+
 ### Open and assess
 
 1. Open the intended project, approved Story, and persisted Episode/Scene/Shot via **Story → Production Planning / Episode Planner → Scene Planner → Shot Planner → Asset Resolver → Production Preparation**. Use the correct Episode, not a different test project.

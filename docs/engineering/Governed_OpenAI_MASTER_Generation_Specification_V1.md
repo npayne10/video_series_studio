@@ -1,7 +1,7 @@
 # Governed OpenAI MASTER generation and approval — specification v1.0
 
 **Decision:** Target workflow approved by Neill on 2026-11-23.
-**Implementation:** PROPOSED, not present in the current VSCS application.
+**Implementation:** initial 67-A offline preparation increment, pending engineering and operator qualification. 67-B–G remain outstanding; no in-app API generation or API MASTER locking yet.
 **Tracking:** [Issue #67](https://github.com/npayne10/video_series_studio/issues/67), separate from [Issue #61](https://github.com/npayne10/video_series_studio/issues/61) and its [draft PR #66](https://github.com/npayne10/video_series_studio/pull/66).
 **Boundary:** No API spend, GPU job, CAP/Canon promotion, MASTER registration, derived image approval or video generation is authorised by this specification alone.
 
