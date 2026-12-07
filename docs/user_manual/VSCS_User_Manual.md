@@ -12,7 +12,7 @@ This manual lives in the VSCS repository and must change with each material UI o
 
 ## Current operator workflow — Production Preparation (W2.6–W2.7)
 
-**Verification:** implementation inspected on current development branch; hybrid classification and live AI MASTER review functionally accepted; bay MASTER registration and viewpoint dismissal demonstrated in Windows screenshots; console MASTER reconfirmed on 2026-12-07. Specific front-left reuse and consolidated preparation are still being qualified. Consult the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for live progress; this is an operator procedure, not a competing status register.
+**Verification:** implementation inspected on current development branch; hybrid classification and live AI MASTER review functionally accepted; bay MASTER registration and viewpoint dismissal demonstrated in Windows screenshots; console MASTER reconfirmed on 2026-12-07. Specific front-left reuse was demonstrated on 2026-12-07: existing approved console MASTER selected for separate front-left review, both console rows P4, two current visual reviews. Consolidated preparation remains under qualification. Consult the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for live progress; this is an operator procedure, not a competing status register.
 
 ### Open and assess
 
