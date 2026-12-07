@@ -184,3 +184,25 @@ def test_review_rejection_and_missing_evidence(tmp_path):
     with pytest.raises(ValueError, match="integrity"):
         reviews.reopen(prepared, consent.attempt_id)
     provider.generate.assert_called_once()
+
+
+def test_regeneration_requires_rejected_review_and_fresh_consent(tmp_path):
+    prepared = request(tmp_path)
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png())
+    first = ImageConsent.confirmed(prepared, "Reviewer")
+    original = worker.generate(prepared, first, provider)
+    second = ImageConsent.confirmed(prepared, "Reviewer", parent_attempt_id=first.attempt_id)
+    with pytest.raises(FileNotFoundError):
+        worker.generate(prepared, second, provider)
+    reviews = MasterCandidateReviewService(worker)
+    review = reviews.record(
+        prepared, first.attempt_id, "Reviewer", (FieldFinding("geometry", "reject", "Wrong housing"),)
+    )
+    assert not review.all_accepted
+    second_path = worker.generate(prepared, second, provider)
+    assert second_path != original
+    assert original.read_bytes() == second_path.read_bytes() == png()
+    assert reviews.reopen(prepared, first.attempt_id) == review
+    assert provider.generate.call_count == 2
