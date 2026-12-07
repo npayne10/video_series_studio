@@ -255,12 +255,25 @@ The B.5.22 disposable Story:
 
 **Cost caution:** Do not repeatedly click Analyse/Reanalyse while a previous provider call is running. **Reload Cached** actions should not trigger new provider generation.
 
+### 3.2.1 Review AI Entities and validate the Story (AP1 operator walkthrough)
+
+1. In the completed **Story Analysis** window, click **Review AI Entities** (between Validate Story and Story Intelligence).
+2. Inspect the **AI Entity Review** table: Status, Type, Name, Confidence, Resolution, XPD Match and Description. AI confidence is a proposal signal, not human approval. Existing XPD matches may link to Canon; approving a new entity creates a Draft canonical asset, not an approved CAP or MASTER.
+3. Select the relevant entity row and click **Approve Candidate**. For incidental context that does not need separate asset identity, select its row and click **Reject Candidate**. Do not reject an entity merely to bypass a genuinely required visible asset. **Reset to Proposed** is for deliberate review reconsideration.
+4. Check the footer counts; resolve the intended candidate decisions before leaving. Close AI Entity Review to return to Story Analysis.
+5. Click **Validate Story**. Review Graph integrity, Unresolved dialogue speakers, Low-confidence graph nodes and Timeline events. Resolve meaningful errors before approval. A valid graph does not establish production readiness.
+6. Click **OK**, close Story Analysis and return to the Story Workspace. Select the analysed Story. Continue to section 3.3.
+
+**AP1 disposable example (2026-12-07):** Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001`, Portable Diagnostic Instrument — Engineering Inspection. The screenshot shows one section, ten sentence spans, one extracted entity, zero dialogue records, two AI-proposed production entities, twelve graph nodes and two graph edges. The AI review table proposes Portable Diagnostic Instrument (prop) and Inspection Surface (location), both new. For this isolated MASTER test, approve the instrument and reject the surface as a separate canonical entity (retain the surface in the Story as incidental background); expected footer: one approved, one rejected, zero awaiting review. The operator's final review footer has not yet been independently evidenced. The supplied Story Validation screenshot confirms valid graph integrity, zero unresolved dialogue speakers, zero low-confidence graph nodes and one timeline event. The next supplied Story Workspace screenshot confirms Analysed, Metadata 100%, Missing None, Ready to approve Yes. Story approval itself has not yet been evidenced.
+
+**Qualification design:** stationary handheld diagnostic instrument, 220 mm high × 120 mm wide × 45 mm deep, rounded rectangular enclosure, matte dark-grey polymer, brushed aluminium faceplate, recessed upper rectangular display, three horizontal circular black buttons, one lower amber identification stripe, one recessed right-side data connector. Neutral grey surface, three-quarter front-left camera advance, approximately 15 seconds. These are disposable Story facts, not Xorix/Cordrex Canon. Do not promote the surface or individual instrument components merely to increase asset coverage.
+
 ### 3.3 Approve Story
 
 After analysis and full metadata:
 1. Confirm **Status: Analysed**, **Metadata: 100%**, **Ready to approve: Yes**.
-2. Click **Approve**.
-3. Confirm Story status becomes **Approved**. Locking is optional for the CAP Batch prerequisite; **Approved** and **Locked** are accepted source statuses in the existing batch service.
+2. In the Story Workspace toolbar, click **Approve** (immediately right of **Duplicate**).
+3. Confirm Story status becomes **Approved** in both the selected Story row and the detail pane. Do not proceed on an Analysed status alone. Locking is optional for the CAP Batch prerequisite; **Approved** and **Locked** are accepted source statuses in the existing batch service.
 
 **B.5.22 observed:** `STORY-001` is **Approved**. Do not lock it just to advance the test.
 
