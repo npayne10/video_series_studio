@@ -4,6 +4,10 @@
 
 For an existing human-reviewed CAP, **Structured Production Knowledge → Prepare from Reviewed CAP (Offline)…** creates reviewable Facts, visible affordances, canonical Constraints and a draft Visual Identity from saved, current reviewed CAP fields. **Accept Reviewed Entries**, inspect and Save to persist; approval of CAP, Asset and reference views remains separate. The optional **AI Proposal (May Cost)…** requires explicit cost confirmation. [Operator procedure](../engineering/VSCS_Automated_Structured_CAP_Knowledge_Completion.md).
 
+## Issue #67 — Offline MASTER prompt preparation
+
+[Current operator procedure](VSCS_User_Manual.md#issue-67--prepare-openai-master-prompt-offline) (implementation awaiting qualification). Story/CAP-bound preparation is offline; image API execution and separate approval remain outstanding.
+
 ## Current Production Preparation and reference qualification
 
 [Current operator workflow — Production Preparation (W2.6–W2.7)](VSCS_User_Manual.md#current-operator-workflow--production-preparation-w26w27): classification, viewpoint review, missing MASTER registration, scope-aware visual review, cache-first AI, proportional correction, reuse, revision freshness and troubleshooting. Use the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for current status and next task. Manual and Runbook updates are required with material workflow changes.

@@ -127,13 +127,13 @@ class OpenAIMasterPreparationService:
                     target = self.references.caps.assets.get(relation.target_asset_id)
                     if target.category not in {AssetCategory.PROP, AssetCategory.TECHNOLOGY}:
                         continue
-                    coverage, warnings = read_approved_coverage(
+                    coverage, _warnings = read_approved_coverage(
                         root, self.references, (target.asset_id,)
                     )
                     masters = tuple(
                         ref for ref in coverage if ref.view is CanonicalReferenceView.MASTER
                     )
-                    if warnings or len(masters) != 1:
+                    if len(masters) != 1:
                         blockers.append(f"{target.asset_id}: related locked MASTER unavailable")
                         continue
                     master = masters[0]
@@ -151,6 +151,8 @@ class OpenAIMasterPreparationService:
                 "Photorealistic reference, stable geometry and materials. "
                 "Use only these reviewed Draft fields: "
                 + "; ".join(f"{key}: {value}" for key, value in visual.accepted_fields)
+                + ". Deferred or rejected fields are not physical authority: "
+                + ", ".join(visual.deferred_fields)
                 + ". Related assets retain their separate canonical identities. "
                 "Do not invent unreviewed dimensions, temporary Shot actions or extra equipment."
             )

@@ -170,9 +170,7 @@ class VisualIdentityPreparationDialog(QDialog):
             choice, ok = QInputDialog.getItem(self, "Approved Story", "Story:", names, 0, False)
             if not ok:
                 return
-            plan = service.prepare(
-                stories[names.index(choice)].story_id, self.preparation.asset_id
-            )
+            plan = service.prepare(stories[names.index(choice)].story_id, self.preparation.asset_id)
             report = (
                 "OFFLINE ONLY — zero provider calls, no approval\n"
                 + ("READY FOR REVIEW" if plan.ready else "BLOCKED")

@@ -46,7 +46,8 @@ def test_related_image_and_prompt_change_invalidate_fingerprint():
     assert plan.ready
     assert plan.fingerprint == replace(plan).fingerprint
     assert plan.fingerprint != replace(plan, prompt="Changed").fingerprint
-    assert plan.fingerprint != replace(
-        plan, related=(replace(plan.related[0], sha256="changed"),)
-    ).fingerprint
+    assert (
+        plan.fingerprint
+        != replace(plan, related=(replace(plan.related[0], sha256="changed"),)).fingerprint
+    )
     assert not replace(plan, blockers=("Missing evidence",)).ready
