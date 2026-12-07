@@ -288,12 +288,20 @@ class MasterCandidateService:
         result = json.loads(result_path.read_text(encoding="utf-8"))
         if (
             reservation.get("origin") != "openai_api_master_candidate"
+            or reservation.get("policy") != POLICY
+            or _json(reservation.get("request")) != _json(asdict(request))
+            or reservation.get("consent", {}).get("attempt_id") != attempt_id
             or reservation.get("consent", {}).get("request_fingerprint") != request.fingerprint
             or result.get("origin") != "openai_api_master_candidate"
+            or result.get("status") != "candidate"
             or result.get("not_approved") is not True
         ):
             raise ValueError("Candidate provenance does not match request")
         raw = _safe_path(root, (attempt / "candidate.png").relative_to(root)).read_bytes()
-        if _digest(raw) != result.get("image_sha256") or image_format(raw) != "PNG":
+        if (
+            _digest(raw) != result.get("image_sha256")
+            or len(raw) != result.get("image_bytes")
+            or image_format(raw) != "PNG"
+        ):
             raise ValueError("Candidate image integrity check failed")
         return raw
