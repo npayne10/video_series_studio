@@ -22,7 +22,7 @@ Initial implementation, pending operator qualification. From **Canonical Profile
 
 ### Issue #67 — OpenAI MASTER Candidate Workflow (pending qualification)
 
-1. In Settings → AI Generation, select OpenAI and configure the separate image model, quality and per-asset attempt limit. The image model is empty by default. API billing is separate from ChatGPT; the request cost is currently unknown.
+1. In Settings → AI Generation, select OpenAI, click **Refresh Models**, then select an API-visible GPT Image model ID from the editable **OpenAI image model** dropdown. Manual entry is supported; an empty value disables image generation. Configure quality and per-asset attempt limit. Discovery is a model-list request, not image generation, and name filtering does not guarantee endpoint compatibility. The image model is empty by default. API billing is separate from ChatGPT; the request cost is currently unknown.
 2. In Canonical Profiles select the asset, then **Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…**. Select an Approved/Locked Story; inspect the offline prompt, evidence, blockers and related MASTER IDs/hashes. Continue only with current reviewed CAP evidence.
 3. Enter a named operator; click **Generate One MASTER Candidate** and inspect the exact model, quality, size, prompt and cost disclosure. Confirm only when specifically authorised for one paid request. The output is an isolated candidate, not Canon or production authority.
 4. Select the saved attempt; click **Review Selected Candidate**. Compare its preview with each accepted CAP field. Enter explicit Accept/Reject/Defer decisions and specific visual evidence. Save the human review; no provider request is made.
