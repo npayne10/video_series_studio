@@ -136,6 +136,8 @@ def read_approved_coverage(
             ):
                 raise ValueError("MASTER approval or identity is not current")
             digest = _file_digest(root, record.file_path)
+            if master.source_sha256 and digest != master.source_sha256:
+                raise ValueError("Locked MASTER source hash mismatch")
         except (CAPError, CanonicalReferenceError, OSError, ValueError):
             warnings.append(f"{asset_id}: MASTER record or file cannot be verified")
             continue
