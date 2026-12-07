@@ -1,5 +1,7 @@
 # VSCS — Operator Help and User Manual Index
 
+**67-D development status:** 67-D internal review foundation now records one immutable human review per candidate attempt, covering every accepted CAP field with Accept/Reject/Defer and evidence. Reopening revalidates the current request and image hash without provider calls. This is not yet an operator-facing workflow; correction, approval/locking and derived integration remain outstanding.
+
 ## Automated structured CAP completion
 
 For an existing human-reviewed CAP, **Structured Production Knowledge → Prepare from Reviewed CAP (Offline)…** creates reviewable Facts, visible affordances, canonical Constraints and a draft Visual Identity from saved, current reviewed CAP fields. **Accept Reviewed Entries**, inspect and Save to persist; approval of CAP, Asset and reference views remains separate. The optional **AI Proposal (May Cost)…** requires explicit cost confirmation. [Operator procedure](../engineering/VSCS_Automated_Structured_CAP_Knowledge_Completion.md).
