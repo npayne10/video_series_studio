@@ -143,9 +143,20 @@ class SettingsDialog(QDialog):
         )
         self.openai_model_status.setWordWrap(True)
         self._model_discovery: _OpenAIModelDiscovery | None = None
-        self.openai_image_model = QLineEdit(configuration.settings.ai.openai_image_model)
+        self.openai_image_model = QComboBox()
         self.openai_image_model.setObjectName("openaiImageModel")
-        self.openai_image_model.setPlaceholderText("Exact Images API model ID (empty disables)")
+        self.openai_image_model.setEditable(True)
+        self.openai_image_model.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.openai_image_model.addItem("")
+        self.openai_image_model.setCurrentText(configuration.settings.ai.openai_image_model)
+        image_editor = self.openai_image_model.lineEdit()
+        assert image_editor is not None
+        image_editor.setPlaceholderText("Exact Images API model ID (empty disables)")
+        self.openai_image_model.setToolTip(
+            "Refresh Models lists API-visible GPT Image model IDs by name. "
+            "Manual entry remains available; clear to disable. "
+            "Visibility does not guarantee Images API compatibility."
+        )
         self.openai_image_quality = QComboBox()
         self.openai_image_quality.addItems(["low", "medium", "high"])
         self.openai_image_quality.setCurrentText(configuration.settings.ai.openai_image_quality)
@@ -265,9 +276,19 @@ class SettingsDialog(QDialog):
         self.openai_model.clear()
         self.openai_model.addItems(models)
         self.openai_model.setCurrentText(current)
+        current_image = self.openai_image_model.currentText()
+        image_models = tuple(
+            model
+            for model in models
+            if model.casefold().startswith(("gpt-image-", "chatgpt-image-"))
+        )
+        self.openai_image_model.clear()
+        self.openai_image_model.addItem("")
+        self.openai_image_model.addItems(image_models)
+        self.openai_image_model.setCurrentText(current_image)
         self.openai_model_status.setText(
-            f"{len(models)} API-visible models loaded. "
-            "Model visibility does not guarantee structured CAP compatibility."
+            f"{len(models)} API-visible models loaded; {len(image_models)} image model IDs. "
+            "Visibility does not guarantee CAP or Images API compatibility."
         )
 
     def _models_failed(self, reason: str) -> None:
@@ -387,7 +408,7 @@ class SettingsDialog(QDialog):
         settings.recent_projects = settings.recent_projects[: settings.maximum_recent_projects]
         settings.ai.provider = self.ai_provider.currentData()
         settings.ai.openai_model = self.openai_model.currentText().strip()
-        settings.ai.openai_image_model = self.openai_image_model.text().strip()
+        settings.ai.openai_image_model = self.openai_image_model.currentText().strip()
         settings.ai.openai_image_quality = self.openai_image_quality.currentText()
         settings.ai.openai_master_max_attempts = self.openai_master_attempts.value()
         try:
