@@ -6,7 +6,7 @@ For an existing human-reviewed CAP, **Structured Production Knowledge → Prepar
 
 ## Issue #67 — Offline MASTER prompt preparation
 
-[Current operator procedure](VSCS_User_Manual.md#issue-67--prepare-openai-master-prompt-offline) (implementation awaiting qualification). Story/CAP-bound preparation is offline; image API execution and separate approval remain outstanding.
+[Current operator procedure](VSCS_User_Manual.md#issue-67--prepare-openai-master-prompt-offline) (implementation awaiting qualification). Story/CAP-bound preparation is offline. Settings now includes separate image model/quality/attempt limit controls for the initial internal candidate-only provider foundation. Paid image generation is not exposed in the UI; separate review/approval remains outstanding.
 
 ## Current Production Preparation and reference qualification
 

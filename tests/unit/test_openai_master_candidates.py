@@ -51,9 +51,9 @@ def request(tmp_path):
 
 
 def service(tmp_path, prepared):
-    worker = MasterCandidateService(SimpleNamespace(projects=SimpleNamespace(
-        project_directory=tmp_path
-    )))
+    worker = MasterCandidateService(
+        SimpleNamespace(projects=SimpleNamespace(project_directory=tmp_path))
+    )
     worker.prepare = Mock(return_value=prepared)
     worker._inputs = Mock(return_value=())
     return worker

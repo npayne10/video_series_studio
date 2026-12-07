@@ -30,9 +30,7 @@ class OpenAIMasterImageProvider:
             raise ValueError("Unable to initialise OpenAI Images API; check Settings") from None
         return cls(client)
 
-    def generate(
-        self, request: MasterImageRequest, images: tuple[ImageInput, ...]
-    ) -> ImageOutput:
+    def generate(self, request: MasterImageRequest, images: tuple[ImageInput, ...]) -> ImageOutput:
         plan = request.preparation
         parameters = {
             "model": request.settings.model,

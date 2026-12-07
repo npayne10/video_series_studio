@@ -273,8 +273,10 @@ class MasterCandidateService:
         directory = self._directory(request)
         root = self._root()
         attempt = _safe_path(root, (directory / attempt_id).relative_to(root))
-        reservation = json.loads((attempt / "reservation.json").read_text(encoding="utf-8"))
-        result = json.loads((attempt / "result.json").read_text(encoding="utf-8"))
+        reservation_path = _safe_path(root, (attempt / "reservation.json").relative_to(root))
+        result_path = _safe_path(root, (attempt / "result.json").relative_to(root))
+        reservation = json.loads(reservation_path.read_text(encoding="utf-8"))
+        result = json.loads(result_path.read_text(encoding="utf-8"))
         if (
             reservation.get("origin") != "openai_api_master_candidate"
             or reservation.get("consent", {}).get("request_fingerprint") != request.fingerprint

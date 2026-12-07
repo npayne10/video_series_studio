@@ -33,7 +33,7 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 
 ## 2. Current position and next action
 
-**Current position: W2.7.1A — Issue #67 ACTIVE.** Owner approved placement before W2.7.2. Initial 67-A offline preparation implemented; engineering and operator qualification pending. No paid candidate, correction or API MASTER approval yet. All six requirements P4, four saved visual reviews, no coverage warnings. Screenshot supplied in response to final refresh/reopen request; independent reopen sequence and protected-file SHA comparison are not separately evidenced. Actual Asset Resolver and video execution readiness remain unverified; GPU HOLD.
+**Current position: W2.7.1A — Issue #67 ACTIVE.** Owner approved placement before W2.7.2. Initial 67-A offline preparation and 67-B/C internal provider/attempt foundation implemented; engineering validation pending. Live generation remains unavailable in UI pending governed review and locking; no real paid candidate, correction or API MASTER approval. All six requirements P4, four saved visual reviews, no coverage warnings. Screenshot supplied in response to final refresh/reopen request; independent reopen sequence and protected-file SHA comparison are not separately evidenced. Actual Asset Resolver and video execution readiness remain unverified; GPU HOLD.
 
 | Item | Current evidence / status |
 |---|---|
@@ -136,8 +136,8 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 **Placement approved 2026-12-07: W2.7.1A before W2.7.2.** Manual import remains supported; no real paid generation until separate consent. Do not advance past this active package without an owner-approved sequencing change. [Approved target specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md), [Issue #67](https://github.com/npayne10/video_series_studio/issues/67).
 
 - [ ] 67-A IMPLEMENTED first offline prompt/evidence increment; CI and operator verification pending. Offline Story/CAP/shot-driven prompt and related-reference selection, source fingerprints, reviewed constraints and unresolved design blockers.
-- [ ] 67-B Central Settings dedicated image-generation model, parameters, credentials, provider compatibility, consent, budget and one-attempt guard.
-- [ ] 67-C Image generation/edit request and immutable candidate persistence, SHA-256, origin/provenance, standardised new MASTER paths, restart/idempotency and failure handling.
+- [ ] 67-B IMPLEMENTED initial dedicated Settings and one-call adapter, bounded per-asset attempt/consent foundation; paid UI remains disabled/unexposed pending approval workflow. Compatibility/real cost and full qualification outstanding. Central Settings dedicated image-generation model, parameters, credentials, provider compatibility, consent, budget and one-attempt guard.
+- [ ] 67-C IMPLEMENTED internal exclusive attempt reservation, isolated PNG and provenance, stale/failure handling and offline integrity inspection; correction, recovery UI and registration integration outstanding. Image generation/edit request and immutable candidate persistence, SHA-256, origin/provenance, standardised new MASTER paths, restart/idempotency and failure handling.
 - [ ] 67-D Context-aware AI assessment and operator review/correction; preserve original candidates; no automated promotion.
 - [ ] 67-E Explicit approval/lock/version registration with honest API-origin discriminator, current source checks, dependent-reference protection and atomicity.
 - [ ] 67-F Integration with shot-driven derived view generation, approval, readiness; retain manual import route.
@@ -433,4 +433,4 @@ When new chats begin, reference this file first. On accepted completion, tick on
 - [Issue #67 MASTER generation specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md) — approved target, implementation pending.
 - [W2.6.5 workflow integration](../Issue61_W2.6.5_Production_Workflow_Integration.md), [W2.6.6 automation](../Issue61_W2.6.6_End_To_End_Production_Acceptance.md), [W2.6.6A context](../Issue61_W2.6.6A_Context_Aware_Cinematic_Evaluation.md), [W2.6.6B configuration](../Issue61_W2.6.6B_Centralised_AI_Configuration.md), [W2.6.6C quotation validation](../Issue61_W2.6.6C_Resilient_Visual_Quotation_Validation.md) — implementation and qualification details.
 
-**Next update trigger:** verify 67-A and implement 67-B through 67-G under W2.7.1A; no actual paid generation without separate consent. Carry outstanding Windows regression, explicit cache/reopen evidence and protected-file checks into consolidated qualification. No paid or GPU call is authorized by this register.
+**Next update trigger:** verify 67-A/B/C exact-head CI; complete 67-D/E/F and consolidated 67-G under W2.7.1A. No paid UI or production use until the complete review/approval route is delivered; no actual paid generation without separate consent. Carry outstanding Windows regression, explicit cache/reopen evidence and protected-file checks into consolidated qualification. No paid or GPU call is authorized by this register.

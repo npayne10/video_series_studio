@@ -1,7 +1,7 @@
 # Governed OpenAI MASTER generation and approval — specification v1.0
 
 **Decision:** Target workflow approved by Neill on 2026-11-23.
-**Implementation:** initial 67-A offline preparation increment, pending engineering and operator qualification. 67-B–G remain outstanding; no in-app API generation or API MASTER locking yet.
+**Implementation:** initial 67-A offline preparation and 67-B/C central image settings, one-call adapter and isolated candidate-attempt persistence foundation, pending engineering and operator qualification. Paid generation is not exposed in the UI. Remaining 67-D–G and complete 67-B/C qualification outstanding; no API MASTER locking yet.
 **Tracking:** [Issue #67](https://github.com/npayne10/video_series_studio/issues/67), separate from [Issue #61](https://github.com/npayne10/video_series_studio/issues/61) and its [draft PR #66](https://github.com/npayne10/video_series_studio/pull/66).
 **Boundary:** No API spend, GPU job, CAP/Canon promotion, MASTER registration, derived image approval or video generation is authorised by this specification alone.
 
