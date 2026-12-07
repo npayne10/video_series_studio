@@ -4,13 +4,17 @@
 
 For an existing human-reviewed CAP, **Structured Production Knowledge → Prepare from Reviewed CAP (Offline)…** creates reviewable Facts, visible affordances, canonical Constraints and a draft Visual Identity from saved, current reviewed CAP fields. **Accept Reviewed Entries**, inspect and Save to persist; approval of CAP, Asset and reference views remains separate. The optional **AI Proposal (May Cost)…** requires explicit cost confirmation. [Operator procedure](../engineering/VSCS_Automated_Structured_CAP_Knowledge_Completion.md).
 
+## Current Production Preparation and reference qualification
+
+[Current operator workflow — Production Preparation (W2.6–W2.7)](VSCS_User_Manual.md#current-operator-workflow--production-preparation-w26w27): classification, viewpoint review, missing MASTER registration, scope-aware visual review, cache-first AI, proportional correction, reuse, revision freshness and troubleshooting. Use the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for current status and next task. Manual and Runbook updates are required with material workflow changes.
+
 ## Start here for every Episode
 
 **[End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md)** is the required operator sequence: Story and proposal compilation → Episode/Scene/Shot Planner → Asset Resolver → Camera/Lighting/Environment Planner → Planning Review → Production Packages and all compiler tabs → Tasks/Scheduling → provider readiness → separately authorized video → GeneratedMedia QC → Episode Assembly → Post-Production/export. It includes per-gate acceptance checks and a record template.
 
-**Current stop (2026-11-26):** the diagnostic-console Shot's Asset Resolver shows **5 declared, 0 production-ready, 3 unresolved/Draft/stale visible assets, 2 reviewed nonvisual**. Resolve these three visible requirements before Camera Planner Ready and downstream W2.2 execution. The H3 GPU trial is **on hold**, regardless of code-level readiness.
+**Historical stop (2026-11-26; see Master Delivery Backlog for current status):** the diagnostic-console Shot's Asset Resolver shows **5 declared, 0 production-ready, 3 unresolved/Draft/stale visible assets, 2 reviewed nonvisual**. Resolve these three visible requirements before Camera Planner Ready and downstream W2.2 execution. The H3 GPU trial is **on hold**, regardless of code-level readiness.
 
-**Version:** v0.16 (living documentation, updated 2026-11-23)
+**Version:** v0.17 (living documentation, updated 2026-12-07)
 **Source:** Current VSCS development branch; do not treat work-in-progress instructions as accepted production authority.
 
 ## Issue #61 — governed ChatGPT MASTER-to-derived-reference route (Stage A accepted)
@@ -20,9 +24,9 @@ The real entry point is **Assets → Add Asset / Edit Selected → Browse…** w
 - [Exact Windows runbook: accepted offline checks and controlled real MASTER/derived cycle](VSCS_User_Manual.md#issue-61--governed-chatgpt-master-and-derived-references-stage-a-accepted-stage-b-pending)
 - [Issue #61 formal engineering contract, view templates and acceptance matrix](../engineering/Issue_61_Governed_MASTER_Workflow_Audit.md)
 
-**Stage A operator accepted on 2026-11-23:** 19 focused / 2,993 full Windows tests (2 expected skips), CI, four UI screens, and 9 protected SHA-256 snapshot entries unchanged. **Stage B pending:** the newly ChatGPT-generated and human-approved Diagnostic Console image has **not yet been imported, registered or locked**. Follow the [exact Console source handoff and SHA test](../engineering/Issue_61_Stage_B_Console_Reference_Handoff.md). Actual derived GPU generation still requires separate per-call consent. No new real CAP/Canon/production or video approval was granted.
+**Stage A operator accepted on 2026-11-23:** 19 focused / 2,993 full Windows tests (2 expected skips), CI, four UI screens, and 9 protected SHA-256 snapshot entries unchanged. **Historical Stage B handoff (2026-11-23):** the console image had not yet been imported at that checkpoint. The console and bay MASTERs are now registered and locked; current workflow and status are linked above. Follow the [exact Console source handoff and SHA test](../engineering/Issue_61_Stage_B_Console_Reference_Handoff.md). Actual derived GPU generation still requires separate per-call consent. No new real CAP/Canon/production or video approval was granted.
 
-**Target automation (approved specification; not yet built):** [Governed OpenAI MASTER generation and correction v1.0](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md), tracked separately in [Issue #67](https://github.com/npayne10/video_series_studio/issues/67). After the real MASTER/derived lifecycle has passed, rebuild the complete development and full-system UAT/end-to-end production acceptance backlog.
+**Target automation (approved specification; not yet built):** [Governed OpenAI MASTER generation and correction v1.0](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md), tracked separately in [Issue #67](https://github.com/npayne10/video_series_studio/issues/67). The approved Master Delivery Backlog V2.0 now tracks the remaining delivery and qualification, including Issue #67 sequencing.
 
 ## Issue #58 — honest multi-field Stage C1 review (merged, operator accepted 2026-11-22)
 

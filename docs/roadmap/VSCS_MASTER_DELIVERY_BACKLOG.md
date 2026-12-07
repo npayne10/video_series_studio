@@ -40,7 +40,7 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 | Project | `D:\VSCS\C4B2B_DISPOSABLE_GPU_01` (disposable qualification) |
 | Story / Episode / Scene / Shot | STORY-001 / EP-001 / EP-001-SCN-001 / EP-001-SCN-001-SHT-001 |
 | Shot | Automated Console Inspection; 18 s planned, unoccupied engineering bay, advancing three-quarter front-left camera, one status tone, final console hold |
-| Production Preparation | 2026-12-07 post-viewpoint-review screenshot: 6 requirements; 0 unresolved classifications; 3 saved classification reviews; 0 current saved visual reviews; P0=0, P1=0, P2=4, P3=0, P4=2; reference coverage warnings: None. Bay viewpoint requirement removed; MASTER remains. Earlier visual reviews need reconfirmation after coverage/planning revision. |
+| Production Preparation | 2026-12-07 latest screenshot: 6 requirements; 0 unresolved classifications; 3 saved classification reviews; 1 current saved visual review; P0=0, P1=0, P2=3, P3=0, P4=3; reference coverage warnings: None. Console MASTER reconfirmed P4; separate front-left remains P2. |
 | Model | Settings-sourced configured OpenAI model shown as `gpt-6.1-terra` in operator screenshot; successful live visual assessment. Do not assume availability on another account. |
 | Latest GitHub | [Run 47633253312](https://github.com/npayne10/video_series_studio/actions/runs/47633253312): 3,264 passed, Ruff and mypy green on application baseline above |
 | Windows evidence | W2.6.5: 3,225 passed, 2 expected symlink skips, 104 targeted, Ruff/mypy clean. W2.6.6C expected 3,262 + 2 skips, actual result not supplied. |
@@ -48,7 +48,7 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 | Asset Resolver | Current visible-ready counts not yet reverified. Preparation P4 is advisory and does not confer CAP/Asset/binding readiness. |
 | CAP-LOC-001 | Operator registered bay MASTER; refreshed worklist recognises CAP-LOC-001-REF-0017, no coverage warnings, MASTER P0→P2. 2026-12-07 screenshot confirms separate viewpoint requirement removed after operator review; no extra bay view required for this shot. CAP/Asset readiness and detailed cinematic review remain separate, unverified. |
 | CAP-PRP-001 | Previously reviewed P4 reuse; now P2 after report revision change. Local MASTER remains registered; no material defect reported. Reconfirm prior findings without unnecessary paid calls. |
-| CAP-PRP-002 | Approved locked MASTER in legacy `references\CAP-PRP-002_CHATGPT_MASTER_v1_20261123.png`; prior AI-assisted review saved (viewpoint N/A, others Pass), previously P4, now P2 after report revision change. Front-left requirement still P2. |
+| CAP-PRP-002 | Approved locked MASTER in legacy `references\CAP-PRP-002_CHATGPT_MASTER_v1_20261123.png`; console MASTER now P4 following new review, as verified by screenshot. Front-left still P2; not qualified by the MASTER-only review. |
 | Nonvisual | CAP-SHP-001 survey vessel, CAP-TEC-001 camera: E/P4 no visual work |
 | Release | No merge, issue closure, paid call or GPU authorization implied |
 
@@ -61,13 +61,13 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 5. At W2.7.1 closure, explicitly settle Issue #67 placement. Recommended sequence: W2.7.1 → W2.7.1A (Issue #67) → W2.7.2. If the owner instead elects to prove the first video before Issue #67, record that decision and revised dependency here before advancing. W2.7.2–3 must complete actual Asset Resolver, specialist planning, package, task, keyframe and provider gates using the Runbook. W2.7.4 requires separate one-job consent.
 6. Obtain remaining Windows regression/cache evidence in the next consolidated qualification, not a new isolated development cycle.
 
-### W2.7.1 live requirement ledger (2026-12-07 post-viewpoint-review)
+### W2.7.1 live requirement ledger (2026-12-07 after console MASTER reconfirmation)
 
 | Asset | Class | Requirement | Priority | State |
 |---|---|---|---|---|
 | CAP-LOC-001 | B | MASTER | P2 | Locked coverage recognised; cinematic review pending |
 | CAP-PRP-002 | B | Front-left | P2 | Inspect existing approved/current reference |
-| CAP-PRP-002 | B | MASTER | P2 | Prior P4; current review revision needs reconfirmation |
+| CAP-PRP-002 | B | MASTER | P4 | Current review reconfirmed; retain unless evidence changes |
 | CAP-PRP-001 | C | MASTER | P2 | Prior P4; current review revision needs reconfirmation |
 | CAP-SHP-001 | E | Context | P4 | No visual work |
 | CAP-TEC-001 | E | Viewpoint context | P4 | No visual work |
@@ -82,6 +82,7 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 - GitHub-first: inspect exact branch and PR; implement and test a consolidated increment; fix Ruff lint/format, mypy and regression failures in GitHub; verify full CI on exact final head before issuing local update commands. Then one focused Windows regression/real-world/UI acceptance.
 - No unnecessary isolated development or approval cycles; seek approval at meaningful gates. Owner authorization required for paid calls, live GPU jobs, protected project changes, merges and releases.
 - Keep this register updated with implementation AND acceptance evidence in the same PR/commit whenever state changes. Never silently renumber, delete or override decisions. Record proposed scope/priority changes separately until accepted.
+- Maintain the [User Manual](../user_manual/VSCS_User_Manual.md), [operator help index](../user_manual/README.md) and [Episode Runbook](../user_manual/VSCS_Episode_Production_Runbook.md) for every material user-facing capability or changed step in the same PR/commit; record scope/verification level and link the current procedure. If no operator change, record that documentation impact was assessed. The backlog alone governs current status/next work; the manual governs how to operate, not a second live backlog.
 
 ## 4. Ordered delivery checklist
 
@@ -127,8 +128,8 @@ Checklist convention: `[x]` means the **specific stated outcome** is evidenced; 
 - [x] W2.7.1-02 Generate one external ChatGPT bay candidate with two existing prop references; operator saved image.
 - [x] W2.7.1-03 Register approved locked bay MASTER in Assets. Operator selected generated candidate; 2026-12-06 post-registration screenshot confirms CAP-LOC-001-REF-0017, no reference coverage warnings and P0→P2. Environmental candidate suitability reviewed; detailed cinematic review remains W2.7.1-06. No application changes or paid calls.
 - [x] W2.7.1-04 Resolve bay-specific viewpoint applicability. Operator 2026-12-07 screenshot confirms separate bay viewpoint row removed; 7→6 requirements, P2 5→4, P0/P1 remain zero, no reference coverage warnings. Bay MASTER retained. No new image generation or code.
-- [ ] W2.7.1-05 Inspect console front-left coverage, current parent/version, angle and visible controls. Reuse sufficient reference; generate only if material missing coverage, separately authorized.
-- [ ] W2.7.1-06 Refresh current report; re-review unchanged references if report revision invalidated; verify no unexplained unresolved critical reference requirement. Confirm no inadvertent Canon changes.
+- [ ] W2.7.1-05 Inspect console front-left coverage, current parent/version, angle and visible controls. Reuse sufficient reference; generate only if material missing coverage, separately authorized. 2026-12-07: saved console MASTER review P4, but separate front-left P2; select by Asset + Shot + View, not row number. Confirm review window title matches required view.
+- [ ] W2.7.1-06 Refresh current report; re-review unchanged references if report revision invalidated; verify no unexplained unresolved critical reference requirement. Confirm no inadvertent Canon changes. Console MASTER already reconfirmed P4 on 2026-12-07; bay and workstation MASTER reviews remain.
 
 #### W2.7.1A — Proposed Issue #67 automated MASTER generation
 
@@ -366,7 +367,7 @@ Every adopted Architecture vNext numbered subphase below maps to the operational
 
 **Each production milestone:** actual reviewed output, correct scope/version/hash/provenance, restart/freshness and recovery evidence, owner approval. Production readiness means all mandatory gates and deliverables, not all possible enhancements; deferred items need explicit disposition and must not compromise mandatory readiness.
 
-**Every session starts with §2 and §4.** Confirm repository head, actual current project and latest evidence. No work outside active package without documenting a material blocker and owner-approved sequencing change. Every handoff records:
+**Every session starts with §2 and §4.** For user-facing changes, read and update the affected User Manual/Runbook sections before handoff. Verify navigation, exact control names, prerequisites, save/confirm actions, expected result, evidence and troubleshooting; separate historical records and planned features from current operating instructions. Confirm repository head, actual current project and latest evidence. No work outside active package without documenting a material blocker and owner-approved sequencing change. Every handoff records:
 - active ID, completed tasks and actual results;
 - exact commit/PR and CI run, Windows/UI evidence if available;
 - unresolved blockers and decisions/limitations;
@@ -407,6 +408,7 @@ When new chats begin, reference this file first. On accepted completion, tick on
 | D-020 / 2026-12-06 | W2.7.1 active by owner approval; one bay candidate created externally and saved; registration unverified. Continue without new code until actual blocker. |
 | D-021 / 2026-12-06 | Issue #67 proposed for earlier automation delivery, no implementation/spend approval yet. Existing 23-Nov target remains approved; timing decision pending. |
 | D-022 / 2026-12-06 | Owner requested single truth and stability. Reconcile this existing register to version 2.0, preserve historical decisions, map all remaining deliverables to release. |
+| D-026 / 2026-12-07 | Operator screenshot: console MASTER P4 reconfirmed, front-left remains P2; 6 requirements, 1 current visual review, P0/P1=0, P2=3, P4=3. W2.7.1-05 remains active. Owner raised User Manual maintenance: update current operator procedures with every material workflow change alongside backlog; repaired W2.6–W2.7 documentation gap. No code changes or paid calls. |
 | D-025 / 2026-12-07 | W2.7.1-04 completed based on operator post-viewpoint-review screenshot: 6 requirements, 0 unresolved classifications, 3 saved classification reviews, 0 current saved visual reviews, P0=0/P1=0/P2=4/P3=0/P4=2, coverage warnings None. Dedicated bay viewpoint removed; retain bay MASTER. W2.7.1-05 next; no paid call or generation authorized. |
 | D-024 / 2026-12-06 | W2.7.1-03 completed based on operator screenshot: 7 requirements, 0 unresolved classifications, 3 saved classification reviews, 0 current saved visual reviews, P0=0/P2=5/P4=2, coverage warnings None, CAP-LOC-001-REF-0017. Prior visual reviews no longer current after coverage revision; complete viewpoint decisions first, then reconfirm unchanged evidence. No new code or paid calls required. W2.7.1-04 next. |
 | D-023 / 2026-12-06 | **Owner explicitly approved Master Delivery Backlog Version 2.0 as the permanent operational baseline.** Complete W2.7.1 and agree Issue #67 placement before progressing beyond it. Current next task W2.7.1-03; no further software development, paid calls, GPU work, merge or release authorized by this decision. Recommended Issue #67 placement after W2.7.1 and before W2.7.2; precise sequencing to be confirmed at the gate. |

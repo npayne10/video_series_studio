@@ -1,6 +1,6 @@
 # VSCS — End-to-End Episode Production Runbook
 
-**Version:** 1.0 — 2026-11-26  
+**Version:** 1.1 — 2026-12-07  
 **Status:** Code-verified operator sequence; Windows end-to-end acceptance **not yet completed**.  
 **Owner:** Neill Payne.  
 **Use:** Start here for each Episode. The [MASTER delivery backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) determines which work package is active; this runbook determines the **required in-app order**. Historical UI and architecture documents do not waive current readiness gates.
@@ -12,7 +12,7 @@
 | 1 | Project / Story | Open correct project, create/import Story; analyse; human-review and approve source | Current approved Story, stable IDs and intended Episode scope |
 | 2 | Story → Automation, where applicable | Review/accept Episode, Scene, Shot proposals and **compile accepted proposals** | Persisted governed Episode/Scene/Shot plans; proposal-only success is insufficient |
 | 3 | Story → Episode Planner → Scene Planner… → Shot Planner… | Select Episode, Scene and each Shot; inspect budgets, duration, continuity and **Mark Ready** | Current Ready Episode, Scene and Shot(s) |
-| 4 | Shot Planner → **Asset Resolver…** | Review every visible-asset requirement and independent nonvisual scope exceptions | No unresolved/Draft/stale **visible** requirements; approved Asset + CAP + references for every visible binding |
+| 4 | Shot Planner → **Asset Resolver… → Production Preparation** | Assess shot-driven requirements; review classifications/viewpoints, register required MASTERs, inspect references, prioritize correction/reuse; then return to Asset Resolver and complete actual authority | Current advisory review evidence and no unresolved/Draft/stale **visible** bindings; approved Asset + CAP + references for every visible binding |
 | 5 | Shot Planner → **Camera Planner…** | Review suggested camera plan, edit, **Mark Ready** | Current Ready Camera Plan; Asset Resolver must already be ready |
 | 6 | Shot Planner → **Lighting Planner…** | Review/prepare light, time and continuity; **Mark Ready** | Current Ready Lighting Plan, no stale upstream authority |
 | 7 | Shot Planner → **Environment Planner…** | Review physical conditions/setting; **Mark Ready** | Current Ready Environment Plan |
@@ -34,7 +34,12 @@
 2. In **Story**, review the imported/entered text, story analysis, Story approval and automation proposals. When automation reports proposals created, **human-review and compile** accepted proposals into actual plans; no amount of proposal review makes a persisted Shot by itself.
 3. In **Story → Episode Planner**, select the correct Episode and inspect duration/Ready/current. Open **Scene Planner…**, verify the Scene's allotted duration and Ready state, then **Shot Planner…** and inspect the individual Shot's duration, framing, continuity and Ready state. If any plan is Draft or stale, resolve it at its owning editor first.
 
-## B. Asset Resolver — the current blocked stage
+## B. Asset Resolver and Production Preparation
+
+### B.0 Prepare references before binding readiness
+
+Open **Asset Resolver → Production Preparation** and follow the [current Production Preparation operator workflow](VSCS_User_Manual.md#current-operator-workflow--production-preparation-w26w27): enter reviewer, Assess / Refresh, resolve classifications, review shot-specific viewpoint attribution, investigate missing MASTER coverage, register approved images from Assets, and finish planning/reference edits before visual assessments. Use cache-first/manual review; paid AI is optional and requires explicit consent. Select by Asset + Shot + View, not row number; a console MASTER review is distinct from its front-left review even when using the same file. Confirm the actual selected row transitions as expected. P4 is advisory only; continue with the actual binding readiness procedure below. Issue #67 in-app OpenAI MASTER image generation is not implemented. Current status is maintained exclusively in the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md).
+
 
 **CAP preparation update (W2.4):** Before resolving visible assets, open **Canonical Profiles → CAP → Edit Selected → Structured Production Knowledge → Prepare from Reviewed CAP (Offline)…**. Review the proposed Visual Identity and Production Notes together with Facts, Capabilities and Constraints. Accept the proposal and then **Save** the CAP. Existing text is preserved; unresolved/deferred design decisions remain non-authoritative. Follow the [full W2.4 procedure](../engineering/Issue_61_W2_4_Automated_CAP_Guidance_Completion.md) for CAP-PRP-001 and CAP-LOC-001.
 
@@ -46,7 +51,7 @@ Open **Shot Planner → Asset Resolver…** for the selected Shot. The upper sum
 4. For each eligible **visible** Draft binding, use **Mark Ready** only when the required authority is genuinely Resolved/current. Do not create duplicate requirements to mask an unresolved one. After every change, **Refresh/reopen** and record summary counts and blockers.
 5. Only proceed when **no required visible binding remains unresolved/Draft/stale** and the downstream Camera Planner permits readiness. Reviewed nonvisual entries may remain counted separately, without pretending that they are approved visible asset references.
 
-**Observed CAP-PRP-002 first-shot checkpoint (2026-11-26 screenshot):** five declared bindings; **zero production-ready**, **three unresolved/Draft/stale**, **two reviewed nonvisual**. Visible physical assets are `CAP-LOC-001` (engineering bay), `CAP-PRP-002` (diagnostic console) and `CAP-PRP-001` (maintenance workstation); all show `Partial`/Draft. `CAP-SHP-001` is reviewed *setting context*, `CAP-TEC-001` is reviewed *camera viewpoint*. These latter classifications are existing human-review evidence; don't reset them without reason. **This Shot is NOT ready to advance merely because its upstream Shot Plan says Ready.** Next operator action: inspect the **Current resolution** diagnostic for each of those three visible Draft rows and resolve the specific CAP/Asset/reference authority gaps.
+**Historical CAP-PRP-002 first-shot checkpoint (2026-11-26 screenshot; not current status):** five declared bindings; **zero production-ready**, **three unresolved/Draft/stale**, **two reviewed nonvisual**. Visible physical assets are `CAP-LOC-001` (engineering bay), `CAP-PRP-002` (diagnostic console) and `CAP-PRP-001` (maintenance workstation); all show `Partial`/Draft. `CAP-SHP-001` is reviewed *setting context*, `CAP-TEC-001` is reviewed *camera viewpoint*. These latter classifications are existing human-review evidence; don't reset them without reason. **This Shot is NOT ready to advance merely because its upstream Shot Plan says Ready.** Next operator action: inspect the **Current resolution** diagnostic for each of those three visible Draft rows and resolve the specific CAP/Asset/reference authority gaps.
 
 ## C. Camera, Lighting, Environment and Planning Review
 
@@ -94,4 +99,4 @@ For each integrated Shot, select the Shot on the workspace's left and complete t
 
 **If a gate fails:** stop at that gate, preserve saved records, report the exact diagnostic, repair the owning upstream authority, and then revalidate affected downstream steps. Do not substitute tests, generated images, draft rows or screenshots of an enabled button for persisted production acceptance.
 
-**Verification level:** UI control labels, dependencies and navigation were inspected from the repository source on 2026-11-26. The Asset Resolver counts are from Neill's real Windows screenshot. Other gate states in this runbook are **instructions**, not claims of current Windows acceptance. Validate the entire first-episode walkthrough during the next operator session and correct mismatched labels in this living manual.
+**Verification level:** original downstream UI sequence inspected 2026-11-26; Production Preparation procedure updated from source and operator screenshots on 2026-12-07. The Asset Resolver counts are from Neill's real Windows screenshot. Other gate states in this runbook are **instructions**, not claims of current Windows acceptance. Validate the entire first-episode walkthrough during the next operator session and correct mismatched labels in this living manual.

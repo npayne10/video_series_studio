@@ -2,15 +2,74 @@
 
 > **For every new Episode, follow the [End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md) in order.** Its Stage B Asset Resolver, Camera, Lighting, Environment and Planning Review gates must be completed **before** Production Packages, ProductionTask preparation or GPU video generation. The historical phase acceptance sections below are reference material, not permission to skip those gates.
 
-**Document status:** Living user/operator manual, **v0.1 initial foundation**  
-**Last verified:** 2026-11-23 (Issue #58 merged; Issue #61 Stage A Windows/UI/SHA accepted, Stage B human-approved ChatGPT image not yet registered in VSCS; C4B.2B/C4 video generation unauthorized)
+**Document status:** Living user/operator manual, current Production Preparation workflow updated 2026-12-07  
+**Last updated:** 2026-12-07 (W2.6/W2.7 operator workflow; verified scope below). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
 **Audience:** VSCS operators, reviewers, authors, technical acceptance testers  
 **Scope:** Actual VSCS framework workflows, not aspirational features. Screens and controls are marked **Verified**, **Code-confirmed**, **Pending UI validation**, or **Planned**. This is **not yet a complete user manual**.  
 **Primary operating principles:** Automation; continuity of narrative/assets; low cost/free local generation when feasible; ease of use; explicit governance; evidence-based acceptance.
 
 This manual lives in the VSCS repository and must change with each material UI or workflow change. The source of truth for a feature's actual behavior is the current working-branch code and a successful operator UI acceptance. Do not present a planned feature as available, and do not assume a proposed item is production authority.
 
+## Current operator workflow — Production Preparation (W2.6–W2.7)
+
+**Verification:** implementation inspected on current development branch; hybrid classification and live AI MASTER review functionally accepted; bay MASTER registration and viewpoint dismissal demonstrated in Windows screenshots; console MASTER reconfirmed on 2026-12-07. Specific front-left reuse and consolidated preparation are still being qualified. Consult the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for live progress; this is an operator procedure, not a competing status register.
+
+### Open and assess
+
+1. Open the intended project, approved Story, and persisted Episode/Scene/Shot via **Story → Production Planning / Episode Planner → Scene Planner → Shot Planner → Asset Resolver → Production Preparation**. Use the correct Episode, not a different test project.
+2. Enter the reviewer name. **Configured OpenAI model** is read-only and sourced from VSCS Settings; configure provider/model/credentials there, not in the review dialog. Manual assessment works without paid AI.
+3. Click **Assess / Refresh**. Read the counts, the selected row's evidence and current coverage warnings. Classifications are shot-scoped, not a permanent asset rank: A Hero, B Featured, C Supporting, D Background, E Contextual. Review classifications and viewpoint attribution before commissioning images.
+
+| Priority | Meaning / operator response |
+|---|---|
+| P0 | Mandatory preparation or material blocking deficiency: inspect the actual authority/coverage or defect. |
+| P1 | Material correction: correct only the evidenced impact on shot or continuity. |
+| P2 | Obtain missing evidence / review; uncertainty is not evidence of a defect. |
+| P3 | Defer minor, non-impacting or optional work as justified. |
+| P4 | Reuse reviewed reference or no visual preparation. This is advisory, not Asset Resolver READY. |
+
+### Review classification and viewpoint demand
+
+- Select the intended Asset + Shot + View; priority sorting can change row numbers after every Save. For unresolved classifications, inspect actual evidence with **Review classification…**. Use **Read cached proposals** first, and **Request semantic proposals…** only if a necessary unresolved classification merits an explicitly confirmed paid request. Proposals are advisory; save reviewed evidence. **Import reviewed planning…** imports existing reviewed JSON for the matching snapshot after confirmation; it is not required for ordinary operation.
+- For an unattributed viewpoint (View column displays —), select it and click **Review viewpoint…**. Select the actual shot evidence (e.g. required_action), then choose **No dedicated viewpoint required** or an applicable view; enter specific orientation if relevant, then a reason and confirm. A shot-wide camera angle does not necessarily require every asset to have another reference.
+- Example: the three-quarter front-left approach targets the diagnostic console, not the entire inspection bay. If the bay MASTER establishes the necessary environment, record no dedicated bay viewpoint. The separate unspecified-view row disappears; the bay MASTER remains. Do not exempt the console's explicit viewpoint.
+
+### Register a missing MASTER (current manual route)
+
+1. Select the mandatory MASTER row and inspect warnings; **Open CAP preparation…** opens its CAP where available. Check existing gallery, registration and files first. A missing unique locked MASTER warning does not automatically justify new image generation.
+2. If no suitable reference exists, prepare the image using approved Story/CAP constraints and related authoritative reference images. Generate externally in ChatGPT and review the result; retain original bytes. Copy to an unused project-local canonical path, preferably `Canonical Assets/<asset-id>/Images/MASTER/<versioned-name>.png`. Verify original and copied SHA-256 match. Do not overwrite or manually relocate a registered locked reference (legacy `references/` paths may remain valid).
+3. **View → Assets → Edit Selected → Master Canonical Reference → Browse…**. Select the actual approved image inside the project. Tick the confirmation that it is the approved ChatGPT Master Canonical Reference only if true and reviewed, then Save. Existing service registers, approves and locks the reference; verify via CAP gallery and refresh Production Preparation. A missing-coverage P0 should clear when locked coverage is recognized; cinematic review remains separate.
+4. Local requalified candidates use the separate local MASTER confirmation and reviewer/rationale workflow, not the ChatGPT-origin checkbox. In-app OpenAI image API MASTER generation (Issue #67) is a planned capability, not currently available.
+5. Finish any necessary reference registration and viewpoint changes before entering visual reviews. The report fingerprint includes all planning and coverage; a change can make prior saved reviews no longer current, including unchanged assets. Prior files remain historical; re-inspect/reconfirm valid observations instead of automatically regenerating or paying again. Do not edit review JSON to bypass freshness.
+
+### Cinematic visual review and reference reuse
+
+1. Select the exact **Asset + Shot + View** requirement. **Do not use a remembered row number.** Click **Inspect / review image…**, choose an approved reference. For MASTER identity use the locked MASTER; for an explicit reviewed orientation, an approved MASTER or other approved view may suffice if the actual image meets that orientation and the requirement permits reuse. This is not a canonical view relabelling or approval of unseen geometry.
+2. Check the review window title: **Cinematic review — <asset ID> / <view>**. For a front-left orientation, the title uses the underlying view enum (e.g. three-quarter), not necessarily the orientation string; verify the selected worklist's View column before opening. A MASTER review cannot satisfy a separate front-left requirement. Inspect the actual image; **Toggle full-size image** if needed. Read local technical evidence (advisory), shot context and scope.
+3. Evaluate six criteria: Identity, Geometry, Viewpoint, Detail, Continuity, Technical. Choose Unknown, Pass, Minor — no shot, continuity or requirement impact, Material — shot impact, Material — continuity impact, Material — explicit requirement violation, or Not applicable. Each non-Unknown finding needs a specific observation of at least 12 characters. Unknown/partial remains unresolved; don't invent a pass to clear the worklist.
+4. Optionally click **Load cached AI assessment** (zero paid calls). If no current cache, manually inspect, or use **Propose assessment with AI…** only with explicit confirmation of one paid request. The configured model is read from Settings; no silent model substitution. AI suggestions fill unknown criteria only. A bad or unverified shot quotation may leave an individual criterion Unknown; inspect it manually rather than automatically resubmitting. Review/edit every suggestion. Model or evidence changes can require reopening; no automatic retries.
+5. Scope matters: judge isolated asset appearance and applicable asset-relative view. Do not fail a console MASTER because a workstation is absent from its isolated image, nor claim camera movement, sound, temporal or cross-shot continuity from a still. MASTER viewpoint can be Not applicable when no independent angle is required. A required non-MASTER viewpoint must explicitly pass for reuse; Not applicable or minor waiver does not qualify it. Identity, technical viability and continuity require evidence.
+6. Tick **I inspected this reference and confirm these observations.** Click **Save**. Verify the intended row, not only the review count: adequate explicit observations allow P2→P4 reuse. Reopen/refresh to confirm persistence. If a different row moved to P4, keep that valid review and review the intended row separately. Material defect stays in correction workflow; no generation is authorized by this review.
+7. Example: diagnostic console MASTER shows its front and left side, three buttons and recessed dial. If adequate for the required front-left camera approach, use the same approved file for two distinct reviews (MASTER and explicit front-left). For MASTER viewpoint use Not applicable if justified; for front-left assess the actual orientation as Pass only if supported. Save the front-left review separately. No exact orthographic angle is implied.
+8. After all relevant planning and reference changes, consolidate current reviews and refresh. Reuse unchanged suitable references, record uncertainty or material problems honestly. Return to Asset Resolver and verify actual approved Asset/CAP/binding readiness before specialist planners. Production Preparation is advisory and never overrides existing readiness or execution gates.
+
+### Troubleshooting and evidence
+
+| Symptom | Action |
+|---|---|
+| P0 missing MASTER | Check unique approved locked reference, underlying file exists inside project, CAP match; use Assets workflow for legitimate attachment. |
+| P2 with approved image | Inspect actual evidence; approval alone is not cinematic suitability. |
+| Separate viewpoint row for scene/prop | Attribute based on shot text; dismiss only if unnecessary. |
+| Review count increased but wrong row moved to P4 | Select correct Asset + Shot + View and save that review; sorting changes. |
+| Saved reviews reset after coverage/viewpoint edit | Current report changed; prior observations are historical, not current. Finish edits, then reconfirm without automatic API calls. |
+| AI disabled or cache miss | Use manual review or configure Settings; paid request requires separate confirmation. |
+| P4 but Asset Resolver not Ready | Resolve actual Asset/CAP/reference/binding gates; do not bypass. |
+
+For acceptance, record current requirement counts, selected reference IDs, actual review evidence, coverage warnings, reviewed scope, current priority and any separately authorized generation. The [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) tracks qualification and remaining milestones.
+
 ## Issue #61 — governed ChatGPT MASTER and derived references (Stage A accepted; Stage B pending)
+
+> Historical 2026-11-23 qualification record. The console and bay MASTERs have since been registered. Use the current workflow above and the Master Delivery Backlog for current status.
 
 **Scope:** Verify the actual MASTER-to-derived-reference path; the application must never treat a local ComfyUI/Qwen supplementary Candidate, an AI quality score, gallery Primary status or an unreviewed file path as an approved ChatGPT-origin MASTER. The Issue #61 code fixes the gap between the Gallery's legacy approval and the governed production-reference library. **Stage A was operator accepted on 2026-11-23:** Windows Ruff/format/Mypy, 19 focused tests, 2,993 full tests (2 expected symlink skips), four real UI screenshots, GitHub CI, and a fresh 9-entry before/after SHA-256 snapshot with zero changes. Stage B requires separately reviewed source files and intentional project writes. The [engineering audit](../engineering/Issue_61_Governed_MASTER_Workflow_Audit.md) explains the authority model.
 
