@@ -19,6 +19,10 @@ from vscs.application.caps.openai_master_candidates import (
     image_format,
 )
 from vscs.application.caps.openai_master_preparation import MasterPreparation
+from vscs.application.caps.openai_master_review import (
+    FieldFinding,
+    MasterCandidateReviewService,
+)
 from vscs.infrastructure.ai.openai_master_image import OpenAIMasterImageProvider
 from vscs.infrastructure.configuration import AIProvider, ConfigurationService
 
@@ -136,3 +140,47 @@ def test_adapter_reference_edit_error_no_fallback(tmp_path):
     assert "sensitive payload" not in str(error.value)
     client.images.edit.assert_called_once()
     client.images.generate.assert_not_called()
+
+
+def test_review_persistence_and_no_overwrite(tmp_path):
+    prepared = request(tmp_path)
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png())
+    consent = ImageConsent.confirmed(prepared, "Reviewer")
+    worker.generate(prepared, consent, provider)
+    reviews = MasterCandidateReviewService(worker)
+    findings = (FieldFinding("geometry", "accept", "Housing matches"),)
+    review = reviews.record(prepared, consent.attempt_id, "Reviewer", findings)
+    assert review.all_accepted
+    assert reviews.reopen(prepared, consent.attempt_id) == review
+    with pytest.raises(FileExistsError):
+        reviews.record(prepared, consent.attempt_id, "Reviewer", findings)
+    provider.generate.assert_called_once()
+
+
+def test_review_rejection_and_missing_evidence(tmp_path):
+    prepared = request(tmp_path)
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png())
+    consent = ImageConsent.confirmed(prepared, "Reviewer")
+    path = worker.generate(prepared, consent, provider)
+    reviews = MasterCandidateReviewService(worker)
+    with pytest.raises(ValueError, match="every accepted"):
+        reviews.record(prepared, consent.attempt_id, "Reviewer", ())
+    with pytest.raises(ValueError, match="evidence"):
+        reviews.record(
+            prepared, consent.attempt_id, "Reviewer", (FieldFinding("geometry", "accept", ""),)
+        )
+    review = reviews.record(
+        prepared,
+        consent.attempt_id,
+        "Reviewer",
+        (FieldFinding("geometry", "reject", "Housing differs"),),
+    )
+    assert not review.all_accepted
+    path.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="integrity"):
+        reviews.reopen(prepared, consent.attempt_id)
+    provider.generate.assert_called_once()
