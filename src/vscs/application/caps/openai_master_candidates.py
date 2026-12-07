@@ -97,13 +97,16 @@ class ImageConsent:
     attempt_id: str
     request_fingerprint: str
     actor: str
+    parent_attempt_id: str = ""
 
     @classmethod
-    def confirmed(cls, request: MasterImageRequest, actor: str) -> ImageConsent:
+    def confirmed(
+        cls, request: MasterImageRequest, actor: str, *, parent_attempt_id: str = ""
+    ) -> ImageConsent:
         """Caller must obtain fresh explicit paid consent for the inspected request."""
         if not request.preparation.ready or not actor.strip():
             raise ValueError("A ready request and named operator are required")
-        return cls(uuid4().hex, request.fingerprint, actor.strip())
+        return cls(uuid4().hex, request.fingerprint, actor.strip(), parent_attempt_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +203,12 @@ class MasterCandidateService:
             raise ValueError("Missing or stale generation consent")
         if UUID(consent.attempt_id).hex != consent.attempt_id:
             raise ValueError("Invalid attempt ID")
+        if consent.parent_attempt_id:
+            from vscs.application.caps.openai_master_review import MasterCandidateReviewService
+
+            parent = MasterCandidateReviewService(self).reopen(request, consent.parent_attempt_id)
+            if parent.all_accepted:
+                raise ValueError("Regeneration requires a rejected or deferred candidate")
         images = self._inputs(request)
         directory = self._directory(request)
         directory.mkdir(parents=True, exist_ok=True)
