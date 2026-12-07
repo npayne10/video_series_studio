@@ -1,5 +1,7 @@
 # Governed OpenAI MASTER generation and approval — specification v1.0
 
+**67-D development status:** 67-D internal review foundation now records one immutable human review per candidate attempt, covering every accepted CAP field with Accept/Reject/Defer and evidence. Reopening revalidates the current request and image hash without provider calls. This is not yet an operator-facing workflow; correction, approval/locking and derived integration remain outstanding.
+
 **Decision:** Target workflow approved by Neill on 2026-11-23.
 **Implementation:** initial 67-A offline preparation and 67-B/C central image settings, one-call adapter and isolated candidate-attempt persistence foundation, pending engineering and operator qualification. Paid generation is not exposed in the UI. Remaining 67-D–G and complete 67-B/C qualification outstanding; no API MASTER locking yet.
 **Tracking:** [Issue #67](https://github.com/npayne10/video_series_studio/issues/67), separate from [Issue #61](https://github.com/npayne10/video_series_studio/issues/61) and its [draft PR #66](https://github.com/npayne10/video_series_studio/pull/66).
