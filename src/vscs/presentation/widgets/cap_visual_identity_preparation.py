@@ -133,6 +133,10 @@ class VisualIdentityPreparationDialog(QDialog):
         self.openai_prepare_button.setEnabled(generation_service is not None)
         self.openai_prepare_button.clicked.connect(self._prepare_openai)
         layout.addWidget(self.openai_prepare_button)
+        self.openai_workflow_button = QPushButton("OpenAI MASTER Candidate Workflow…")
+        self.openai_workflow_button.setEnabled(generation_service is not None)
+        self.openai_workflow_button.clicked.connect(lambda: self._prepare_openai(workflow=True))
+        layout.addWidget(self.openai_workflow_button)
         note = QLabel(
             "Inspection and prompt preparation are offline, with zero provider calls. "
             "The separate Generate One Local Image Candidate action requires confirmation "
@@ -148,7 +152,7 @@ class VisualIdentityPreparationDialog(QDialog):
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
 
-    def _prepare_openai(self) -> None:
+    def _prepare_openai(self, *, workflow: bool = False) -> None:
         if self.generation_service is None:
             return
         from vscs.application.caps.openai_master_preparation import (
@@ -190,6 +194,18 @@ class VisualIdentityPreparationDialog(QDialog):
             CAPContextInspectionDialog(
                 report, self, title="Prepare OpenAI MASTER Prompt (Offline)"
             ).exec()
+            if workflow and plan.ready:
+                from vscs.application.caps.openai_master_candidates import MasterCandidateService
+                from vscs.presentation.widgets.openai_master_candidate_dialog import (
+                    OpenAIMasterCandidateDialog,
+                )
+
+                candidates = MasterCandidateService(service)
+                request = candidates.prepare(plan.story_id, plan.asset_id)
+                if request.preparation != plan:
+                    raise ValueError("Source changed during prompt inspection; prepare again")
+                if OpenAIMasterCandidateDialog(candidates, request, self).exec():
+                    self.accept()
         except (OSError, RuntimeError, ValueError) as exc:
             QMessageBox.warning(self, "OpenAI MASTER preparation", str(exc))
 
