@@ -155,6 +155,7 @@ class ReferenceLibraryService:
         actor: str = "",
         note: str = "",
         origin: CanonicalReferenceOrigin = CanonicalReferenceOrigin.CHATGPT_MASTER,
+        source_sha256: str | None = None,
     ) -> ReferenceLibraryEntry:
         reference = self._require_reference_for_asset(asset_id, reference_record_id)
         snapshot = self._store().load()
@@ -177,6 +178,7 @@ class ReferenceLibraryService:
             family=CanonicalReferenceFamily.MASTER,
             view=CanonicalReferenceView.MASTER,
             origin=origin,
+            source_sha256=source_sha256,
             lifecycle=CanonicalReferenceLifecycle.CANDIDATE,
             history=(
                 self._event(
