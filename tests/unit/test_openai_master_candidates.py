@@ -1,0 +1,138 @@
+"""Mocked candidate generation and immutable attempt boundaries; no paid API."""
+
+import base64
+from dataclasses import replace
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from PIL import Image
+
+from vscs.application.caps.openai_master_candidates import (
+    ImageConsent,
+    ImageInput,
+    ImageOutput,
+    ImageSettings,
+    MasterCandidateService,
+    MasterImageRequest,
+    image_format,
+)
+from vscs.application.caps.openai_master_preparation import MasterPreparation
+from vscs.infrastructure.ai.openai_master_image import OpenAIMasterImageProvider
+from vscs.infrastructure.configuration import AIProvider, ConfigurationService
+
+
+def png():
+    stream = BytesIO()
+    Image.new("RGB", (16, 16)).save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def request(tmp_path):
+    plan = MasterPreparation(
+        "STORY-001",
+        "CAP-PRP-001",
+        "story",
+        "context",
+        "spec",
+        "review",
+        (("geometry", "Reviewed housing"),),
+        (),
+        (),
+        "{}",
+        "Reviewed housing",
+        "No additions",
+        (),
+    )
+    return MasterImageRequest(
+        str(tmp_path.resolve()), plan, ImageSettings("gpt-image-2", "medium", 2), "1024x1024"
+    )
+
+
+def service(tmp_path, prepared):
+    worker = MasterCandidateService(SimpleNamespace(projects=SimpleNamespace(
+        project_directory=tmp_path
+    )))
+    worker.prepare = Mock(return_value=prepared)
+    worker._inputs = Mock(return_value=())
+    return worker
+
+
+def test_image_settings_separate_and_disabled_by_default(tmp_path):
+    config = ConfigurationService(tmp_path / "settings.yaml")
+    config.load()
+    with pytest.raises(ValueError):
+        ImageSettings.resolve(config)
+    config.settings.ai.provider = AIProvider.OPENAI
+    config.settings.ai.openai_image_model = "image-model"
+    assert ImageSettings.resolve(config).model == "image-model"
+    assert config.settings.ai.openai_model != "image-model"
+
+
+def test_single_attempt_and_offline_reopen(tmp_path):
+    prepared = request(tmp_path)
+    worker = service(tmp_path, prepared)
+    consent = ImageConsent.confirmed(prepared, "Reviewer")
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png(), "request-1")
+    path = worker.generate(prepared, consent, provider)
+    assert worker.inspect_candidate(prepared, consent.attempt_id) == png()
+    with pytest.raises(FileExistsError):
+        worker.generate(prepared, consent, provider)
+    provider.generate.assert_called_once_with(prepared, ())
+    path.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="integrity"):
+        worker.inspect_candidate(prepared, consent.attempt_id)
+
+
+def test_stale_request_prevents_provider(tmp_path):
+    prepared = request(tmp_path)
+    worker = service(tmp_path, replace(prepared, size="1536x1024"))
+    provider = Mock()
+    with pytest.raises(ValueError, match="changed"):
+        worker.generate(prepared, ImageConsent.confirmed(prepared, "Reviewer"), provider)
+    provider.generate.assert_not_called()
+
+
+def test_bad_image_failure_preserves_attempt_and_limit(tmp_path):
+    prepared = request(tmp_path)
+    prepared = replace(prepared, settings=replace(prepared.settings, max_attempts=1))
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(b"not an image")
+    consent = ImageConsent.confirmed(prepared, "Reviewer")
+    with pytest.raises(ValueError):
+        worker.generate(prepared, consent, provider)
+    attempt = worker._directory(prepared) / consent.attempt_id
+    assert (attempt / "failure.json").exists()
+    assert not (attempt / "candidate.png").exists()
+    with pytest.raises(ValueError, match="limit"):
+        worker.generate(prepared, ImageConsent.confirmed(prepared, "Reviewer"), provider)
+    provider.generate.assert_called_once()
+
+
+def test_adapter_exact_model_one_call(tmp_path):
+    client = Mock()
+    client.images.generate.return_value = SimpleNamespace(
+        data=[SimpleNamespace(b64_json=base64.b64encode(png()), revised_prompt="")],
+        usage=None,
+    )
+    prepared = request(tmp_path)
+    output = OpenAIMasterImageProvider(client).generate(prepared, ())
+    assert image_format(output.content) == "PNG"
+    assert client.images.generate.call_args.kwargs["model"] == prepared.settings.model
+    assert client.images.generate.call_args.kwargs["n"] == 1
+    client.images.edit.assert_not_called()
+
+
+def test_adapter_reference_edit_error_no_fallback(tmp_path):
+    client = Mock()
+    client.images.edit.side_effect = RuntimeError("sensitive payload")
+    with pytest.raises(ValueError, match="No automatic retry") as error:
+        OpenAIMasterImageProvider(client).generate(
+            request(tmp_path), (ImageInput("ref.png", png()),)
+        )
+    assert "sensitive payload" not in str(error.value)
+    client.images.edit.assert_called_once()
+    client.images.generate.assert_not_called()
