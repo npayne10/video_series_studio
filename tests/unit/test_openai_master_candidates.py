@@ -198,7 +198,10 @@ def test_regeneration_requires_rejected_review_and_fresh_consent(tmp_path):
         worker.generate(prepared, second, provider)
     reviews = MasterCandidateReviewService(worker)
     review = reviews.record(
-        prepared, first.attempt_id, "Reviewer", (FieldFinding("geometry", "reject", "Wrong housing"),)
+        prepared,
+        first.attempt_id,
+        "Reviewer",
+        (FieldFinding("geometry", "reject", "Wrong housing"),),
     )
     assert not review.all_accepted
     second_path = worker.generate(prepared, second, provider)
