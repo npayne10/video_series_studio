@@ -168,6 +168,11 @@ class OpenAIMasterCandidateDialog(QDialog):
         if not actor:
             QMessageBox.warning(self, "MASTER Candidate", "Enter a named operator first.")
             return
+        try:
+            MasterApprovalService(self.candidates).ensure_available(self.request)
+        except (OSError, RuntimeError, ValueError) as exc:
+            QMessageBox.warning(self, "MASTER Candidate", str(exc))
+            return
         action = "Regenerate" if parent_attempt else "Generate"
         answer = QMessageBox.question(
             self,
