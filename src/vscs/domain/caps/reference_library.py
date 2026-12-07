@@ -87,7 +87,8 @@ class ReferenceLibraryEntry(BaseModel):
                 CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
             ):
                 raise ValueError(
-                    "MASTER library entries require approved image provenance"
+                    "MASTER library entries require approved ChatGPT or local provenance, "
+                    "or approved OpenAI API provenance"
                 )
             if self.origin is CanonicalReferenceOrigin.OPENAI_API_MASTER and not self.source_sha256:
                 raise ValueError("OpenAI API MASTER requires an approved source hash")
