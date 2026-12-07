@@ -72,6 +72,7 @@ class ReferenceLibraryEntry(BaseModel):
     approved_by: str | None = Field(default=None, max_length=200)
     approved_at: datetime | None = None
     cinematic_acceptance: CinematicReferenceAcceptance | None = None
+    source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     history: tuple[ReferenceLifecycleEvent, ...] = ()
 
     @model_validator(mode="after")
@@ -82,11 +83,14 @@ class ReferenceLibraryEntry(BaseModel):
                 raise ValueError("MASTER library entries must use the MASTER view")
             if self.origin not in (
                 CanonicalReferenceOrigin.CHATGPT_MASTER,
+                CanonicalReferenceOrigin.OPENAI_API_MASTER,
                 CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
             ):
                 raise ValueError(
-                    "MASTER library entries require approved ChatGPT or local provenance"
+                    "MASTER library entries require approved image provenance"
                 )
+            if self.origin is CanonicalReferenceOrigin.OPENAI_API_MASTER and not self.source_sha256:
+                raise ValueError("OpenAI API MASTER requires an approved source hash")
             if self.parent_reference_id is not None:
                 raise ValueError("MASTER library entries cannot have a parent reference")
         elif self.origin is CanonicalReferenceOrigin.VSCS_DERIVED:
