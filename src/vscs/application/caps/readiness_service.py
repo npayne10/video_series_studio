@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from typing import ClassVar
 
 from vscs.application.caps.reference_library import ReferenceLibraryService
@@ -134,6 +135,18 @@ class CAPReadinessService:
         except CanonicalReferenceError:
             return False
         master = entry.family is CanonicalReferenceFamily.MASTER
+        if getattr(entry, "source_sha256", None):
+            try:
+                root = self.caps.assets.projects.project_directory
+                if root is None:
+                    return False
+                path = (root / reference.file_path).resolve(strict=True)
+                if not path.is_relative_to(root.resolve(strict=True)):
+                    return False
+                if sha256(path.read_bytes()).hexdigest() != entry.source_sha256:
+                    return False
+            except (OSError, ValueError):
+                return False
         expected_role = (
             CanonicalReferenceRole.PRIMARY if master else CanonicalReferenceRole.SUPPLEMENTARY
         )
@@ -182,7 +195,7 @@ class CAPReadinessService:
                 self._gap(
                     "identity.master_locked",
                     ReadinessDimension.IDENTITY,
-                    "Approved ChatGPT MASTER is not locked",
+                    "Approved MASTER is not locked",
                 )
             )
         if (
