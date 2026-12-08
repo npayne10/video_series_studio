@@ -494,7 +494,9 @@ class ProductionPreparationDialog(QDialog):
         self.cap_button = QPushButton("Open CAP preparation…", self)
         self.shot_view_button = QPushButton("Generate required shot view…", self)
         self.shot_view_button.setObjectName("generateRequiredShotView")
-        self.shot_view_button.setToolTip("One reviewed orientation from the locked MASTER; no batch.")
+        self.shot_view_button.setToolTip(
+            "One reviewed orientation from the locked MASTER; no batch."
+        )
         for button in (
             self.classify_button,
             self.view_button,
