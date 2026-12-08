@@ -72,6 +72,7 @@ class ReferenceLibraryEntry(BaseModel):
     approved_by: str | None = Field(default=None, max_length=200)
     approved_at: datetime | None = None
     cinematic_acceptance: CinematicReferenceAcceptance | None = None
+    orientation: str = ""
     source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     history: tuple[ReferenceLifecycleEvent, ...] = ()
 
