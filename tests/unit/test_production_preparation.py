@@ -517,7 +517,10 @@ def test_shot_view_generation_binds_current_requirement_and_requires_consent(
     shot = replace(shots.plan.return_value, required_action=action)
     shots.plan.return_value = shot
     shots.list_plans.return_value = (shot,)
-    current = classify(service, service.assess("story", "episode"))
+    current = service.assess("story", "episode")
+    # Explicit camera-target evidence already resolves classification; do not override it.
+    assert not current.unresolved_pairs
+    assert not current.planning.decisions
     current = service.save_view(
         current,
         ViewRequest(
