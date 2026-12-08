@@ -264,7 +264,6 @@ def test_reviewed_api_master_drives_existing_production_references(tmp_path: Pat
         context.shutdown()
 
 
-
 def test_oriented_candidate_preserves_locked_master_and_blocks_duplicates(tmp_path: Path):
     context, project, references, library, service = _prepare(tmp_path)
     try:
@@ -320,6 +319,8 @@ def test_oriented_candidate_preserves_locked_master_and_blocks_duplicates(tmp_pa
         assert library.get(other[0]).orientation == "front-right"
         assert provider.generate.call_count == 2
         assert source.read_bytes() == before
-        assert library.get(master.reference_record_id).lifecycle is CanonicalReferenceLifecycle.LOCKED
+        assert (
+            library.get(master.reference_record_id).lifecycle is CanonicalReferenceLifecycle.LOCKED
+        )
     finally:
         context.shutdown()
