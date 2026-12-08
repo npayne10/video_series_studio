@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import stat
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,6 +46,22 @@ def _safe_path(root: Path, relative: Path) -> Path:
     if not path.resolve().is_relative_to(root):
         raise ValueError("Candidate path escapes project")
     return path
+
+
+def _release_attempt_lock(lock: Path) -> None:
+    """Remove only our empty attempt lock; Windows may mark it read-only."""
+    if lock.is_symlink() or lock.is_junction() or not lock.is_dir() or any(lock.iterdir()):
+        raise ValueError("Attempt lock is not an empty ordinary directory; inspect before recovery")
+    try:
+        lock.rmdir()
+    except PermissionError:
+        attributes = getattr(lock.stat(), "st_file_attributes", 0)
+        if not attributes & stat.FILE_ATTRIBUTE_READONLY:
+            raise
+        # On Windows chmod changes the read-only attribute, not the directory ACL.
+        # Never change permissions on a parent, candidate or authoritative image.
+        lock.chmod(stat.S_IREAD | stat.S_IWRITE)
+        lock.rmdir()
 
 
 def image_format(raw: bytes) -> str:
@@ -273,7 +290,7 @@ class MasterCandidateService:
                         )
                 raise
         finally:
-            lock.rmdir()
+            _release_attempt_lock(lock)
 
     def inspect_candidate(self, request: MasterImageRequest, attempt_id: str) -> bytes:
         """Read and validate saved candidate bytes without provider calls or writes."""
