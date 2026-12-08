@@ -93,8 +93,7 @@ def _is_legacy_generated_image(dialog: Any, reference: Any) -> bool:
         root = Path(dialog.project_directory).resolve()
         image = (root / reference.file_path).resolve()
         return (
-            image.parent
-            == root / "Canonical Assets" / dialog.profile.asset_id.upper() / "Images"
+            image.parent == root / "Canonical Assets" / dialog.profile.asset_id.upper() / "Images"
             and image.is_file()
         )
     except (OSError, RuntimeError, ValueError):
