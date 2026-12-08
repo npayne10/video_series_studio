@@ -46,6 +46,7 @@ class DerivedReferenceRequest:
     seed: int = 0
     project_directory: Path | None = None
     progress_callback: Callable[[str], None] | None = None
+    orientation: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +220,9 @@ class DerivedReferenceGenerationService:
         height: int = 720,
         seed: int = 0,
         progress_callback: Callable[[str], None] | None = None,
+        orientation: str = "",
+        expected_master: tuple[str, str] | None = None,
+        assert_source_current: Callable[[], None] | None = None,
     ) -> tuple[int, ...]:
         """Generate selected views and register every output as a derived Candidate."""
         normalized_views = tuple(dict.fromkeys(views))
@@ -227,14 +231,28 @@ class DerivedReferenceGenerationService:
         if CanonicalReferenceView.MASTER in normalized_views:
             raise DerivedReferenceGenerationError("MASTER cannot be generated as a derived view")
 
+        if orientation:
+            if normalized_views != (CanonicalReferenceView.PRIMARY_THREE_QUARTER,):
+                raise DerivedReferenceGenerationError("Select one three-quarter view for orientation")
+            self._orientation_prompt(orientation)
+            if expected_master is None or assert_source_current is None:
+                raise DerivedReferenceGenerationError("Oriented generation requires reviewed shot evidence")
+            assert_source_current()
         provider = self.providers.require(provider_name)
+        if orientation and not provider.production_capable:
+            raise DerivedReferenceGenerationError("Oriented production view requires a real image provider")
         cap = self.references.caps.get(asset_id)
         project, entries, master, master_record, master_path = self._resolve_locked_master(asset_id)
+
+        master_hash = sha256(master_path.read_bytes()).hexdigest() if orientation else ""
+        if expected_master is not None and expected_master != (master.reference_id, master_hash):
+            raise DerivedReferenceGenerationError("Reviewed MASTER changed before generation")
 
         existing_views = {
             entry.view
             for entry in entries
-            if entry.lifecycle
+            if (not orientation or entry.orientation == orientation)
+            and entry.lifecycle
             not in {
                 CanonicalReferenceLifecycle.ARCHIVED,
                 CanonicalReferenceLifecycle.REJECTED,
@@ -255,6 +273,7 @@ class DerivedReferenceGenerationService:
                 entry
                 for entry in entries
                 if entry.view is view
+                and entry.orientation == orientation
                 and entry.lifecycle
                 in {
                     CanonicalReferenceLifecycle.REJECTED,
@@ -277,17 +296,43 @@ class DerivedReferenceGenerationService:
                 title=cap.title,
                 view=view,
                 master_path=master_path,
-                prompt=self._prompt(isolated_description, isolated_visual, view),
+                prompt=self._prompt(isolated_description, isolated_visual, view, orientation),
                 negative_prompt=self._negative_prompt(),
                 width=width,
                 height=height,
                 seed=seed + offset,
                 project_directory=project,
                 progress_callback=progress_callback,
+                orientation=orientation,
             )
             if progress_callback is not None:
                 progress_callback(f"Starting {view.value} with {provider.name}")
             generated = provider.generate(request)
+            if orientation:
+                from vscs.application.caps.openai_master_candidates import image_format
+
+                if image_format(generated.content) != "PNG":
+                    raise DerivedReferenceGenerationError("Oriented output must be a valid PNG")
+                if assert_source_current is not None:
+                    assert_source_current()
+                _, current_entries, current_master, _, current_path = self._resolve_locked_master(
+                    asset_id
+                )
+                if (
+                    current_master.reference_id != master.reference_id
+                    or sha256(current_path.read_bytes()).hexdigest() != master_hash
+                    or any(
+                        entry.view is view
+                        and entry.orientation == orientation
+                        and entry.lifecycle
+                        not in {
+                            CanonicalReferenceLifecycle.ARCHIVED,
+                            CanonicalReferenceLifecycle.REJECTED,
+                        }
+                        for entry in current_entries
+                    )
+                ):
+                    raise DerivedReferenceGenerationError("Source or target changed during generation")
             suffix = Path(generated.filename).suffix or ".png"
             destination = self._destination(image_root, view, suffix)
             destination.write_bytes(generated.content)
@@ -299,7 +344,7 @@ class DerivedReferenceGenerationService:
                     cap_id=cap.id,
                     reference_type=CanonicalReferenceType.IMAGE,
                     role=CanonicalReferenceRole.SUPPLEMENTARY,
-                    title=f"{cap.title} — {self._label(view)}",
+                    title=f"{cap.title} — {orientation.title() or self._label(view)}",
                     file_path=relative_path,
                     description=request.prompt,
                     notes=(
@@ -308,6 +353,8 @@ class DerivedReferenceGenerationService:
                         f"Model: {generated.model or 'unspecified'}\n"
                         f"MASTER: {master.reference_id}\n"
                         f"View: {view.value}\n"
+                        f"Requested orientation: {orientation or 'unspecified'}\n"
+                        f"MASTER SHA-256: {master_hash or 'not recorded'}\n"
                         f"Supersedes reference: {predecessor.reference_id if predecessor else 'none'}\n"
                         f"Previous image SHA-256: {predecessor_hash or 'none'}\n"
                         f"Seed: {generated.seed}\n"
@@ -327,6 +374,7 @@ class DerivedReferenceGenerationService:
                 family=family,
                 view=view,
                 generator=generated.provider_name,
+                orientation=orientation,
                 actor=actor,
                 note=f"Generated {view.value} from locked MASTER {master.reference_id}",
             )
@@ -457,7 +505,28 @@ class DerivedReferenceGenerationService:
         )
 
     @staticmethod
-    def _prompt(description: str, visual_identity: str, view: CanonicalReferenceView) -> str:
+    def _orientation_prompt(orientation: str) -> str:
+        sides = {
+            "front-left": ("front", "left", "right"),
+            "front-right": ("front", "right", "left"),
+            "rear-left": ("rear", "left", "right"),
+            "rear-right": ("rear", "right", "left"),
+        }
+        if orientation not in sides:
+            raise DerivedReferenceGenerationError("Unsupported explicit three-quarter orientation")
+        face, side, opposite = sides[orientation]
+        return (
+            f"Three-quarter {orientation} view: show the {face} face and the asset's own "
+            f"{side} side together, not the {opposite} side. Camera at roughly 45 degrees "
+            "to the visible main face, horizontal optical axis. Do not mirror the asset "
+            "or relocate components to make hidden features visible. Preserve all reviewed "
+            "features; do not invent unreviewed details on newly visible surfaces."
+        )
+
+    @staticmethod
+    def _prompt(
+        description: str, visual_identity: str, view: CanonicalReferenceView, orientation: str = ""
+    ) -> str:
         label = DerivedReferenceGenerationService._label(view)
         visual = (
             visual_identity.strip() or "Preserve every visible canonical feature from the MASTER."
@@ -484,14 +553,18 @@ class DerivedReferenceGenerationService:
                 "that side; no front or rear three-quarter angle."
             ),
         }
-        orientation = viewpoints.get(view, f"Show only the specified {label} viewpoint.")
+        camera = (
+            DerivedReferenceGenerationService._orientation_prompt(orientation)
+            if orientation
+            else viewpoints.get(view, f"Show only the specified {label} viewpoint.")
+        )
         return (
             f"Using the supplied MASTER image as the absolute visual identity authority, create a "
             f"canonical {label} production reference of the exact same asset. Do not redesign, "
             f"restyle, add, remove, or reinterpret canonical features. Preserve geometry, "
             f"proportions, materials, colours, markings and identity exactly. Asset canon: "
             f"{description.strip()} Visual identity: {visual} Requested viewpoint only: {label}. "
-            f"Camera and orientation requirement: {orientation} "
+            f"Camera and orientation requirement: {camera} "
             f"Neutral production-reference presentation, no dramatic action or scene context."
         )
 
