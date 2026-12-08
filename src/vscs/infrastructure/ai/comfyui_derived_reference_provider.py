@@ -138,6 +138,7 @@ class ComfyUIDerivedReferenceProvider:
                     "comfyui_url": self.configuration.base_url,
                     "asset_id": request.asset_id,
                     "view": request.view.value,
+                    "orientation": request.orientation,
                     "master_reference": str(master),
                     "queue_file": str(queue_path),
                     "compiled_workflow": str(compiled_path),
@@ -180,6 +181,11 @@ class ComfyUIDerivedReferenceProvider:
             provider_name=self.name,
             model="Qwen Image Edit 2511 + Lightning 4-step",
             seed=request.seed,
+            provenance={
+                "job_id": job_id,
+                "prompt_id": str(prompt_id),
+                "requested_orientation": request.orientation,
+            },
         )
 
     def _validate_template(self, prompt: dict[str, Any]) -> None:
