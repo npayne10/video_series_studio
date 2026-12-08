@@ -1,5 +1,6 @@
 """Integration coverage for Phase 18.2.11.2.5 derived reference generation."""
 
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -259,5 +260,66 @@ def test_reviewed_api_master_drives_existing_production_references(tmp_path: Pat
         assert warnings
         assert original.read_bytes() == raw
         provider.generate.assert_called_once()
+    finally:
+        context.shutdown()
+
+
+
+def test_oriented_candidate_preserves_locked_master_and_blocks_duplicates(tmp_path: Path):
+    context, project, references, library, service = _prepare(tmp_path)
+    try:
+        asset_id = "CAP-SHP-904"
+        master = next(
+            entry
+            for entry in library.list_for_cap(asset_id)
+            if entry.family is CanonicalReferenceFamily.MASTER
+        )
+        source = project / references.get(master.reference_record_id).file_path
+        before = source.read_bytes()
+        expected = (master.reference_id, sha256(before).hexdigest())
+        stream = BytesIO()
+        Image.new("RGB", (32, 32)).save(stream, format="PNG")
+        provider = Mock()
+        provider.name = "Mock oriented production provider"
+        provider.production_capable = True
+        provider.generate.return_value = GeneratedDerivedReference(
+            "candidate.png", stream.getvalue(), "image/png", provider.name
+        )
+        service.providers.register(provider)
+        verify = Mock()
+        view = CanonicalReferenceView.PRIMARY_THREE_QUARTER
+        kwargs = dict(
+            provider_name=provider.name,
+            orientation="front-left",
+            expected_master=expected,
+            assert_source_current=verify,
+            shot_scope=("SHT-001", "review-fingerprint"),
+        )
+        ids = service.generate(asset_id, (view,), **kwargs)
+        assert len(ids) == 1
+        entry = library.get(ids[0])
+        assert entry.orientation == "front-left"
+        assert entry.lifecycle is CanonicalReferenceLifecycle.CANDIDATE
+        assert entry.parent_reference_id == master.reference_id
+        request = provider.generate.call_args.args[0]
+        assert request.orientation == "front-left"
+        assert "asset's own left side" in request.prompt
+        assert "not the right side" in request.prompt
+        assert "SHT-001" in references.get(ids[0]).notes
+        assert "review-fingerprint" in references.get(ids[0]).notes
+        assert verify.call_count == 2
+        with pytest.raises(DerivedReferenceGenerationError, match="already exist"):
+            service.generate(asset_id, (view,), **kwargs)
+        provider.generate.assert_called_once()
+        with pytest.raises(DerivedReferenceGenerationError, match="before generation"):
+            service.generate(
+                asset_id, (view,), **(kwargs | {"expected_master": ("wrong", expected[1])})
+            )
+        provider.generate.assert_called_once()
+        other = service.generate(asset_id, (view,), **(kwargs | {"orientation": "front-right"}))
+        assert library.get(other[0]).orientation == "front-right"
+        assert provider.generate.call_count == 2
+        assert source.read_bytes() == before
+        assert library.get(master.reference_record_id).lifecycle is CanonicalReferenceLifecycle.LOCKED
     finally:
         context.shutdown()
