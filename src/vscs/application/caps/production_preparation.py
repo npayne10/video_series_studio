@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -43,9 +44,11 @@ from vscs.application.caps.provider_diagnostics import provider_failure
 from vscs.application.caps.reference_library import ReferenceLibraryService, ReferenceLibraryStore
 from vscs.application.caps.shot_reference_requirements import (
     ApprovedCoverage,
+    ReferenceRequirement,
     ShotReferenceReport,
     ViewRequest,
     plan_shot_references,
+    reference_report_for_coverage,
 )
 from vscs.application.caps.visual_proposals import (
     BoundVisualProposal,
@@ -67,6 +70,35 @@ class PlanningReviews(BaseModel):
     view_requests: tuple[ViewRequest, ...] = ()
 
 
+type ReviewKey = tuple[str, str, CanonicalReferenceView | None, str]
+
+
+def _review_key(item: CinematicReview | ReferenceRequirement) -> ReviewKey:
+    return item.asset_id, item.shot_id, item.view, item.orientation
+
+
+def _fingerprint(value: object) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+class ScopedVisualReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    scope_fingerprint: str
+    master: ApprovedCoverage
+    review: CinematicReview
+
+
+class VisualReviewHistory(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    story_id: str
+    episode_id: str
+    entries: tuple[ScopedVisualReview, ...] = ()
+
+
 @dataclass(frozen=True, slots=True)
 class PreparationAssessment:
     snapshot: ProductionCriticalitySnapshot
@@ -76,6 +108,8 @@ class PreparationAssessment:
     visual_reviews: CinematicReviewFile
     cinematic: CinematicReport
     priorities: CorrectionPriorityReport
+    visual_history: VisualReviewHistory | None = None
+    visual_review_notices: tuple[tuple[ReviewKey, str], ...] = ()
 
     @property
     def unresolved_pairs(self) -> tuple[tuple[str, str], ...]:
@@ -152,13 +186,194 @@ class ProductionPreparationService:
             raise ValueError("Saved planning review revision mismatch")
         return result
 
-    def _load_visual(self, references: ShotReferenceReport) -> CinematicReviewFile:
+    def _history_path(self, snapshot: ProductionCriticalitySnapshot) -> Path:
+        identity = _fingerprint([snapshot.story_id, snapshot.episode_id])
+        return self._path(f"scoped-visual-{identity}.json")
+
+    def _load_history(self, snapshot: ProductionCriticalitySnapshot) -> VisualReviewHistory:
+        path = self._history_path(snapshot)
+        if not path.exists():
+            return VisualReviewHistory(story_id=snapshot.story_id, episode_id=snapshot.episode_id)
+        history = VisualReviewHistory.model_validate_json(path.read_text(encoding="utf-8-sig"))
+        if (history.story_id, history.episode_id) != (snapshot.story_id, snapshot.episode_id):
+            raise ValueError("Saved visual history belongs to a different episode")
+        return history
+
+    def _legacy_visual(self, references: ShotReferenceReport) -> CinematicReviewFile:
         path = self._visual_path(references)
         if not path.exists():
             return CinematicReviewFile(
                 reference_report_fingerprint=references.fingerprint, reviews=()
             )
-        return CinematicReviewFile.model_validate_json(path.read_text(encoding="utf-8-sig"))
+        result = CinematicReviewFile.model_validate_json(path.read_text(encoding="utf-8-sig"))
+        assess_cinematic(references, result)
+        return result
+
+    @staticmethod
+    def _scope_fingerprint(
+        snapshot: ProductionCriticalitySnapshot,
+        planning: PlanningReviews,
+        requirement: ReferenceRequirement,
+    ) -> str:
+        pair = (requirement.asset_id, requirement.shot_id)
+        # Bind the complete authoritative shot and relevant asset evidence,
+        # not the inventory of unrelated approved alternatives.
+        evidence = [
+            asdict(item)
+            for assessment in snapshot.assessments
+            if assessment.asset_id == requirement.asset_id
+            for shot in assessment.shots
+            for item in shot.evidence
+            if item.shot_id == requirement.shot_id
+        ]
+        fields = asdict(requirement)
+        fields.pop("reference_ids")
+        return _fingerprint(
+            [
+                "AP1-scoped-visual-v1",
+                snapshot.story_id,
+                snapshot.episode_id,
+                dict(snapshot.shot_scope_fingerprints).get(
+                    requirement.shot_id, snapshot.fingerprint
+                ),
+                fields,
+                evidence,
+                [
+                    asdict(item)
+                    for item in planning.decisions
+                    if (item.asset_id, item.shot_id) == pair
+                ],
+                [
+                    asdict(item)
+                    for item in planning.view_requests
+                    if (item.asset_id, item.shot_id, item.view, item.orientation)
+                    == _review_key(requirement)
+                ],
+            ]
+        )
+
+    @staticmethod
+    def _master(references: ShotReferenceReport, asset_id: str) -> ApprovedCoverage | None:
+        masters = tuple(
+            item
+            for item in references.coverage
+            if item.asset_id == asset_id and item.view is CanonicalReferenceView.MASTER
+        )
+        return masters[0] if len(masters) == 1 else None
+
+    def _scoped_entry(
+        self,
+        snapshot: ProductionCriticalitySnapshot,
+        planning: PlanningReviews,
+        references: ShotReferenceReport,
+        review: CinematicReview,
+    ) -> ScopedVisualReview:
+        # Validate the actual review against current reference authority and requirements.
+        assess_cinematic(
+            references,
+            CinematicReviewFile(
+                reference_report_fingerprint=references.fingerprint, reviews=(review,)
+            ),
+        )
+        requirement = next(
+            item for item in references.requirements if _review_key(item) == _review_key(review)
+        )
+        master = self._master(references, review.asset_id)
+        if master is None:
+            raise ValueError("Visual review requires current verified MASTER authority")
+        return ScopedVisualReview(
+            scope_fingerprint=self._scope_fingerprint(snapshot, planning, requirement),
+            master=master,
+            review=review,
+        )
+
+    def _load_visual(
+        self,
+        snapshot: ProductionCriticalitySnapshot,
+        planning: PlanningReviews,
+        classifications: tuple[AssetCriticalityAssessment, ...],
+        references: ShotReferenceReport,
+        history: VisualReviewHistory,
+    ) -> tuple[CinematicReviewFile, tuple[tuple[ReviewKey, str], ...]]:
+        requirements = {_review_key(item): item for item in references.requirements}
+        latest = {_review_key(entry.review): entry for entry in history.entries}
+        valid: dict[ReviewKey, CinematicReview] = {}
+        notices: list[tuple[ReviewKey, str]] = []
+        for key, entry in latest.items():
+            requirement = requirements.get(key)
+            if requirement is None:
+                continue
+            if self._master(references, entry.review.asset_id) != entry.master:
+                reason = "MASTER authority, identity, version or image hash changed."
+            elif self._scope_fingerprint(snapshot, planning, requirement) != entry.scope_fingerprint:
+                reason = "Shot, classification or viewpoint evidence changed."
+            else:
+                try:
+                    self._scoped_entry(snapshot, planning, references, entry.review)
+                except ValueError:
+                    reason = "Reviewed reference approval, identity, version or image hash changed."
+                else:
+                    valid[key] = entry.review
+                    continue
+            notices.append((key, f"Saved visual review is stale: {reason}"))
+        # Exact current legacy evidence is still authoritative within that report.
+        current = self._legacy_visual(references)
+        for review in current.reviews:
+            key = _review_key(review)
+            if key not in latest:
+                valid[key] = review
+        # Legacy MASTER-only recovery: reconstruct the exact original report using
+        # current MASTER coverage and identical planning. Never accept an unknown hash,
+        # reconstruct missing/changed files, or assume a different report's validity.
+        masters = tuple(
+            item for item in references.coverage if item.view is CanonicalReferenceView.MASTER
+        )
+        if masters != references.coverage and not references.warnings:
+            earlier = reference_report_for_coverage(
+                snapshot, classifications, planning.decisions, planning.view_requests, masters, ()
+            )
+            try:
+                historical = self._legacy_visual(earlier).reviews
+            except (OSError, ValueError):
+                historical = ()
+            for review in historical:
+                key = _review_key(review)
+                if (
+                    review.view is CanonicalReferenceView.MASTER
+                    and key not in latest
+                    and key not in valid
+                    and key in requirements
+                ):
+                    # A competing historical observation must never be silently superseded.
+                    if self._has_conflicting_legacy_review(review):
+                        notices.append((key, "Historical visual reviews conflict; review again."))
+                        continue
+                    self._scoped_entry(snapshot, planning, references, review)
+                    valid[key] = review
+                    notices.append((key, "Previous MASTER review retained: exact evidence verified."))
+        return (
+            CinematicReviewFile(
+                reference_report_fingerprint=references.fingerprint, reviews=tuple(valid.values())
+            ),
+            tuple(notices),
+        )
+
+    def _has_conflicting_legacy_review(self, review: CinematicReview) -> bool:
+        directory = self._path("legacy-check").parent
+        for path in directory.glob("visual-*.json"):
+            try:
+                file = CinematicReviewFile.model_validate_json(
+                    self._path(path.name).read_text(encoding="utf-8-sig")
+                )
+                if path.name != f"visual-{self._digest(file.reference_report_fingerprint)}.json":
+                    return True
+            except (OSError, ValueError):
+                return True
+            if any(
+                _review_key(item) == _review_key(review) and item != review for item in file.reviews
+            ):
+                return True
+        return False
 
     def _save(self, path: Path, value: BaseModel) -> None:
         self._check_root()
@@ -193,7 +408,8 @@ class ProductionPreparationService:
             self.root,
             self.references,
         )
-        visual = self._load_visual(references)
+        history = self._load_history(snapshot)
+        visual, notices = self._load_visual(snapshot, planning, classifications, references, history)
         cinematic = assess_cinematic(references, visual if visual.reviews else None)
         durations = {
             shot_id: plan.target_runtime_seconds
@@ -204,7 +420,15 @@ class ProductionPreparationService:
         self.adapter.assert_fresh(snapshot)
         self._check_root()
         return PreparationAssessment(
-            snapshot, planning, classifications, references, visual, cinematic, priorities
+            snapshot,
+            planning,
+            classifications,
+            references,
+            visual,
+            cinematic,
+            priorities,
+            history,
+            notices,
         )
 
     def assert_current(self, previous: PreparationAssessment) -> PreparationAssessment:
@@ -306,19 +530,21 @@ class ProductionPreparationService:
         self, previous: PreparationAssessment, review: CinematicReview
     ) -> PreparationAssessment:
         self.assert_current(previous)
-        key = (review.asset_id, review.shot_id, review.view, review.orientation)
-        reviews = tuple(
-            item
+        history = self._load_history(previous.snapshot)
+        existing = {_review_key(entry.review) for entry in history.entries}
+        key = _review_key(review)
+        # Persist proven legacy evidence at the next explicit review save, not on refresh.
+        migrated = tuple(
+            self._scoped_entry(previous.snapshot, previous.planning, previous.references, item)
             for item in previous.visual_reviews.reviews
-            if (item.asset_id, item.shot_id, item.view, item.orientation) != key
+            if _review_key(item) not in existing and _review_key(item) != key
         )
-        submitted = CinematicReviewFile(
-            reference_report_fingerprint=previous.references.fingerprint,
-            reviews=(*reviews, review),
+        submitted = self._scoped_entry(
+            previous.snapshot, previous.planning, previous.references, review
         )
-        assess_cinematic(previous.references, submitted)
+        updated = history.model_copy(update={"entries": (*history.entries, *migrated, submitted)})
         self.assert_current(previous)
-        self._save(self._visual_path(previous.references), submitted)
+        self._save(self._history_path(previous.snapshot), updated)
         return self.assess(previous.snapshot.story_id, previous.snapshot.episode_id)
 
     def semantic(

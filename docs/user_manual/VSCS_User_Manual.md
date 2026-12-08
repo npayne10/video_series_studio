@@ -46,6 +46,12 @@ Initial implementation, pending operator qualification. From **Canonical Profile
 | P3 | Defer minor, non-impacting or optional work as justified. |
 | P4 | Reuse reviewed reference or no visual preparation. This is advisory, not Asset Resolver READY. |
 
+### Visual review validity after reference changes
+
+Approving an additional reference does not by itself invalidate a previously saved visual review. Production Preparation independently checks each review against the current shot, reviewed classification and applicable viewpoint request, verified MASTER identity/version/hash, and selected approved reference identity/version/hash. Only current reviews contribute to the advisory worklist. Select a row to see why a saved review became stale. If the referenced image, MASTER authority or relevant shot/requirement evidence changed, perform a new independent inspection. A new supplementary Candidate's approval does not establish its shot suitability.
+
+Historical review files remain unchanged. For a legacy MASTER-only review, the application can recover the earlier review only when that exact report fingerprint is reproducible from current MASTER coverage and identical planning evidence, with no conflicting historical review. Other legacy reports that cannot be proven current require manual review. Recovery is read-only until the next explicit visual-review save and never invokes a provider.
+
 ### Review classification and viewpoint demand
 
 - Select the intended Asset + Shot + View; priority sorting can change row numbers after every Save. For unresolved classifications, inspect actual evidence with **Review classification…**. Use **Read cached proposals** first, and **Request semantic proposals…** only if a necessary unresolved classification merits an explicitly confirmed paid request. Proposals are advisory; save reviewed evidence. **Import reviewed planning…** imports existing reviewed JSON for the matching snapshot after confirmation; it is not required for ordinary operation.

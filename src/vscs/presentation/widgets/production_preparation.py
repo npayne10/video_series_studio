@@ -670,6 +670,11 @@ class ProductionPreparationDialog(QDialog):
         )
         lines.append("Current unresolved classifications: " + str(len(current.unresolved_pairs)))
         if item:
+            lines.extend(
+                message
+                for key, message in current.visual_review_notices
+                if key == (item.asset_id, item.shot_id, item.view, item.orientation)
+            )
             lines.extend(item.reasons)
             lines.extend(item.deferred_minor_findings)
             lines.append("Existing references: " + ", ".join(item.alternative_reference_ids))

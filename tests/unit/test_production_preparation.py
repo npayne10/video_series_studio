@@ -19,6 +19,7 @@ from vscs.application.caps.production_preparation import (
 from vscs.application.caps.proportional_cinematic_acceptance import (
     AssessmentScope,
     CinematicReview,
+    CinematicReviewFile,
     Criterion,
     Finding,
     VisualObservation,
@@ -566,3 +567,177 @@ def test_shot_view_generation_binds_current_requirement_and_requires_consent(
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
     dialog.shot_view_button.click()
     submit.assert_not_called()
+
+
+def _reviewed_view(service, shots):
+    action = "From a three-quarter front-left view, the camera advances towards the console."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = service.assess("story", "episode")
+    if current.unresolved_pairs:
+        current = classify(service, current)
+    return service.save_view(
+        current,
+        ViewRequest(
+            "asset",
+            "shot",
+            CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies directly to the visible console.",
+            "front-left",
+        ),
+    )
+
+
+def _approve_derived(tmp_path, bindings):
+    store = ReferenceLibraryStore(tmp_path)
+    master = store.load().entries[0]
+    derived = ReferenceLibraryEntry(
+        reference_record_id=2,
+        asset_id="asset",
+        reference_id="view",
+        family=CanonicalReferenceFamily.PRODUCTION_VIEW,
+        view=CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+        origin=CanonicalReferenceOrigin.VSCS_DERIVED,
+        lifecycle=CanonicalReferenceLifecycle.APPROVED,
+        parent_reference_id="master",
+        source_master_version="1",
+        orientation="front-left",
+        approved_by="operator",
+    )
+    path = tmp_path / "view.png"
+    path.write_bytes(b"derived reference bytes")
+    refs = bindings.resolver.references
+    records = {
+        1: refs.get.return_value,
+        2: MagicMock(
+            cap_id=9,
+            status=CanonicalReferenceStatus.APPROVED,
+            reference_type=CanonicalReferenceType.IMAGE,
+            locked=True,
+            approved_by="operator",
+            version="1",
+            file_path=path,
+        ),
+    }
+    refs.get.side_effect = records.__getitem__
+    store.save(ReferenceLibrarySnapshot(entries=(master, derived)))
+    return path
+
+
+def _view_review(current):
+    reference = next(item for item in current.references.coverage if item.reference_id == "view")
+    return review(current, Finding.PASS).model_copy(
+        update={
+            "reference_id": reference.reference_id,
+            "reference_version": reference.version,
+            "image_sha256": reference.sha256,
+            "view": CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "orientation": "front-left",
+        }
+    )
+
+
+def _actions(current):
+    return {item.orientation or "master": item.action for item in current.priorities.items}
+
+
+def test_scoped_review_survives_approved_alternative_and_invalidates_changed_image(tmp_path):
+    service, shots, bindings, master_path = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    saved = service.save_visual(initial, review(initial, Finding.PASS))
+    assert _actions(saved) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    derived_path = _approve_derived(tmp_path, bindings)
+    refreshed = ProductionPreparationService(bindings).assess("story", "episode")
+    assert refreshed.references.fingerprint != saved.references.fingerprint
+    assert refreshed.visual_reviews.reviews == saved.visual_reviews.reviews
+    assert _actions(refreshed) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    with pytest.raises(ValueError, match="changed"):
+        service.save_visual(saved, review(saved, Finding.PASS))
+    qualified = service.save_visual(refreshed, _view_review(refreshed))
+    assert _actions(qualified) == {"master": WorkAction.REUSE, "front-left": WorkAction.REUSE}
+    assert qualified == ProductionPreparationService(bindings).assess("story", "episode")
+    derived_path.write_bytes(b"modified derived image")
+    stale = service.assess("story", "episode")
+    assert _actions(stale) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    assert "image hash changed" in stale.visual_review_notices[0][1]
+    assert len(stale.visual_history.entries) == 2
+    master_path.write_bytes(b"modified MASTER image")
+    stale = service.assess("story", "episode")
+    assert _actions(stale) == {"master": WorkAction.REVIEW, "front-left": WorkAction.REVIEW}
+    assert not stale.visual_reviews.reviews
+    assert all("MASTER authority" in reason for _, reason in stale.visual_review_notices)
+    bindings.resolver.references.approve.assert_not_called()
+
+
+def test_exact_legacy_master_recovery_keeps_current_view_review(tmp_path):
+    service, shots, bindings, _ = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    master_review = review(initial, Finding.PASS)
+    old_file = service._visual_path(initial.references)
+    service._save(
+        old_file,
+        CinematicReviewFile(
+            reference_report_fingerprint=initial.references.fingerprint,
+            reviews=(master_review,),
+        ),
+    )
+    before = old_file.read_bytes()
+    _approve_derived(tmp_path, bindings)
+    current = service.assess("story", "episode")
+    assert current.visual_reviews.reviews == (master_review,)
+    assert "exact evidence verified" in current.visual_review_notices[0][1]
+    assert not service._history_path(initial.snapshot).exists()
+    front_review = _view_review(current)
+    current_file = service._visual_path(current.references)
+    service._save(
+        current_file,
+        CinematicReviewFile(
+            reference_report_fingerprint=current.references.fingerprint,
+            reviews=(front_review,),
+        ),
+    )
+    current_before = current_file.read_bytes()
+    recovered = service.assess("story", "episode")
+    assert _actions(recovered) == {"master": WorkAction.REUSE, "front-left": WorkAction.REUSE}
+    assert set(item.reference_id for item in recovered.visual_reviews.reviews) == {"master", "view"}
+    saved = service.save_visual(recovered, front_review)
+    assert _actions(saved) == _actions(recovered)
+    assert len(saved.visual_history.entries) == 2
+    assert old_file.read_bytes() == before
+    assert current_file.read_bytes() == current_before
+    assert saved == ProductionPreparationService(bindings).assess("story", "episode")
+
+
+def test_legacy_recovery_requires_identical_master_hash_and_planning(tmp_path):
+    service, shots, bindings, master_path = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    service._save(
+        service._visual_path(initial.references),
+        CinematicReviewFile(
+            reference_report_fingerprint=initial.references.fingerprint,
+            reviews=(review(initial, Finding.PASS),),
+        ),
+    )
+    _approve_derived(tmp_path, bindings)
+    master_path.write_bytes(b"changed master")
+    refreshed = service.assess("story", "episode")
+    assert not refreshed.visual_reviews.reviews
+    assert _actions(refreshed) == {"master": WorkAction.REVIEW, "front-left": WorkAction.REVIEW}
+
+
+def test_viewpoint_planning_change_does_not_invalidate_master_review(tmp_path):
+    service, shots, bindings, _ = fixture(tmp_path)
+    current = _reviewed_view(service, shots)
+    _approve_derived(tmp_path, bindings)
+    current = service.assess("story", "episode")
+    current = service.save_visual(current, review(current, Finding.PASS))
+    current = service.save_visual(current, _view_review(current))
+    request = current.planning.view_requests[0]
+    changed = service.save_view(current, replace(request, reason="Revised viewpoint rationale."))
+    assert _actions(changed) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    assert "viewpoint evidence changed" in changed.visual_review_notices[0][1]
+    assert len(changed.visual_history.entries) == 2

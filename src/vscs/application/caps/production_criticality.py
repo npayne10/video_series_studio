@@ -35,6 +35,7 @@ class ProductionCriticalitySnapshot:
     reviewable_pairs: tuple[tuple[str, str], ...] = ()
     shot_context: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     binding_context: tuple[tuple[str, str, str, str, bool, bool], ...] = ()
+    shot_scope_fingerprints: tuple[tuple[str, str], ...] = ()
 
     @property
     def unresolved_pairs(self) -> tuple[tuple[str, str], ...]:
@@ -138,6 +139,7 @@ class ProductionCriticalityAdapter:
         scenes = self.shots.scenes.list_plans(episode_id=episode_id)
         _unique(tuple(scene.scene_id for scene in scenes), "Scene")
         scene_ids = {scene.scene_id for scene in scenes}
+        scene_by_id = {scene.scene_id: scene for scene in scenes}
         shots = self.shots.list_plans()
         _unique(tuple(shot.shot_id for shot in shots), "Shot")
         selected = tuple(shot for shot in shots if shot.scene_id in scene_ids)
@@ -158,6 +160,7 @@ class ProductionCriticalityAdapter:
             names[key] = names.get(key, 0) + 1
         registered_names = tuple(sorted(asset.name for asset in assets))
         shot_context: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+        shot_scope_fingerprints: list[tuple[str, str]] = []
         binding_context: list[tuple[str, str, str, str, bool, bool]] = []
         reviewable: set[tuple[str, str]] = set()
         warnings: list[str] = []
@@ -183,6 +186,24 @@ class ProductionCriticalityAdapter:
             ):
                 raise ShotTextAuthorityError("Legacy and governed Shot identity conflict")
             linked = sorted(by_shot.get(shot.shot_id, []), key=lambda item: item.binding_id)
+            shot_scope_fingerprints.append(
+                (
+                    shot.shot_id,
+                    _fingerprint(
+                        [
+                            POLICY,
+                            asdict(story),
+                            asdict(episode),
+                            asdict(scene_by_id[shot.scene_id]),
+                            asdict(shot),
+                            asdict(matched) if matched is not None else None,
+                            [asdict(binding) for binding in linked],
+                            registered_names,
+                            current,
+                        ]
+                    ),
+                )
+            )
             if not current or not linked:
                 warnings.append(f"{shot.shot_id}: stale Shot or missing bindings")
             payload.append(asdict(shot))
@@ -320,6 +341,7 @@ class ProductionCriticalityAdapter:
             tuple(sorted(reviewable)),
             tuple(shot_context),
             tuple(binding_context),
+            tuple(shot_scope_fingerprints),
         )
 
     def review(

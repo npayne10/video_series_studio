@@ -348,10 +348,25 @@ def plan_shot_references(
         )
     )
     coverage, warnings = read_approved_coverage(source_root, references, visible)
-    requirements = build_requirements(snapshot, assessments, coverage, view_requests)
+    report = reference_report_for_coverage(
+        snapshot, assessments, decisions, view_requests, coverage, warnings
+    )
     adapter.assert_fresh(snapshot)
     if (coverage, warnings) != read_approved_coverage(source_root, references, visible):
         raise ValueError("Reference coverage changed during assessment")
+    return report
+
+
+def reference_report_for_coverage(
+    snapshot: ProductionCriticalitySnapshot,
+    assessments: tuple[AssetCriticalityAssessment, ...],
+    decisions: tuple[CriticalityReview, ...],
+    view_requests: tuple[ViewRequest, ...],
+    coverage: tuple[ApprovedCoverage, ...],
+    warnings: tuple[str, ...],
+) -> ShotReferenceReport:
+    """Reconstruct an exact report identity from explicitly supplied verified evidence."""
+    requirements = build_requirements(snapshot, assessments, coverage, view_requests)
     payload = [
         POLICY,
         snapshot.fingerprint,
