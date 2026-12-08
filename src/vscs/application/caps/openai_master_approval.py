@@ -10,6 +10,7 @@ from vscs.application.caps.openai_master_candidates import (
     MasterImageRequest,
     _digest,
     _json,
+    _release_attempt_lock,
     _safe_path,
 )
 from vscs.application.caps.openai_master_review import MasterCandidateReviewService
@@ -46,7 +47,7 @@ class MasterApprovalService:
         try:
             return self._approve(request, attempt_id, approver, root)
         finally:
-            lock.rmdir()
+            _release_attempt_lock(lock)
 
     def ensure_available(self, request: MasterImageRequest) -> None:
         """Block new generation when registration is not available for this asset."""
