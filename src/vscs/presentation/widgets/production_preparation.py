@@ -31,6 +31,10 @@ from PySide6.QtWidgets import (
 
 from vscs.application.caps.asset_criticality import AssetUsage
 from vscs.application.caps.correction_prioritisation import CorrectionWorkItem, WorkAction
+from vscs.application.caps.derived_reference_generation import (
+    DerivedReferenceRequest,
+    GeneratedDerivedReference,
+)
 from vscs.application.caps.hybrid_criticality import ReviewProposal
 from vscs.application.caps.production_criticality import CriticalityReview
 from vscs.application.caps.production_preparation import (
@@ -53,9 +57,36 @@ from vscs.application.caps.visual_proposals import (
 )
 from vscs.application.ciee.evaluator import CanonicalImageEvaluationEngine
 from vscs.domain.caps import CanonicalReferenceView
+from vscs.infrastructure.ai.comfyui_derived_reference_provider import (
+    ComfyUIDerivedReferenceProvider,
+)
 from vscs.infrastructure.ai.configured_openai import ConfiguredOpenAI
 from vscs.infrastructure.ai.criticality_provider import OpenAICriticalityProvider
 from vscs.infrastructure.ai.visual_provider import OpenAIVisualProvider
+from vscs.presentation.widgets.automation_progress import AutomationProgressRunner
+
+
+class _ShotViewProvider:
+    """Run only provider I/O off the UI thread; keep governance on the caller thread."""
+
+    def __init__(self, parent: QWidget) -> None:
+        self.provider = ComfyUIDerivedReferenceProvider()
+        self.runner = AutomationProgressRunner(parent)
+
+    @property
+    def name(self) -> str:
+        return self.provider.name
+
+    @property
+    def production_capable(self) -> bool:
+        return self.provider.production_capable
+
+    def generate(self, request: DerivedReferenceRequest) -> GeneratedDerivedReference:
+        return self.runner.run(
+            "Local ComfyUI shot reference",
+            request.asset_id,
+            lambda: self.provider.generate(request),
+        )
 
 
 class CinematicObservationDialog(QDialog):
@@ -461,7 +492,16 @@ class ProductionPreparationDialog(QDialog):
         self.view_button = QPushButton("Review viewpoint…", self)
         self.visual_button = QPushButton("Inspect / review image…", self)
         self.cap_button = QPushButton("Open CAP preparation…", self)
-        for button in (self.classify_button, self.view_button, self.visual_button, self.cap_button):
+        self.shot_view_button = QPushButton("Generate required shot view…", self)
+        self.shot_view_button.setObjectName("generateRequiredShotView")
+        self.shot_view_button.setToolTip("One reviewed orientation from the locked MASTER; no batch.")
+        for button in (
+            self.classify_button,
+            self.view_button,
+            self.visual_button,
+            self.shot_view_button,
+            self.cap_button,
+        ):
             actions.addWidget(button)
         root.addLayout(actions)
         self.detail = QPlainTextEdit(self)
@@ -478,6 +518,7 @@ class ProductionPreparationDialog(QDialog):
         self.view_button.clicked.connect(self._view)
         self.visual_button.clicked.connect(self._visual)
         self.cap_button.clicked.connect(self._open_cap)
+        self.shot_view_button.clicked.connect(self._generate_shot_view)
         self.table.itemSelectionChanged.connect(self._selection)
         self.refresh()
 
@@ -590,6 +631,21 @@ class ProductionPreparationDialog(QDialog):
                 and item.action
                 in {WorkAction.REVIEW, WorkAction.CORRECT, WorkAction.REUSE, WorkAction.DEFER}
                 and any(ref.asset_id == item.asset_id for ref in current.references.coverage)
+            )
+        )
+        self.shot_view_button.setEnabled(
+            bool(
+                current
+                and item
+                and item.classification
+                and item.classification.value != "E"
+                and item.view is CanonicalReferenceView.PRIMARY_THREE_QUARTER
+                and item.orientation in {"front-left", "front-right", "rear-left", "rear-right"}
+                and item.action in {WorkAction.PREPARE, WorkAction.REVIEW, WorkAction.CORRECT}
+                and any(
+                    ref.asset_id == item.asset_id and ref.view is CanonicalReferenceView.MASTER
+                    for ref in current.references.coverage
+                )
             )
         )
         self.cap_button.setEnabled(
@@ -827,6 +883,50 @@ class ProductionPreparationDialog(QDialog):
             )
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._render(self.service.save_visual(current, dialog.review()))
+        except Exception as exc:
+            self._action_error(exc)
+
+    def _generate_shot_view(self) -> None:
+        current, item = self.current, self._selected()
+        if current is None or item is None or not self.shot_view_button.isEnabled():
+            return
+        try:
+            reviewer = self._reviewer()
+            self.service.assert_current(current)
+            master = next(
+                ref
+                for ref in current.references.coverage
+                if ref.asset_id == item.asset_id and ref.view is CanonicalReferenceView.MASTER
+            )
+            answer = QMessageBox.question(
+                self,
+                "Authorize ONE local shot-reference generation",
+                f"Asset: {item.asset_id} | Shot: {item.shot_id}\n"
+                f"Reviewed orientation: {item.orientation}\n"
+                f"Locked MASTER: {master.reference_id}\nSHA-256: {master.sha256}\n"
+                "Provider: local ComfyUI — Qwen Derived Reference v2.1; seed 0.\n"
+                "Confirm that existing approved images do not satisfy this orientation. "
+                "This submits one prompt-guided GPU job, not a verified 3D camera transform. "
+                "The output is a Candidate only. No automatic retry or MASTER modification.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self.shot_view_button.setEnabled(False)
+            try:
+                ids = self.service.generate_shot_view(
+                    current, item, _ShotViewProvider(self), reviewer
+                )
+            finally:
+                self.refresh()
+            QMessageBox.information(
+                self,
+                "Shot Reference Candidate",
+                f"Created {len(ids)} Candidate reference(s). Open Canonical Profiles to compare "
+                "against the MASTER and reviewed design. Do not approve unverified geometry. "
+                "Return here for independent shot-view review after reference approval.",
+            )
         except Exception as exc:
             self._action_error(exc)
 
