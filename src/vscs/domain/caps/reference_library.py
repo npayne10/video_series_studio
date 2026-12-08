@@ -78,6 +78,13 @@ class ReferenceLibraryEntry(BaseModel):
 
     @model_validator(mode="after")
     def validate_reference_semantics(self) -> ReferenceLibraryEntry:
+        if self.orientation and (
+            self.family is not CanonicalReferenceFamily.PRODUCTION_VIEW
+            or self.view is not CanonicalReferenceView.PRIMARY_THREE_QUARTER
+            or self.origin is not CanonicalReferenceOrigin.VSCS_DERIVED
+            or self.orientation not in {"front-left", "front-right", "rear-left", "rear-right"}
+        ):
+            raise ValueError("Invalid explicit three-quarter derived orientation")
         is_master = self.family is CanonicalReferenceFamily.MASTER
         if is_master:
             if self.view is not CanonicalReferenceView.MASTER:
