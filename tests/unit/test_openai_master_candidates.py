@@ -254,3 +254,54 @@ def test_attempt_lock_cleanup_does_not_bypass_unrelated_access_error():
 
     lock.chmod.assert_not_called()
     lock.rmdir.assert_called_once()
+
+
+def test_review_ui_labels_fields_and_preserves_multiline_evidence(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QDialog, QGroupBox, QPlainTextEdit, QWidget
+
+    from vscs.presentation.widgets.openai_master_candidate_dialog import OpenAIMasterCandidateDialog
+
+    prepared = request(tmp_path)
+    fields = (
+        ("components", "Three buttons"),
+        ("geometry", "Reviewed housing"),
+        ("materials", "Dark polymer"),
+        ("scale", "220 mm high"),
+    )
+    prepared = replace(prepared, preparation=replace(prepared.preparation, accepted_fields=fields))
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png())
+    consent = ImageConsent.confirmed(prepared, "Reviewer")
+    worker.generate(prepared, consent, provider)
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    dialog = OpenAIMasterCandidateDialog(worker, prepared, parent)
+    qtbot.addWidget(dialog)
+    dialog.operator.setText("Reviewer")
+
+    def review_dialog(review):
+        groups = review.findChildren(QGroupBox)
+        assert [group.title() for group in groups] == [
+            "Components",
+            "Geometry",
+            "Materials",
+            "Scale",
+        ]
+        for group in groups:
+            decision = group.findChild(QComboBox)
+            evidence = group.findChild(QPlainTextEdit)
+            assert decision.accessibleName() == f"{group.title()} decision"
+            assert evidence.accessibleName() == f"{group.title()} visual evidence"
+            assert decision.currentText() == "defer"
+            decision.setCurrentText("accept")
+            evidence.setPlainText("First observation\nSecond observation")
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QDialog, "exec", review_dialog)
+    dialog._review()
+    saved = dialog.reviews.reopen(prepared, consent.attempt_id)
+    assert saved.all_accepted
+    assert all(item.evidence == "First observation\nSecond observation" for item in saved.findings)
+    assert dialog.approve_button.isEnabled()
+    provider.generate.assert_called_once()
