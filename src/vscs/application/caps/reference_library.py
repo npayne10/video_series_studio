@@ -201,6 +201,7 @@ class ReferenceLibraryService:
         family: CanonicalReferenceFamily,
         view: CanonicalReferenceView,
         generator: str,
+        orientation: str = "",
         reference_id: str | None = None,
         actor: str = "",
         note: str = "",
@@ -233,6 +234,7 @@ class ReferenceLibraryService:
             lifecycle=CanonicalReferenceLifecycle.CANDIDATE,
             parent_reference_id=master.reference_id,
             generator=generator_name,
+            orientation=orientation,
             source_master_version=master_reference.version,
             history=(
                 self._event(
