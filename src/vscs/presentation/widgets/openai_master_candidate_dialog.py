@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
+    QGroupBox,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -215,18 +216,27 @@ class OpenAIMasterCandidateDialog(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget()
-        form = QFormLayout(body)
-        controls: list[tuple[str, QComboBox, QLineEdit]] = []
+        fields = QVBoxLayout(body)
+        controls: list[tuple[str, QComboBox, QPlainTextEdit]] = []
         for field_id, expected in self.request.preparation.accepted_fields:
-            label = QLabel(f"{field_id}: {expected}")
+            group = QGroupBox(field_id.replace("_", " ").title())
+            form = QFormLayout(group)
+            label = QLabel(expected)
+            label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
-            form.addRow(label)
+            form.addRow("Reviewed specification", label)
             decision = QComboBox()
             decision.addItems(["defer", "accept", "reject"])
-            evidence = QLineEdit()
+            decision.setAccessibleName(f"{group.title()} decision")
+            form.addRow("Decision", decision)
+            evidence = QPlainTextEdit()
             evidence.setPlaceholderText("Specific visible evidence")
-            form.addRow(decision, evidence)
+            evidence.setAccessibleName(f"{group.title()} visual evidence")
+            evidence.setMinimumHeight(80)
+            form.addRow("Evidence / reason", evidence)
+            fields.addWidget(group)
             controls.append((field_id, decision, evidence))
+        fields.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
         save = QPushButton("Save Human Review (not MASTER approval)")
@@ -238,7 +248,7 @@ class OpenAIMasterCandidateDialog(QDialog):
             FieldFinding(
                 key,
                 cast(Literal["accept", "reject", "defer"], decision.currentText()),
-                evidence.text(),
+                evidence.toPlainText(),
             )
             for key, decision, evidence in controls
         )
