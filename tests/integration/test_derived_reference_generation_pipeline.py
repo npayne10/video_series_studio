@@ -288,13 +288,13 @@ def test_oriented_candidate_preserves_locked_master_and_blocks_duplicates(tmp_pa
         service.providers.register(provider)
         verify = Mock()
         view = CanonicalReferenceView.PRIMARY_THREE_QUARTER
-        kwargs = dict(
-            provider_name=provider.name,
-            orientation="front-left",
-            expected_master=expected,
-            assert_source_current=verify,
-            shot_scope=("SHT-001", "review-fingerprint"),
-        )
+        kwargs = {
+            "provider_name": provider.name,
+            "orientation": "front-left",
+            "expected_master": expected,
+            "assert_source_current": verify,
+            "shot_scope": ("SHT-001", "review-fingerprint"),
+        }
         ids = service.generate(asset_id, (view,), **kwargs)
         assert len(ids) == 1
         entry = library.get(ids[0])
