@@ -12,7 +12,14 @@ from pydantic import BaseModel, ConfigDict
 from vscs.application.caps.asset_criticality import AssetCriticalityAssessment
 from vscs.application.caps.correction_prioritisation import (
     CorrectionPriorityReport,
+    CorrectionWorkItem,
+    WorkAction,
     prioritize_corrections,
+)
+from vscs.application.caps.derived_reference_generation import (
+    DerivedReferenceGenerationService,
+    DerivedReferenceGenerator,
+    DerivedReferenceGeneratorRegistry,
 )
 from vscs.application.caps.hybrid_criticality import (
     HybridReport,
@@ -33,7 +40,7 @@ from vscs.application.caps.proportional_cinematic_acceptance import (
     assess_cinematic,
 )
 from vscs.application.caps.provider_diagnostics import provider_failure
-from vscs.application.caps.reference_library import ReferenceLibraryStore
+from vscs.application.caps.reference_library import ReferenceLibraryService, ReferenceLibraryStore
 from vscs.application.caps.shot_reference_requirements import (
     ApprovedCoverage,
     ShotReferenceReport,
@@ -205,6 +212,63 @@ class ProductionPreparationService:
         if current != previous:
             raise ValueError("Production evidence or reviews changed; refresh before saving")
         return current
+
+    def generate_shot_view(
+        self,
+        previous: PreparationAssessment,
+        item: CorrectionWorkItem,
+        generator: DerivedReferenceGenerator,
+        reviewer: str,
+        *,
+        seed: int = 0,
+    ) -> tuple[int, ...]:
+        """Generate exactly one reviewed orientation, not a category-template batch."""
+        self.assert_current(previous)
+        if (
+            item not in previous.priorities.items
+            or item.classification is None
+            or item.classification.value == "E"
+            or item.view is not CanonicalReferenceView.PRIMARY_THREE_QUARTER
+            or item.action not in {WorkAction.PREPARE, WorkAction.REVIEW, WorkAction.CORRECT}
+            or not reviewer.strip()
+        ):
+            raise ValueError("Select a current unresolved reviewed three-quarter requirement")
+        requests = tuple(
+            request
+            for request in previous.planning.view_requests
+            if (request.asset_id, request.shot_id, request.view, request.orientation)
+            == (item.asset_id, item.shot_id, item.view, item.orientation)
+        )
+        if len(requests) != 1:
+            raise ValueError("A unique reviewed shot viewpoint is required")
+        DerivedReferenceGenerationService._orientation_prompt(item.orientation)
+        masters = tuple(
+            ref
+            for ref in previous.references.coverage
+            if ref.asset_id == item.asset_id and ref.view is CanonicalReferenceView.MASTER
+        )
+        if len(masters) != 1:
+            raise ValueError("A unique current locked MASTER is required")
+        master = masters[0]
+        registry = DerivedReferenceGeneratorRegistry()
+        registry.register(generator)
+        service = DerivedReferenceGenerationService(
+            self.references, ReferenceLibraryService(self.references), registry
+        )
+
+        def check_current() -> None:
+            self.assert_current(previous)
+
+        return service.generate(
+            item.asset_id,
+            (item.view,),
+            provider_name=generator.name,
+            actor=reviewer,
+            seed=seed,
+            orientation=item.orientation,
+            expected_master=(master.reference_id, master.sha256),
+            assert_source_current=check_current,
+        )
 
     def save_planning(
         self, previous: PreparationAssessment, planning: PlanningReviews
