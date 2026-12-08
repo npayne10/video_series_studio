@@ -268,6 +268,7 @@ class ProductionPreparationService:
             orientation=item.orientation,
             expected_master=(master.reference_id, master.sha256),
             assert_source_current=check_current,
+            shot_scope=(item.shot_id, previous.references.fingerprint),
         )
 
     def save_planning(
