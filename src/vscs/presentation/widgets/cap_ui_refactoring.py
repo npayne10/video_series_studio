@@ -228,13 +228,15 @@ def install_cap_editor_contract_refactoring() -> None:
             legacy_generate.hide()
             legacy_generate.setEnabled(False)
             legacy_generate.setToolTip(
-                "Retired by Phase 18.2.11.2.9. Use Generate Production References from the Canonical Profiles workspace."
+                "Retired generator. Use Production Preparation for shot-required views; "
+                "Generate Production References is for category library coverage."
             )
 
         if hasattr(self, "add_reference_button"):
             self.add_reference_button.setText("Import External Reference…")
             self.add_reference_button.setToolTip(
-                "Import an externally supplied supporting reference. MASTER revisions are governed from Assets; derived views are generated from the Canonical Profiles workspace."
+                "Import an externally supplied supporting reference. MASTER authority is governed "
+                "separately; use Production Preparation for shot-required derived views."
             )
         if hasattr(self, "edit_reference_button"):
             self.edit_reference_button.setToolTip(
@@ -246,9 +248,12 @@ def install_cap_editor_contract_refactoring() -> None:
             )
 
         guidance = QLabel(
-            "Production Contract: the approved ChatGPT MASTER is governed from Assets. "
-            "Use Generate Production References in the Canonical Profiles workspace for required derived views. "
-            "Reference approval, locking, rejection and archival remain governed lifecycle operations."
+            "Production Contract: the approved locked MASTER is governed independently of provider. "
+            "Use Production Preparation for shot-required views; Generate Production References "
+            "in Canonical Profiles is for category library coverage. "
+            "Use gallery Approve for governed Candidates, then independently review shot suitability "
+            "in Production Preparation. Legacy local Candidate review/correction applies only "
+            "to its own managed references."
         )
         guidance.setObjectName("capProductionContractGuidance")
         guidance.setWordWrap(True)

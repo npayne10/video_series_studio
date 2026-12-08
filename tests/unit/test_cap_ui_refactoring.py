@@ -121,8 +121,11 @@ def test_cap_editor_explains_governed_reference_ownership(qtbot, tmp_path: Path)
 
     guidance = dialog.findChild(QLabel, "capProductionContractGuidance")
     assert guidance is not None
-    assert "ChatGPT MASTER" in guidance.text()
+    assert "approved locked MASTER" in guidance.text()
+    assert "Production Preparation for shot-required views" in guidance.text()
     assert "Generate Production References" in guidance.text()
+    assert "gallery Approve" in guidance.text()
+    assert "ChatGPT MASTER" not in guidance.text()
     assert dialog.add_reference_button.text() == "Import External Reference…"
 
     context.shutdown()

@@ -1616,13 +1616,34 @@ def _update_button(dialog: Any) -> None:
         CanonicalReferenceType,
     )
 
-    enabled = (
+    profile = getattr(dialog, "profile", None)
+    root = getattr(dialog, "project_directory", None)
+    enabled = False
+    if (
         selected is not None
+        and profile is not None
+        and root is not None
+        and selected.cap_id == profile.id
         and selected.reference_type is CanonicalReferenceType.IMAGE
         and selected.role is CanonicalReferenceRole.SUPPLEMENTARY
         and selected.status is CanonicalReferenceStatus.CANDIDATE
         and not selected.locked
-    )
+    ):
+        # Match the service's managed B.5.26 source scope, not just Candidate status.
+        # A governed derived view is also Supplementary/Candidate but has different
+        # lineage and must use gallery approval and shot-specific review.
+        try:
+            project = Path(root).resolve()
+            image = (project / selected.file_path).resolve()
+            asset_root = project / "Canonical Assets" / profile.asset_id
+            manifest = asset_root / ".metadata" / "visual" / f"{image.stem}.json"
+            enabled = (
+                image.parent == asset_root / "Images" / "Visual Candidates"
+                and image.is_file()
+                and manifest.is_file()
+            )
+        except (OSError, RuntimeError, ValueError):
+            enabled = False
     if button is not None:
         button.setEnabled(enabled)
     requalify = getattr(dialog, "candidate_requalification_button", None)
@@ -1649,7 +1670,8 @@ def install_visual_candidate_quality_review() -> None:
         self.candidate_quality_button = QPushButton("Review Visual Candidate…")
         self.candidate_quality_button.setObjectName("reviewVisualCandidateQuality")
         self.candidate_quality_button.setToolTip(
-            "CIEE technical inspection plus optional paid SIEE grounded in reviewed CAP design"
+            "B.5.26 local Visual Candidates only: CIEE technical inspection plus "
+            "optional paid SIEE. Governed derived views use gallery approval and Production Preparation."
         )
         self.candidate_quality_button.clicked.connect(lambda: _review_selected(self))
         self.layout().insertWidget(2, self.candidate_quality_button)
@@ -1658,7 +1680,8 @@ def install_visual_candidate_quality_review() -> None:
         )
         self.candidate_requalification_button.setObjectName("requalifyExistingVisualCandidate")
         self.candidate_requalification_button.setToolTip(
-            "Independently attest reuse of unchanged Candidate PNG bytes under a revised CAP; "
+            "B.5.26 local Visual Candidates only: independently attest reuse of unchanged "
+            "Candidate PNG bytes under a revised CAP; "
             "requires a new quality review and never generates or approves an image"
         )
         self.candidate_requalification_button.clicked.connect(lambda: _requalify_selected(self))
@@ -1666,7 +1689,8 @@ def install_visual_candidate_quality_review() -> None:
         self.candidate_saved_review_button = QPushButton("Open Saved Candidate Review…")
         self.candidate_saved_review_button.setObjectName("openSavedCandidateQualityReview")
         self.candidate_saved_review_button.setToolTip(
-            "Reopen the latest saved semantic quality report for Stage B/C1/C2; "
+            "B.5.26 local Visual Candidates only: reopen the latest saved semantic quality "
+            "report for Stage B/C1/C2; "
             "never runs a new API evaluation, correction or generation."
         )
         self.candidate_saved_review_button.clicked.connect(
@@ -1676,7 +1700,8 @@ def install_visual_candidate_quality_review() -> None:
         self.candidate_correction_button = QPushButton("Correct From Saved Review…")
         self.candidate_correction_button.setObjectName("correctFromSavedCandidateReview")
         self.candidate_correction_button.setToolTip(
-            "Reopen the latest persisted semantic review; no new Terra request"
+            "B.5.26 local Visual Candidates only: reopen the latest persisted semantic "
+            "review; no new Terra request"
         )
         self.candidate_correction_button.clicked.connect(lambda: _correct_from_saved_report(self))
         self.layout().insertWidget(4, self.candidate_correction_button)
@@ -1685,7 +1710,8 @@ def install_visual_candidate_quality_review() -> None:
         )
         self.candidate_human_correction_button.setObjectName("recordHumanCorrectionFromSavedReview")
         self.candidate_human_correction_button.setToolTip(
-            "Use saved semantic evidence, no repeat OpenAI charge; "
+            "B.5.26 local Visual Candidates only: use saved semantic evidence, no repeat "
+            "OpenAI charge; "
             "record a separately attributable correction finding."
         )
         self.candidate_human_correction_button.clicked.connect(
