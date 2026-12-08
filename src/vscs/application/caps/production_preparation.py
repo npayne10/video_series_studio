@@ -233,7 +233,9 @@ class ProductionPreparationService:
                 "AP1-scoped-visual-v1",
                 snapshot.story_id,
                 snapshot.episode_id,
-                dict(snapshot.shot_scope_fingerprints).get(requirement.shot_id, snapshot.fingerprint),
+                dict(snapshot.shot_scope_fingerprints).get(
+                    requirement.shot_id, snapshot.fingerprint
+                ),
                 fields,
                 evidence,
                 [
@@ -303,7 +305,9 @@ class ProductionPreparationService:
                 continue
             if self._master(references, entry.review.asset_id) != entry.master:
                 reason = "MASTER authority, identity, version or image hash changed."
-            elif self._scope_fingerprint(snapshot, planning, requirement) != entry.scope_fingerprint:
+            elif (
+                self._scope_fingerprint(snapshot, planning, requirement) != entry.scope_fingerprint
+            ):
                 reason = "Shot, classification or viewpoint evidence changed."
             else:
                 try:
@@ -348,7 +352,9 @@ class ProductionPreparationService:
                         continue
                     self._scoped_entry(snapshot, planning, references, review)
                     valid[key] = review
-                    notices.append((key, "Previous MASTER review retained: exact evidence verified."))
+                    notices.append(
+                        (key, "Previous MASTER review retained: exact evidence verified.")
+                    )
         return (
             CinematicReviewFile(
                 reference_report_fingerprint=references.fingerprint, reviews=tuple(valid.values())
@@ -407,7 +413,9 @@ class ProductionPreparationService:
             self.references,
         )
         history = self._load_history(snapshot)
-        visual, notices = self._load_visual(snapshot, planning, classifications, references, history)
+        visual, notices = self._load_visual(
+            snapshot, planning, classifications, references, history
+        )
         cinematic = assess_cinematic(references, visual if visual.reviews else None)
         durations = {
             shot_id: plan.target_runtime_seconds
