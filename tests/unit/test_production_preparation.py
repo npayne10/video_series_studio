@@ -703,7 +703,7 @@ def test_exact_legacy_master_recovery_keeps_current_view_review(tmp_path):
     current_before = current_file.read_bytes()
     recovered = service.assess("story", "episode")
     assert _actions(recovered) == {"master": WorkAction.REUSE, "front-left": WorkAction.REUSE}
-    assert set(item.reference_id for item in recovered.visual_reviews.reviews) == {"master", "view"}
+    assert {item.reference_id for item in recovered.visual_reviews.reviews} == {"master", "view"}
     saved = service.save_visual(recovered, front_review)
     assert _actions(saved) == _actions(recovered)
     assert len(saved.visual_history.entries) == 2

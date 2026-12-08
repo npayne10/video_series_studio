@@ -233,9 +233,7 @@ class ProductionPreparationService:
                 "AP1-scoped-visual-v1",
                 snapshot.story_id,
                 snapshot.episode_id,
-                dict(snapshot.shot_scope_fingerprints).get(
-                    requirement.shot_id, snapshot.fingerprint
-                ),
+                dict(snapshot.shot_scope_fingerprints).get(requirement.shot_id, snapshot.fingerprint),
                 fields,
                 evidence,
                 [
