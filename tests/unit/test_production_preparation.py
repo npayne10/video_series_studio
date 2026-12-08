@@ -507,3 +507,59 @@ def test_unsupported_quote_preserves_partial_proposal_and_cache(tmp_path):
     )
     assert reviewed.priorities.items[0].action is WorkAction.REVIEW
     assert not reviewed.priorities.execution_authorized
+
+
+def test_shot_view_generation_binds_current_requirement_and_requires_consent(
+    qtbot, tmp_path, monkeypatch
+):
+    service, shots, _, _ = fixture(tmp_path)
+    action = "From a three-quarter front-left view, the camera advances towards the console."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = classify(service, service.assess("story", "episode"))
+    current = service.save_view(
+        current,
+        ViewRequest(
+            "asset",
+            "shot",
+            CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies directly to the visible console.",
+            "front-left",
+        ),
+    )
+    item = next(item for item in current.priorities.items if item.orientation == "front-left")
+    generator = MagicMock()
+    generator.name = "test-generator"
+    generation = MagicMock(return_value=(2,))
+    monkeypatch.setattr(
+        "vscs.application.caps.production_preparation.DerivedReferenceGenerationService.generate",
+        generation,
+    )
+    assert service.generate_shot_view(current, item, generator, "operator") == (2,)
+    args = generation.call_args
+    assert args.args == ("asset", (CanonicalReferenceView.PRIMARY_THREE_QUARTER,))
+    assert args.kwargs["orientation"] == "front-left"
+    assert args.kwargs["expected_master"] == ("master", current.references.coverage[0].sha256)
+    assert args.kwargs["shot_scope"] == ("shot", current.references.fingerprint)
+    with pytest.raises(ValueError, match="current unresolved"):
+        service.generate_shot_view(
+            current, replace(item, orientation="front-right"), generator, "operator"
+        )
+    generation.assert_called_once()
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    dialog.reviewer.setText("operator")
+    row = next(
+        i for i, work in enumerate(current.priorities.items) if work.orientation == "front-left"
+    )
+    dialog.table.selectRow(row)
+    assert dialog.shot_view_button.isEnabled()
+    submit = MagicMock()
+    monkeypatch.setattr(service, "generate_shot_view", submit)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    dialog.shot_view_button.click()
+    submit.assert_not_called()
