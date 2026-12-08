@@ -234,14 +234,18 @@ class DerivedReferenceGenerationService:
 
         if orientation:
             if normalized_views != (CanonicalReferenceView.PRIMARY_THREE_QUARTER,):
-                raise DerivedReferenceGenerationError("Select one three-quarter view for orientation")
+                raise DerivedReferenceGenerationError(
+                    "Select one three-quarter view for orientation"
+                )
             self._orientation_prompt(orientation)
             if expected_master is None or assert_source_current is None or shot_scope is None:
                 raise DerivedReferenceGenerationError(
                     "Oriented generation requires reviewed shot evidence"
                 )
             if not all(shot_scope):
-                raise DerivedReferenceGenerationError("Shot identity and evidence fingerprint required")
+                raise DerivedReferenceGenerationError(
+                    "Shot identity and evidence fingerprint required"
+                )
             assert_source_current()
         provider = self.providers.require(provider_name)
         if orientation and not provider.production_capable:
@@ -339,7 +343,9 @@ class DerivedReferenceGenerationService:
                         for entry in current_entries
                     )
                 ):
-                    raise DerivedReferenceGenerationError("Source or target changed during generation")
+                    raise DerivedReferenceGenerationError(
+                        "Source or target changed during generation"
+                    )
             suffix = Path(generated.filename).suffix or ".png"
             destination = self._destination(image_root, view, suffix)
             destination.write_bytes(generated.content)
