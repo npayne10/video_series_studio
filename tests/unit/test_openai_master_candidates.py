@@ -1,6 +1,7 @@
 """Mocked candidate generation and immutable attempt boundaries; no paid API."""
 
 import base64
+import stat
 from dataclasses import replace
 from io import BytesIO
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from vscs.application.caps.openai_master_candidates import (
     ImageSettings,
     MasterCandidateService,
     MasterImageRequest,
+    _release_attempt_lock,
     image_format,
 )
 from vscs.application.caps.openai_master_preparation import MasterPreparation
@@ -209,3 +211,46 @@ def test_regeneration_requires_rejected_review_and_fresh_consent(tmp_path):
     assert original.read_bytes() == second_path.read_bytes() == png()
     assert reviews.reopen(prepared, first.attempt_id) == review
     assert provider.generate.call_count == 2
+
+
+def test_readonly_attempt_lock_cleanup_is_limited_to_the_empty_lock():
+    lock = Mock()
+    lock.is_symlink.return_value = False
+    lock.is_junction.return_value = False
+    lock.is_dir.return_value = True
+    lock.iterdir.return_value = iter(())
+    lock.stat.return_value = SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_READONLY)
+    lock.rmdir.side_effect = [PermissionError("read-only lock"), None]
+
+    _release_attempt_lock(lock)
+
+    lock.chmod.assert_called_once_with(stat.S_IREAD | stat.S_IWRITE)
+    assert lock.rmdir.call_count == 2
+
+
+def test_attempt_lock_cleanup_preserves_nonempty_directory(tmp_path):
+    lock = tmp_path / ".active-attempt"
+    lock.mkdir()
+    evidence = lock / "unexpected.txt"
+    evidence.write_text("preserve", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="empty ordinary directory"):
+        _release_attempt_lock(lock)
+
+    assert evidence.read_text(encoding="utf-8") == "preserve"
+
+
+def test_attempt_lock_cleanup_does_not_bypass_unrelated_access_error():
+    lock = Mock()
+    lock.is_symlink.return_value = False
+    lock.is_junction.return_value = False
+    lock.is_dir.return_value = True
+    lock.iterdir.return_value = iter(())
+    lock.stat.return_value = SimpleNamespace(st_file_attributes=0)
+    lock.rmdir.side_effect = PermissionError("unrelated access denial")
+
+    with pytest.raises(PermissionError, match="unrelated access denial"):
+        _release_attempt_lock(lock)
+
+    lock.chmod.assert_not_called()
+    lock.rmdir.assert_called_once()
