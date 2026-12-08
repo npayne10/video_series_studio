@@ -223,6 +223,7 @@ class DerivedReferenceGenerationService:
         orientation: str = "",
         expected_master: tuple[str, str] | None = None,
         assert_source_current: Callable[[], None] | None = None,
+        shot_scope: tuple[str, str] | None = None,
     ) -> tuple[int, ...]:
         """Generate selected views and register every output as a derived Candidate."""
         normalized_views = tuple(dict.fromkeys(views))
@@ -235,12 +236,18 @@ class DerivedReferenceGenerationService:
             if normalized_views != (CanonicalReferenceView.PRIMARY_THREE_QUARTER,):
                 raise DerivedReferenceGenerationError("Select one three-quarter view for orientation")
             self._orientation_prompt(orientation)
-            if expected_master is None or assert_source_current is None:
-                raise DerivedReferenceGenerationError("Oriented generation requires reviewed shot evidence")
+            if expected_master is None or assert_source_current is None or shot_scope is None:
+                raise DerivedReferenceGenerationError(
+                    "Oriented generation requires reviewed shot evidence"
+                )
+            if not all(shot_scope):
+                raise DerivedReferenceGenerationError("Shot identity and evidence fingerprint required")
             assert_source_current()
         provider = self.providers.require(provider_name)
         if orientation and not provider.production_capable:
-            raise DerivedReferenceGenerationError("Oriented production view requires a real image provider")
+            raise DerivedReferenceGenerationError(
+                "Oriented production view requires a real image provider"
+            )
         cap = self.references.caps.get(asset_id)
         project, entries, master, master_record, master_path = self._resolve_locked_master(asset_id)
 
@@ -355,6 +362,8 @@ class DerivedReferenceGenerationService:
                         f"View: {view.value}\n"
                         f"Requested orientation: {orientation or 'unspecified'}\n"
                         f"MASTER SHA-256: {master_hash or 'not recorded'}\n"
+                        f"Shot scope: {shot_scope[0] if shot_scope else 'category template'}\n"
+                        f"Reviewed evidence: {shot_scope[1] if shot_scope else 'not applicable'}\n"
                         f"Supersedes reference: {predecessor.reference_id if predecessor else 'none'}\n"
                         f"Previous image SHA-256: {predecessor_hash or 'none'}\n"
                         f"Seed: {generated.seed}\n"
@@ -376,7 +385,9 @@ class DerivedReferenceGenerationService:
                 generator=generated.provider_name,
                 orientation=orientation,
                 actor=actor,
-                note=f"Generated {view.value} from locked MASTER {master.reference_id}",
+                note=(
+                    f"Generated {orientation or view.value} from locked MASTER {master.reference_id}"
+                ),
             )
             created_ids.append(reference.id)
             if progress_callback is not None:
