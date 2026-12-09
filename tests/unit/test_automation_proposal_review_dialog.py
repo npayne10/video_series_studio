@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from types import SimpleNamespace
 from typing import cast
+
+from PySide6.QtWidgets import QMessageBox
 
 from vscs.application.automation import (
     AutomationProposal,
@@ -152,3 +156,40 @@ def test_proposal_review_dialog_filters_other_story_revisions(qtbot) -> None:
     assert dialog.tree.topLevelItemCount() == 1
     assert "Current" in dialog.tree.topLevelItem(0).text(0)
     assert "Stale" not in dialog.tree.topLevelItem(0).text(0)
+
+
+def test_review_dialog_repairs_silent_proposal_offline(qtbot, tmp_path, monkeypatch) -> None:
+    store = AutomationProposalService(SimpleNamespace(project_directory=tmp_path))
+    target = "EP-001-SC-001-SHT-001"
+    shot = store.save(
+        _proposal("AUT-SHOT-001", AutomationProposalType.SHOT, target, {"dialogue_requirement": ""})
+    )
+    performance = store.save(
+        replace(
+            _proposal(
+                "AUT-PERFORMANCE-001",
+                AutomationProposalType.ACTION_PERFORMANCE,
+                target,
+                {"spoken_content": "No dialogue or spoken content.", "timing_notes": "15 seconds"},
+            ),
+            metadata={"parent_shot_proposal_id": shot.proposal_id},
+        )
+    )
+    dialog = AutomationProposalReviewDialog(store, story_id="STORY-001", source_revision="rev-1")
+    qtbot.addWidget(dialog)
+    dialog.refresh(selected_proposal_id=performance.proposal_id)
+    assert not dialog.normalize_speech_button.isHidden()
+    dialog.reviewer_edit.setText("Neill")
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.No)
+    dialog.normalize_speech_button.click()
+    assert store.proposal(performance.proposal_id) == performance
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
+    dialog.normalize_speech_button.click()
+    corrected = store.proposal(performance.proposal_id)
+    assert corrected is not None
+    assert corrected.payload["spoken_content"] == ""
+    assert corrected.payload["timing_notes"] == "15 seconds"
+    assert corrected.status == performance.status
+    assert corrected.metadata["no_speech_normalized_by"] == "Neill"
+    assert '"spoken_content": ""' in dialog.details.toPlainText()
+    assert dialog.normalize_speech_button.isHidden()
