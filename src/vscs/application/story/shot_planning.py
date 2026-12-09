@@ -13,6 +13,7 @@ from typing import Any
 
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.application.shots import ProductionShot, ShotPlanningService
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 
 from .iterative_scene_planning import IterativeScenePlanningService
 from .scene_planning import ScenePlan, ScenePlanStatus
@@ -117,10 +118,13 @@ class GovernedShotPlanningService:
         projects: ProjectService,
         scenes: IterativeScenePlanningService,
         legacy_shots: ShotPlanningService,
+        *,
+        hardware_observation: HardwareObservationService | None = None,
     ) -> None:
         self.projects = projects
         self.scenes = scenes
         self.legacy_shots = legacy_shots
+        self.hardware_observation = hardware_observation
 
     @property
     def planning_file(self) -> Path:
@@ -152,6 +156,12 @@ class GovernedShotPlanningService:
             "validation_status": "conservative-safe-default",
             "source": "phase-20.18.2-safe-default",
         }
+
+    def observed_hardware_label(self) -> str:
+        """Report current machine observations independently of provider authority."""
+        if self.hardware_observation is None:
+            return "Graphics hardware observation unavailable."
+        return self.hardware_observation.label()
 
     def governed_shot_limit_seconds(self) -> int:
         """Return the provider-neutral cinematic Shot ceiling used by planning."""
@@ -202,10 +212,7 @@ class GovernedShotPlanningService:
                 f"requires {scene.target_runtime_seconds}s"
             )
 
-        capability = self.hardware_capability()
-        gpu = str(capability.get("gpu_name") or "Unknown GPU")
-        vram = capability.get("vram_class_gb")
-        hardware_label = f"{gpu} / {vram} GB" if vram is not None else gpu
+        hardware_label = self.observed_hardware_label()
         return HardwareAwareShotReplanProposal(
             scene_id=scene.scene_id,
             hardware_label=hardware_label,

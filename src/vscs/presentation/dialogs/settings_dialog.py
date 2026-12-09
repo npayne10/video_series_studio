@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,6 +28,7 @@ from vscs.infrastructure.ai import AICredentialStore, CredentialStorageError
 from vscs.infrastructure.ai.openai_provider import OpenAICAPGenerationProvider
 from vscs.infrastructure.ai.provider import AIProviderError
 from vscs.infrastructure.configuration import AIProvider, ConfigurationService, Theme
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 
 
 class _OpenAIModelDiscovery(QThread):
@@ -56,9 +57,12 @@ class SettingsDialog(QDialog):
         self,
         configuration: ConfigurationService,
         parent: QWidget | None = None,
+        *,
+        hardware_observation: HardwareObservationService | None = None,
     ) -> None:
         super().__init__(parent)
         self.configuration = configuration
+        self.hardware_observation = hardware_observation
         self.credentials = AICredentialStore()
         self.setWindowTitle("VSCS Settings")
         self.setMinimumWidth(560)
@@ -117,6 +121,20 @@ class SettingsDialog(QDialog):
         renderer_form.addRow("", renderer_note)
         renderer_group = QGroupBox("Production Renderer")
         renderer_group.setLayout(renderer_form)
+
+        self.hardware_status = QLabel()
+        self.hardware_status.setObjectName("graphicsHardwareStatus")
+        self.hardware_status.setWordWrap(True)
+        self.refresh_hardware_button = QPushButton("Refresh Hardware", self)
+        self.refresh_hardware_button.setObjectName("refreshGraphicsHardware")
+        self.refresh_hardware_button.clicked.connect(self._refresh_hardware)
+        renderer_form.addRow("Graphics hardware", self.hardware_status)
+        renderer_form.addRow("", self.refresh_hardware_button)
+        self._hardware_timer = QTimer(self)
+        self._hardware_timer.timeout.connect(self._update_hardware_status)
+        self._hardware_timer.start(500)
+        self.finished.connect(self._hardware_timer.stop)
+        self._update_hardware_status()
 
         self.ai_provider = QComboBox()
         for provider in AIProvider:
@@ -212,6 +230,18 @@ class SettingsDialog(QDialog):
 
         self._refresh_openai_key_status()
         self._update_ai_controls()
+
+    def _refresh_hardware(self) -> None:
+        if self.hardware_observation is not None:
+            self.hardware_observation.request_refresh()
+        self._update_hardware_status()
+
+    def _update_hardware_status(self) -> None:
+        service = self.hardware_observation
+        self.hardware_status.setText(
+            service.label() if service is not None else "Graphics hardware observation unavailable."
+        )
+        self.refresh_hardware_button.setEnabled(service is not None and not service.is_refreshing())
 
     def _browse_comfyui_output_directory(self) -> None:
         current = self.comfyui_output_directory.text().strip()

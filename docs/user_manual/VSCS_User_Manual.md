@@ -244,6 +244,12 @@ Do not treat a green test fixture as proof of real-project production readiness.
 
 Current left sidebar groups include **Story** (Workspace / Story Definition, Automation and related planning), **Canonical Library**, **Assets**, **Canonical Profiles**, **Behaviour Profiles**, **Production Planning**, **Production Execution**, **Generated Media**, **Provider Validation**, **Episode Assembly**, and **Post-Production**. Other commands exist and change with development; sections below mark the current validation level.
 
+### Graphics hardware detection (AP2)
+
+VSCS initiates a read-only graphics inventory on desktop startup. Open **Settings → Production Renderer → Graphics hardware** to see the local NVIDIA inventory (from `nvidia-smi`) and the GPU(s) advertised by the configured ComfyUI endpoint (GET `/system_stats`). **Refresh Hardware** repeats the observation in the background. Start ComfyUI first if its endpoint was initially unavailable. The label includes model, total/free VRAM in GiB where reported and the UTC observation time. Missing or disabled sources explicitly report unavailable/unknown; no assumed 8 GB device is presented as detected hardware. ComfyUI may be remote or use a different GPU, so the two inventories remain separately labelled. Free VRAM is a sample, not an allocation guarantee.
+
+The Shot Planner displays the same machine observation, including in new projects. Its 20-second provider-neutral cinematic ceiling is unchanged. This diagnostic does not write project authority, approve provider duration, reserve a job, allocate VRAM, generate media, or replace provider-specific execution preflight. Refresh before execution qualification and verify the chosen provider's actual readiness separately.
+
 ## 3. Story definition and analysis — operator verified
 
 ### 3.1 Create or import the Story

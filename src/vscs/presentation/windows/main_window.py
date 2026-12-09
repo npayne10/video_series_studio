@@ -41,6 +41,7 @@ from vscs.application.story import (
     ScenePlanningService,
 )
 from vscs.infrastructure.configuration import ConfigurationService
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 from vscs.infrastructure.generated_media import (
     JsonGeneratedMediaRepository,
     JsonGeneratedMediaSelectionRepository,
@@ -468,7 +469,11 @@ class MainWindow(QMainWindow):
         self._production_execution_ui = None
 
     def _show_settings_dialog(self) -> None:
-        dialog = SettingsDialog(self.configuration, self)
+        dialog = SettingsDialog(
+            self.configuration,
+            self,
+            hardware_observation=self.services.get(HardwareObservationService),
+        )
         if dialog.exec():
             self._reset_production_execution()
             self.production_execution_workspace.refresh()

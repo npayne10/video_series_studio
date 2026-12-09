@@ -50,7 +50,7 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 
 ## 2. Current position and next action
 
-**Current position: AP1 practical first-MASTER qualification PASS (2026-12-08); AP2 — Executable Shot next, starting W2.7.2.** Owner evidence confirms the governed first-MASTER and shot-specific derived workflow, selective review invalidation and protected MASTER bytes. Do not confuse this scoped qualification with completion of all Issue #61/#67 capabilities. MASTER replacement, interrupted-approval recovery, live cache evidence and deferred enhancements remain outstanding where applicable. Actual Asset Resolver and video execution readiness remain unverified; GPU HOLD.
+**Current position: AP1 practical first-MASTER qualification PASS (2026-12-08); AP2 — Executable Shot active, W2.7.2.** Owner evidence confirms the governed first-MASTER and shot-specific derived workflow, selective review invalidation and protected MASTER bytes. Do not confuse this scoped qualification with completion of all Issue #61/#67 capabilities. MASTER replacement, interrupted-approval recovery, live cache evidence and deferred enhancements remain outstanding where applicable. Actual Asset Resolver and video execution readiness remain unverified; GPU HOLD.
 
 | AP1 qualification item | Verified evidence (2026-12-08) |
 |---|---|
@@ -62,7 +62,7 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 | Protected MASTER SHA-256 | Operator PowerShell comparison PASS: expected and actual `f3c1dd0eaa052b740b21829bd32d86528cd835a2f5e5c55b749af7ad5d382bc3` |
 | Application CI | [Run 48133689786](https://github.com/npayne10/video_series_studio/actions/runs/48133689786), HEAD `1fb75f398dd39c3cd6c617758d5d059a70d6e8e5`: 3,289 tests passed; Ruff lint/format and mypy passed |
 | Windows | 3,287 passed, 2 expected symlink skips, 1 existing Pydantic warning, 43.97 s; Ruff lint/format (1,835 files) and mypy (756 files) passed |
-| Next gate | W2.7.2-01: verify approved Story and persisted Ready Episode/Scene/Shot; then actual CAP/Asset authority, bindings and specialist planning. No additional reference generation required for the qualified shot unless evidence changes. No new GPU/paid authorization. |
+| Next gate | 2026-12-09: current Ready Scene and Ready 15-second Shot, full 15-second scene allocation verified; Asset Resolver shows 1 declared, 0 production-ready, CAP-PRP-001 Partial/Draft. Current resolution: Asset not approved for production use; CAP not approved. Complete reviewed CAP knowledge, approvals and binding readiness; no additional references required absent new evidence. No GPU/paid authorization. |
 
 ### Prior W2.7.1 qualification baseline (2026-12-07; separate project)
 
@@ -91,7 +91,8 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 4. **COMPLETE W2.7.1-06 (functional worklist acceptance):** operator supplied final screenshot in response to refresh/reopen request; all six rows P4 and four saved visual reviews, no coverage warnings. No further reference refinement needed for the shot. Separate explicit reopen sequence and protected-file SHA comparison not supplied; retain this limitation for consolidated verification (W0.2/W2.6-Q2).
 5. **COMPLETE — owner approved W2.7.1 → W2.7.1A (Issue #67) → W2.7.2.** Implement governed offline preparation, provider/consent, candidate persistence and separate approval before progressing. Any change to this approved order requires a recorded owner decision. W2.7.2–3 must complete actual Asset Resolver, specialist planning, package, task, keyframe and provider gates using the Runbook. W2.7.4 requires separate one-job consent.
 6. **COMPLETE — AP1 practical first-MASTER qualification:** operator provided consolidated Windows regression, P4 restoration and exact protected MASTER SHA-256 match on 2026-12-08. Outstanding live cache/replacement/recovery evidence is retained, not silently marked complete.
-7. **NEXT — AP2 / W2.7.2-01:** verify actual approved Story and Ready Episode/Scene/Shot, followed by W2.7.2-02–08. Continue using the Runbook; no GPU/paid submission without separate consent.
+7. **ACTIVE — AP2 / W2.7.2-01–04:** operator screenshot confirms Ready/current Scene and Ready Shot at 15 seconds; verify any remaining Story/Episode authority, complete CAP/Asset approval and binding readiness.
+8. **Owner-approved AP2 targeted correction (2026-12-09):** centralised machine GPU observation before video execution qualification. Implement read-only NVIDIA and configured ComfyUI inventories, background desktop startup detection, Settings refresh and shared Shot Planner display; CI and Windows live observation required. Keep historical LTX-specific capability authority and cinematic planning duration unchanged. Do not launch GPU or paid generation.
 
 ### W2.7.1 live requirement ledger (2026-12-07 consolidated qualification)
 
@@ -183,6 +184,7 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 - [ ] W2.7.2-02 Complete reviewed CAP knowledge, Visual Identity, Production Notes, Facts, Capabilities, Constraints for visible assets; preserve deferred facts.
 - [ ] W2.7.2-03 Verify actual approved Asset + CAP + required reference authority; use explicit cinematic binding opt-in only where warranted; retain two reviewed nonvisual scopes.
 - [ ] W2.7.2-04 Mark eligible visible Asset Resolver bindings Ready; record fresh counts, no unresolved/Draft/stale visible dependencies.
+- [ ] AP2-HW Centralised hardware observation implementation and exact-head CI; Windows Settings/Shot Planner observation and provider-specific preflight qualification pending. No production authority conferred.
 - [ ] W2.7.2-05 Camera Planner Ready/current (framing, movement, lens, focus, continuity).
 - [ ] W2.7.2-06 Lighting Planner Ready/current.
 - [ ] W2.7.2-07 Environment Planner Ready/current.
@@ -468,4 +470,4 @@ When new chats begin, reference this file first. On accepted completion, tick on
 - [Issue #67 MASTER generation specification](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md) — approved target, implementation pending.
 - [W2.6.5 workflow integration](../Issue61_W2.6.5_Production_Workflow_Integration.md), [W2.6.6 automation](../Issue61_W2.6.6_End_To_End_Production_Acceptance.md), [W2.6.6A context](../Issue61_W2.6.6A_Context_Aware_Cinematic_Evaluation.md), [W2.6.6B configuration](../Issue61_W2.6.6B_Centralised_AI_Configuration.md), [W2.6.6C quotation validation](../Issue61_W2.6.6C_Resilient_Visual_Quotation_Validation.md) — implementation and qualification details.
 
-**Next update trigger:** W2.7.2-01 approved Story and persisted Ready Episode/Scene/Shot verification, then actual CAP/Asset Resolver and specialist planning qualification. AP1 practical first-MASTER evidence is complete; retain deferred enhancements and outstanding replacement/recovery/cache requirements. No paid/GPU call is authorized by this register.
+**Next update trigger:** exact-head CI and live Windows AP2 hardware observation; W2.7.2-02–04 CAP/Asset approval and binding readiness, then specialist planning qualification. AP1 practical first-MASTER evidence is complete; retain deferred enhancements and outstanding replacement/recovery/cache requirements. No paid/GPU call is authorized by this register.
