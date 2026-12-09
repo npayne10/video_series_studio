@@ -180,6 +180,8 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 
 #### W2.7.2 — Integrated production readiness (after W2.7.1)
 
+**AP2-SPEC (2026-12-09):** Operator qualification reproduced a generic Camera Draft after accepted proposal compilation. The authoritative compilation map translates automation `SC` target IDs into governed `SCN` Shot IDs; all five specialist lookups must use that map, Story revision and project scope. Existing drafts remain untouched; re-create the unapproved Camera Draft and verify accepted values before marking Ready. Continuity keeps governed package identities, asset state and conflicts rather than overwriting them with proposal snapshots. Live specialist qualification pending; no provider submission authorized.
+
 **AP2-PERF (2026-12-09):** Correct explicit no-speech placeholders in Performance proposals for Shots with an empty dialogue requirement. Existing current Proposed records can be repaired offline with operator confirmation and original text retained in metadata; review and acceptance remain independent. Genuine dialogue is preserved. Live operator qualification pending; no provider or GPU execution authorized.
 
 - [ ] W2.7.2-01 Verify current approved Story and persisted Ready Episode/Scene/Shot, correct duration/continuity and source revisions; accepted proposals actually compiled.

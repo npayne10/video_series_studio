@@ -348,6 +348,8 @@ Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001` (Portable Diagnostic 
 - **Resolve Assets…**: proposed canonical-entity/asset matches; the UI says no canonical authority was created.
 - **Performance Proposals…**: proposed action/dialogue/performance; not an approved or Ready performance plan.
 
+  Accepted specialist proposals are resolved using the persisted structural compilation authority map, not by assuming that automation and governed Shot identifiers match. Create Suggested Draft in the corresponding governed planner; existing drafts and Ready authority are never automatically overwritten. Verify the accepted content and the governed prerequisite gates before marking Ready. Continuity annotations do not overwrite governed package identities, asset-state conflicts or environment authority.
+
   For a Shot explicitly requiring no dialogue, `spoken_content` must be empty rather than a phrase describing silence. When an existing Proposed Performance record contains a recognized silence placeholder, select it in **Review Proposals**, enter the reviewer name, and click **Normalize No Speech (Offline)…**. Confirm the repair, verify the empty field and retained original in metadata, then independently mark Reviewed and Accept. This does not regenerate proposals, create governed plans, or submit any provider job.
 - **Environment Proposals…**: preserves unknown physics fields as unspecified; does not create a Ready Environment Plan.
 - **Camera & Lighting Proposals…**: suggested camera and lighting; not governed final plans.

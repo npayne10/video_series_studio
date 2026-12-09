@@ -30,6 +30,8 @@
 
 ## A. Start a real Episode
 
+**AP2 specialist integration:** After accepting proposals and compiling the structure, create suggested specialist drafts from the governed Shot. The compilation authority map links automation targets to their governed Shot IDs. An existing draft is not automatically replaced; inspect it, and only discard an unapproved obsolete test draft with operator confirmation before creating a new suggested draft. Verify transferred fields and current dependencies before Mark Ready. Continuity retains the governed package identities and asset-state checks. No new AI request is required.
+
 **AP2 Performance review:** A silent Shot must carry empty `spoken_content`. For an existing Proposed explicit no-dialogue placeholder backed by the current Shot, use **Normalize No Speech (Offline)…** in Automation Proposal Review, enter the operator and confirm. Inspect the corrected proposal before marking Reviewed and Accepting. No regeneration or GPU job is needed.
 
 **AP2 hardware observation:** On desktop startup, VSCS observes local NVIDIA and configured ComfyUI hardware independently of the project. In Settings → Production Renderer, click **Refresh Hardware** after starting ComfyUI; confirm both inventories and observation time. This is read-only and advisory. Unknown hardware does not block provider-neutral planning; verify the selected provider's live execution readiness before any separately authorized generation. Do not re-plan a Ready Shot because its earlier hardware snapshot was absent.

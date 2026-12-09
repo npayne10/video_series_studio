@@ -1,19 +1,30 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from vscs.application.automation import (
+    AutomationProposal,
+    AutomationProposalService,
+    AutomationProposalStatus,
+    AutomationProposalType,
+    AutomationProvenance,
+    AutomationSourceKind,
+)
 from vscs.application.story import (
     AssetBindingStatus,
+    CameraAngle,
     CameraMovement,
     CameraPlanStatus,
     CinematicCoverageRole,
     GovernedCameraPlanningError,
     GovernedCameraPlanningService,
     LensFamily,
+    ScreenDirection,
     ShotAssetBinding,
     ShotAssetVisualScope,
     ShotPlan,
@@ -371,3 +382,73 @@ def test_explicit_reaction_coverage_role_overrides_broad_establishing_words(
     assert plan.movement is CameraMovement.PUSH_IN
     assert plan.lens_family is LensFamily.PORTRAIT
     assert plan.focal_length_mm == 85
+
+
+def test_recreate_camera_draft_consumes_mapped_accepted_proposal(tmp_path: Path) -> None:
+    service, _shots, assets = _service(tmp_path)
+    assets.ready = True
+    target = "EP-001-SCN-001-SHT-001"
+    source = "EP-001-SC-001-SHT-001"
+    initial = service.create_suggested(target)
+    assert initial.shot_size is ShotSize.WIDE
+    store = AutomationProposalService(FakeProjects(tmp_path))  # type: ignore[arg-type]
+    proposal = store.save(
+        AutomationProposal(
+            proposal_id="AUT-CAMERA-INSPECTION",
+            proposal_type=AutomationProposalType.CAMERA,
+            target_id=source,
+            payload={
+                "shot_size": "close_up",
+                "angle": "high",
+                "movement": "push_in",
+                "lens_family": "portrait",
+                "focal_length_mm": 65,
+                "camera_height_m": 0.16,
+                "screen_direction": "neutral",
+                "composition": "Complete enclosure from three-quarter front-left.",
+                "focus_strategy": "Faceplate and enclosure.",
+                "movement_notes": "Slow 15-second approach.",
+                "camera_constraints": ["Do not crop the enclosure."],
+            },
+            provenance=AutomationProvenance(
+                source_kind=AutomationSourceKind.AI_INFERENCE,
+                source_story_id="STORY-001",
+                source_revision="rev-current",
+                source_scope="test",
+                provider="openai",
+                model="test",
+            ),
+            status=AutomationProposalStatus.ACCEPTED,
+            reviewed_by="Neill",
+            accepted_by="Neill",
+        )
+    )
+    (tmp_path / "automation" / "automation_compilation.json").write_text(
+        json.dumps(
+            {
+                "report": {
+                    "story_id": "STORY-001",
+                    "source_revision": "rev-current",
+                    "authority_map": {source: target},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert service.plan(target) == initial
+    assert service.delete(target)
+    draft = service.create_suggested(target)
+    assert draft.shot_id == target
+    assert draft.status is CameraPlanStatus.DRAFT
+    assert draft.shot_size is ShotSize.CLOSE_UP
+    assert draft.angle is CameraAngle.HIGH
+    assert draft.movement is CameraMovement.PUSH_IN
+    assert draft.lens_family is LensFamily.PORTRAIT
+    assert draft.screen_direction is ScreenDirection.NEUTRAL
+    assert draft.focal_length_mm == 65
+    assert draft.camera_height_m == pytest.approx(0.16)
+    assert draft.composition == proposal.payload["composition"]
+    assert draft.camera_constraints == ("Do not crop the enclosure.",)
+    assert service.plan(target) == draft
+    assert service.mark_ready(target).status is CameraPlanStatus.READY
+    assert store.proposal(proposal.proposal_id) == proposal
