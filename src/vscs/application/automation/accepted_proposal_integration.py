@@ -235,10 +235,13 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
         if proposal is None:
             return draft
         payload = proposal.payload
+        spoken = str(payload.get("spoken_content", "")).strip()
+        if _PROPOSALS is not None and _PROPOSALS.needs_no_speech_normalization(proposal):
+            spoken = ""
         return service.save(
             draft.shot_id,
             temporal_narrative=str(payload.get("temporal_narrative", "")).strip(),
-            spoken_content=str(payload.get("spoken_content", "")).strip(),
+            spoken_content=spoken,
             performance_direction=str(payload.get("performance_direction", "")).strip(),
             opening_state=str(payload.get("opening_state", "")).strip(),
             closing_state=str(payload.get("closing_state", "")).strip(),

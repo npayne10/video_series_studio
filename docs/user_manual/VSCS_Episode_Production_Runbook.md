@@ -30,6 +30,8 @@
 
 ## A. Start a real Episode
 
+**AP2 Performance review:** A silent Shot must carry empty `spoken_content`. For an existing Proposed explicit no-dialogue placeholder backed by the current Shot, use **Normalize No Speech (Offline)…** in Automation Proposal Review, enter the operator and confirm. Inspect the corrected proposal before marking Reviewed and Accepting. No regeneration or GPU job is needed.
+
 **AP2 hardware observation:** On desktop startup, VSCS observes local NVIDIA and configured ComfyUI hardware independently of the project. In Settings → Production Renderer, click **Refresh Hardware** after starting ComfyUI; confirm both inventories and observation time. This is read-only and advisory. Unknown hardware does not block provider-neutral planning; verify the selected provider's live execution readiness before any separately authorized generation. Do not re-plan a Ready Shot because its earlier hardware snapshot was absent.
 
 1. Start VSCS and open the intended project. Confirm project path, Story title, Episode ID and whether you are in a disposable test project or genuine production. Preserve existing audit and approved-media history.

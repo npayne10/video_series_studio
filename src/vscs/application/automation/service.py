@@ -17,6 +17,7 @@ from .contracts import (
     AutomationProvenance,
     AutomationSourceKind,
 )
+from .spoken_content import has_no_speech_placeholder
 
 
 class AutomationProposalError(RuntimeError):
@@ -74,6 +75,51 @@ class AutomationProposalService:
         self._write(tuple(proposals.values()))
         return stored
 
+    def needs_no_speech_normalization(self, proposal: AutomationProposal) -> bool:
+        """Return whether current parent evidence identifies a silence placeholder."""
+        parent_id = proposal.metadata.get("parent_shot_proposal_id", "")
+        return bool(parent_id) and has_no_speech_placeholder(proposal, self.proposal(parent_id))
+
+    def normalize_no_speech(
+        self,
+        proposal_id: str,
+        *,
+        story_id: str,
+        source_revision: str,
+        reviewer: str,
+    ) -> AutomationProposal:
+        """Repair a current Proposed silence marker without provider or approval activity."""
+        current = self._require(proposal_id)
+        operator = reviewer.strip()
+        if not operator:
+            raise ValueError("Human operator identity is required")
+        if (
+            current.status is not AutomationProposalStatus.PROPOSED
+            or current.provenance.source_story_id != story_id.strip().upper()
+            or current.provenance.source_revision != source_revision.strip()
+            or not self.needs_no_speech_normalization(current)
+        ):
+            raise AutomationProposalError(
+                "Only a current Proposed performance silence placeholder can be normalized"
+            )
+        return self.save(
+            replace(
+                current,
+                payload={**current.payload, "spoken_content": ""},
+                provenance=replace(
+                    current.provenance,
+                    proposal_version=current.provenance.proposal_version + 1,
+                ),
+                metadata={
+                    **current.metadata,
+                    "no_speech_original": str(current.payload["spoken_content"]),
+                    "no_speech_normalization": "offline operator-confirmed",
+                    "no_speech_normalized_by": operator,
+                    "no_speech_normalized_at": datetime.now(UTC).isoformat(),
+                },
+            )
+        )
+
     def mark_reviewed(
         self,
         proposal_id: str,
@@ -87,6 +133,10 @@ class AutomationProposalService:
             raise ValueError("Human reviewer identity is required")
         if current.status is not AutomationProposalStatus.PROPOSED:
             raise AutomationProposalError("Only Proposed automation can enter human review")
+        if self.needs_no_speech_normalization(current):
+            raise AutomationProposalError(
+                "Normalize the explicit no-speech placeholder before review"
+            )
         updated = replace(
             current,
             status=AutomationProposalStatus.REVIEWED,
@@ -103,6 +153,8 @@ class AutomationProposalService:
             raise ValueError("Human identity is required to accept automation")
         if current.status is not AutomationProposalStatus.REVIEWED or not current.human_reviewed:
             raise AutomationProposalError("Automation must be human-reviewed before acceptance")
+        if self.needs_no_speech_normalization(current):
+            raise AutomationProposalError("Reject and replace the reviewed no-speech placeholder")
         updated = replace(
             current,
             status=AutomationProposalStatus.ACCEPTED,

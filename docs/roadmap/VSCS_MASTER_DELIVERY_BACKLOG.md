@@ -180,6 +180,8 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 
 #### W2.7.2 — Integrated production readiness (after W2.7.1)
 
+**AP2-PERF (2026-12-09):** Correct explicit no-speech placeholders in Performance proposals for Shots with an empty dialogue requirement. Existing current Proposed records can be repaired offline with operator confirmation and original text retained in metadata; review and acceptance remain independent. Genuine dialogue is preserved. Live operator qualification pending; no provider or GPU execution authorized.
+
 - [ ] W2.7.2-01 Verify current approved Story and persisted Ready Episode/Scene/Shot, correct duration/continuity and source revisions; accepted proposals actually compiled.
 - [ ] W2.7.2-02 Complete reviewed CAP knowledge, Visual Identity, Production Notes, Facts, Capabilities, Constraints for visible assets; preserve deferred facts.
 - [ ] W2.7.2-03 Verify actual approved Asset + CAP + required reference authority; use explicit cinematic binding opt-in only where warranted; retain two reviewed nonvisual scopes.
