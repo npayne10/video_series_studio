@@ -13,6 +13,7 @@ from .contracts import (
     AutomationSourceKind,
 )
 from .service import AutomationProposalService
+from .spoken_content import normalize_spoken_content
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +140,17 @@ class ActionPerformanceProposalAutomationService:
             if self._provider.provider_name != "vscs-template"
             else AutomationSourceKind.DETERMINISTIC_RESOLUTION
         )
+        spoken = normalize_spoken_content(
+            draft.spoken_content, shot.payload.get("dialogue_requirement")
+        )
+        metadata = {
+            "phase": "19.5.6",
+            "parent_shot_proposal_id": shot.proposal_id,
+            "source_sha256": sha256(source_text.encode("utf-8")).hexdigest(),
+        }
+        if spoken != draft.spoken_content:
+            metadata["no_speech_original"] = draft.spoken_content
+            metadata["no_speech_normalization"] = "deterministic generation"
         return AutomationProposal(
             proposal_id=f"AUT-ACTION-PERFORMANCE-{digest[:12].upper()}",
             proposal_type=AutomationProposalType.ACTION_PERFORMANCE,
@@ -146,7 +158,7 @@ class ActionPerformanceProposalAutomationService:
             payload={
                 "shot_id": shot.target_id,
                 "temporal_narrative": draft.temporal_narrative,
-                "spoken_content": draft.spoken_content,
+                "spoken_content": spoken,
                 "performance_direction": draft.performance_direction,
                 "opening_state": draft.opening_state,
                 "closing_state": draft.closing_state,
@@ -166,9 +178,5 @@ class ActionPerformanceProposalAutomationService:
                 ),
                 resolution_method="semantic temporal and performance interpretation",
             ),
-            metadata={
-                "phase": "19.5.6",
-                "parent_shot_proposal_id": shot.proposal_id,
-                "source_sha256": sha256(source_text.encode("utf-8")).hexdigest(),
-            },
+            metadata=metadata,
         )

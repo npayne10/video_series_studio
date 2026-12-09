@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,6 +28,7 @@ from vscs.infrastructure.ai import AICredentialStore, CredentialStorageError
 from vscs.infrastructure.ai.openai_provider import OpenAICAPGenerationProvider
 from vscs.infrastructure.ai.provider import AIProviderError
 from vscs.infrastructure.configuration import AIProvider, ConfigurationService, Theme
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 
 
 class _OpenAIModelDiscovery(QThread):
@@ -56,9 +57,12 @@ class SettingsDialog(QDialog):
         self,
         configuration: ConfigurationService,
         parent: QWidget | None = None,
+        *,
+        hardware_observation: HardwareObservationService | None = None,
     ) -> None:
         super().__init__(parent)
         self.configuration = configuration
+        self.hardware_observation = hardware_observation
         self.credentials = AICredentialStore()
         self.setWindowTitle("VSCS Settings")
         self.setMinimumWidth(560)
@@ -118,6 +122,20 @@ class SettingsDialog(QDialog):
         renderer_group = QGroupBox("Production Renderer")
         renderer_group.setLayout(renderer_form)
 
+        self.hardware_status = QLabel()
+        self.hardware_status.setObjectName("graphicsHardwareStatus")
+        self.hardware_status.setWordWrap(True)
+        self.refresh_hardware_button = QPushButton("Refresh Hardware", self)
+        self.refresh_hardware_button.setObjectName("refreshGraphicsHardware")
+        self.refresh_hardware_button.clicked.connect(self._refresh_hardware)
+        renderer_form.addRow("Graphics hardware", self.hardware_status)
+        renderer_form.addRow("", self.refresh_hardware_button)
+        self._hardware_timer = QTimer(self)
+        self._hardware_timer.timeout.connect(self._update_hardware_status)
+        self._hardware_timer.start(500)
+        self.finished.connect(self._hardware_timer.stop)
+        self._update_hardware_status()
+
         self.ai_provider = QComboBox()
         for provider in AIProvider:
             self.ai_provider.addItem(provider.value.title(), provider)
@@ -143,6 +161,26 @@ class SettingsDialog(QDialog):
         )
         self.openai_model_status.setWordWrap(True)
         self._model_discovery: _OpenAIModelDiscovery | None = None
+        self.openai_image_model = QComboBox()
+        self.openai_image_model.setObjectName("openaiImageModel")
+        self.openai_image_model.setEditable(True)
+        self.openai_image_model.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.openai_image_model.addItem("")
+        self.openai_image_model.setCurrentText(configuration.settings.ai.openai_image_model)
+        image_editor = self.openai_image_model.lineEdit()
+        assert image_editor is not None
+        image_editor.setPlaceholderText("Exact Images API model ID (empty disables)")
+        self.openai_image_model.setToolTip(
+            "Refresh Models lists API-visible GPT Image model IDs by name. "
+            "Manual entry remains available; clear to disable. "
+            "Visibility does not guarantee Images API compatibility."
+        )
+        self.openai_image_quality = QComboBox()
+        self.openai_image_quality.addItems(["low", "medium", "high"])
+        self.openai_image_quality.setCurrentText(configuration.settings.ai.openai_image_quality)
+        self.openai_master_attempts = QSpinBox()
+        self.openai_master_attempts.setRange(1, 5)
+        self.openai_master_attempts.setValue(configuration.settings.ai.openai_master_max_attempts)
         self.openai_key_status = QLabel()
         self.set_openai_key_button = QPushButton("Set / Change API Key…")
         self.remove_openai_key_button = QPushButton("Remove API Key")
@@ -169,6 +207,9 @@ class SettingsDialog(QDialog):
         model_row.addWidget(self.refresh_openai_models_button)
         ai_form.addRow("OpenAI model", model_row)
         ai_form.addRow("", self.openai_model_status)
+        ai_form.addRow("OpenAI image model", self.openai_image_model)
+        ai_form.addRow("MASTER image quality", self.openai_image_quality)
+        ai_form.addRow("MASTER attempt limit per asset", self.openai_master_attempts)
         ai_form.addRow("OpenAI API key", api_key_layout)
         ai_form.addRow("", self.test_openai_button)
         ai_group = QGroupBox("AI Generation")
@@ -189,6 +230,18 @@ class SettingsDialog(QDialog):
 
         self._refresh_openai_key_status()
         self._update_ai_controls()
+
+    def _refresh_hardware(self) -> None:
+        if self.hardware_observation is not None:
+            self.hardware_observation.request_refresh()
+        self._update_hardware_status()
+
+    def _update_hardware_status(self) -> None:
+        service = self.hardware_observation
+        self.hardware_status.setText(
+            service.label() if service is not None else "Graphics hardware observation unavailable."
+        )
+        self.refresh_hardware_button.setEnabled(service is not None and not service.is_refreshing())
 
     def _browse_comfyui_output_directory(self) -> None:
         current = self.comfyui_output_directory.text().strip()
@@ -217,6 +270,9 @@ class SettingsDialog(QDialog):
     def _update_ai_controls(self) -> None:
         openai_enabled = self.ai_provider.currentData() == AIProvider.OPENAI
         self.openai_model.setEnabled(openai_enabled)
+        self.openai_image_model.setEnabled(openai_enabled)
+        self.openai_image_quality.setEnabled(openai_enabled)
+        self.openai_master_attempts.setEnabled(openai_enabled)
         self.refresh_openai_models_button.setEnabled(
             openai_enabled and self._model_discovery is None
         )
@@ -250,9 +306,19 @@ class SettingsDialog(QDialog):
         self.openai_model.clear()
         self.openai_model.addItems(models)
         self.openai_model.setCurrentText(current)
+        current_image = self.openai_image_model.currentText()
+        image_models = tuple(
+            model
+            for model in models
+            if model.casefold().startswith(("gpt-image-", "chatgpt-image-"))
+        )
+        self.openai_image_model.clear()
+        self.openai_image_model.addItem("")
+        self.openai_image_model.addItems(image_models)
+        self.openai_image_model.setCurrentText(current_image)
         self.openai_model_status.setText(
-            f"{len(models)} API-visible models loaded. "
-            "Model visibility does not guarantee structured CAP compatibility."
+            f"{len(models)} API-visible models loaded; {len(image_models)} image model IDs. "
+            "Visibility does not guarantee CAP or Images API compatibility."
         )
 
     def _models_failed(self, reason: str) -> None:
@@ -372,6 +438,9 @@ class SettingsDialog(QDialog):
         settings.recent_projects = settings.recent_projects[: settings.maximum_recent_projects]
         settings.ai.provider = self.ai_provider.currentData()
         settings.ai.openai_model = self.openai_model.currentText().strip()
+        settings.ai.openai_image_model = self.openai_image_model.currentText().strip()
+        settings.ai.openai_image_quality = self.openai_image_quality.currentText()
+        settings.ai.openai_master_max_attempts = self.openai_master_attempts.value()
         try:
             self.configuration.save()
         except (CredentialStorageError, ValueError, RuntimeError) as exc:

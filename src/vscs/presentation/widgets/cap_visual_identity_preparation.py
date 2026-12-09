@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
@@ -128,6 +129,14 @@ class VisualIdentityPreparationDialog(QDialog):
         )
         self.generate_button.clicked.connect(self._generate_local)
         layout.addWidget(self.generate_button)
+        self.openai_prepare_button = QPushButton("Prepare OpenAI MASTER Prompt (Offline)…")
+        self.openai_prepare_button.setEnabled(generation_service is not None)
+        self.openai_prepare_button.clicked.connect(self._prepare_openai)
+        layout.addWidget(self.openai_prepare_button)
+        self.openai_workflow_button = QPushButton("OpenAI MASTER Candidate Workflow…")
+        self.openai_workflow_button.setEnabled(generation_service is not None)
+        self.openai_workflow_button.clicked.connect(lambda: self._prepare_openai(workflow=True))
+        layout.addWidget(self.openai_workflow_button)
         note = QLabel(
             "Inspection and prompt preparation are offline, with zero provider calls. "
             "The separate Generate One Local Image Candidate action requires confirmation "
@@ -142,6 +151,63 @@ class VisualIdentityPreparationDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
+
+    def _prepare_openai(self, *, workflow: bool = False) -> None:
+        if self.generation_service is None:
+            return
+        from vscs.application.caps.openai_master_preparation import (
+            OpenAIMasterPreparationService,
+        )
+        from vscs.application.story.lifecycle import StoryStatus
+        from vscs.presentation.dialogs.story_cap_batch_dialog import CAPContextInspectionDialog
+
+        try:
+            service = OpenAIMasterPreparationService(self.generation_service.references)
+            stories = tuple(
+                story
+                for story in service.stories.list_stories()
+                if story.status in {StoryStatus.APPROVED, StoryStatus.LOCKED}
+            )
+            if not stories:
+                raise ValueError("No approved Story available")
+            names = [f"{story.story_id} — {story.title}" for story in stories]
+            choice, ok = QInputDialog.getItem(self, "Approved Story", "Story:", names, 0, False)
+            if not ok:
+                return
+            plan = service.prepare(stories[names.index(choice)].story_id, self.preparation.asset_id)
+            report = (
+                "OFFLINE ONLY — zero provider calls, no approval\n"
+                + ("READY FOR REVIEW" if plan.ready else "BLOCKED")
+                + "\n"
+                + "\n".join(plan.blockers)
+                + "\n\nPrompt:\n"
+                + plan.prompt
+                + "\n\nNegative constraints:\n"
+                + plan.negative_prompt
+                + "\n\nField evidence:\n"
+                + plan.field_evidence
+                + "\n\nRelated locked MASTERs:\n"
+                + "\n".join(f"{ref.reference_id} — {ref.sha256}" for ref in plan.related)
+                + "\n\nPreparation fingerprint: "
+                + plan.fingerprint
+            )
+            CAPContextInspectionDialog(
+                report, self, title="Prepare OpenAI MASTER Prompt (Offline)"
+            ).exec()
+            if workflow and plan.ready:
+                from vscs.application.caps.openai_master_candidates import MasterCandidateService
+                from vscs.presentation.widgets.openai_master_candidate_dialog import (
+                    OpenAIMasterCandidateDialog,
+                )
+
+                candidates = MasterCandidateService(service)
+                request = candidates.prepare(plan.story_id, plan.asset_id)
+                if request.preparation != plan:
+                    raise ValueError("Source changed during prompt inspection; prepare again")
+                if OpenAIMasterCandidateDialog(candidates, request, self).exec():
+                    self.accept()
+        except (OSError, RuntimeError, ValueError) as exc:
+            QMessageBox.warning(self, "OpenAI MASTER preparation", str(exc))
 
     def _generate_local(self) -> None:
         service = self.generation_service

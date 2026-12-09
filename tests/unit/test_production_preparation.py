@@ -1,0 +1,743 @@
+"""Integrated assessment, persistence and operator workspace qualification."""
+
+from dataclasses import replace
+from unittest.mock import MagicMock
+
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QMessageBox
+
+from vscs.application.caps.asset_criticality import AssetUsage
+from vscs.application.caps.correction_prioritisation import Priority, WorkAction
+from vscs.application.caps.production_criticality import CriticalityReview
+from vscs.application.caps.production_preparation import (
+    CacheOnlyProvider,
+    ProductionPreparationService,
+    parse_planning_reviews,
+)
+from vscs.application.caps.proportional_cinematic_acceptance import (
+    AssessmentScope,
+    CinematicReview,
+    CinematicReviewFile,
+    Criterion,
+    Finding,
+    VisualObservation,
+)
+from vscs.application.caps.reference_library import ReferenceLibraryStore
+from vscs.application.caps.shot_reference_requirements import ViewRequest
+from vscs.application.caps.visual_proposals import CacheOnlyVisualProvider, VisualProposal
+from vscs.application.story.asset_resolver import AssetBindingStatus, ShotAssetBinding
+from vscs.application.story.episode_planning import EpisodePlan, EpisodePlanStatus
+from vscs.application.story.lifecycle import StoryRecord, StoryStatus
+from vscs.application.story.scene_planning import ScenePlan
+from vscs.application.story.shot_planning import ShotPlan, ShotPlanStatus
+from vscs.domain.assets.models import Asset, AssetCategory
+from vscs.domain.caps import CanonicalReferenceStatus, CanonicalReferenceType
+from vscs.domain.caps.production_contract import (
+    CanonicalReferenceFamily,
+    CanonicalReferenceLifecycle,
+    CanonicalReferenceOrigin,
+    CanonicalReferenceView,
+)
+from vscs.domain.caps.reference_library import ReferenceLibraryEntry, ReferenceLibrarySnapshot
+from vscs.infrastructure.ai.configured_openai import ConfiguredOpenAI
+from vscs.infrastructure.configuration import AIProvider, ConfigurationService
+from vscs.presentation.widgets.production_preparation import (
+    CinematicObservationDialog,
+    ProductionPreparationDialog,
+)
+
+
+def fixture(tmp_path):
+    shots = MagicMock()
+    bindings = MagicMock()
+    legacy = shots.legacy_shots
+    bindings.shots = shots
+    bindings.projects = legacy.projects = shots.projects
+    bindings.projects.project_directory = tmp_path
+    configuration = ConfigurationService(tmp_path / "settings.yaml")
+    configuration.settings.ai.provider = AIProvider.OPENAI
+    configuration.settings.ai.openai_model = "test-vision"
+    bindings.projects.configuration = configuration
+    episodes = shots.scenes.episodes
+    episodes.stories.story.return_value = StoryRecord("story", "Story", status=StoryStatus.APPROVED)
+    episodes.plan.return_value = EpisodePlan(
+        "episode", "story", 1, "Episode", "Scope", "Objective", 18, status=EpisodePlanStatus.READY
+    )
+    shots.scenes.list_plans.return_value = (
+        ScenePlan("scene", "episode", 1, "Scene", "Scope", "Objective", 18, "Setting", ("Event",)),
+    )
+    shot = ShotPlan(
+        "shot",
+        "scene",
+        1,
+        "Title",
+        "",
+        "",
+        18,
+        "The console is mentioned.",
+        status=ShotPlanStatus.READY,
+    )
+    shots.list_plans.return_value = (shot,)
+    shots.plan.return_value = shot
+    shots.is_production_ready.return_value = True
+    legacy.list_shots.return_value = ()
+    bindings.list_bindings.return_value = (
+        ShotAssetBinding(
+            "binding",
+            "shot",
+            1,
+            "Prop",
+            "Requirement",
+            AssetCategory.PROP,
+            asset_id="asset",
+            status=AssetBindingStatus.READY,
+        ),
+    )
+    bindings.browser.assets.list.return_value = (
+        Asset.model_construct(asset_id="asset", name="console"),
+    )
+    bindings.is_upstream_current.return_value = True
+    bindings.is_scope_exempt.return_value = False
+    bindings.resolver.assets.get.return_value.category = AssetCategory.PROP
+    refs = bindings.resolver.references
+    refs.caps.get.return_value.id = 9
+    path = tmp_path / "master.png"
+    image = QImage(640, 640, QImage.Format.Format_RGB32)
+    image.fill(0xFF888888)
+    assert image.save(str(path))
+    refs.get.return_value = MagicMock(
+        cap_id=9,
+        status=CanonicalReferenceStatus.APPROVED,
+        reference_type=CanonicalReferenceType.IMAGE,
+        locked=True,
+        approved_by="operator",
+        version="1",
+        file_path=path,
+    )
+    master = ReferenceLibraryEntry(
+        reference_record_id=1,
+        asset_id="asset",
+        reference_id="master",
+        family=CanonicalReferenceFamily.MASTER,
+        view=CanonicalReferenceView.MASTER,
+        origin=CanonicalReferenceOrigin.CHATGPT_MASTER,
+        lifecycle=CanonicalReferenceLifecycle.LOCKED,
+        approved_by="operator",
+    )
+    store = ReferenceLibraryStore(tmp_path)
+    store.save(ReferenceLibrarySnapshot(entries=(master,)))
+    return ProductionPreparationService(bindings), shots, bindings, path
+
+
+def classify(service, current):
+    return service.save_classification(
+        current,
+        CriticalityReview(
+            "asset", "shot", "operator", "Visible primary console", AssetUsage.PRIMARY, True
+        ),
+    )
+
+
+def review(current, finding=Finding.MINOR):
+    ref = current.references.coverage[0]
+    return CinematicReview(
+        asset_id="asset",
+        shot_id="shot",
+        view=CanonicalReferenceView.MASTER,
+        reference_id=ref.reference_id,
+        reference_version=ref.version,
+        image_sha256=ref.sha256,
+        reviewer="operator",
+        observations=tuple(
+            VisualObservation(
+                criterion=criterion,
+                finding=finding if criterion is Criterion.DETAIL else Finding.PASS,
+                explanation="Controlled regression observation.",
+                affects_shot=False,
+                affects_continuity=False,
+                violates_explicit_requirement=False,
+            )
+            for criterion in Criterion
+        ),
+    )
+
+
+def test_integrated_persistence_and_invalidation(tmp_path):
+    service, shots, bindings, path = fixture(tmp_path)
+    initial = service.assess("story", "episode")
+    assert initial.unresolved_pairs == (("asset", "shot"),)
+    assert initial.priorities.items[0].priority is Priority.MODERATE
+    assert not (tmp_path / ".vscs" / "production_preparation").exists()
+    classified = classify(service, initial)
+    assert not classified.unresolved_pairs
+    assert classified.priorities.items[0].action is WorkAction.REVIEW
+    assert classified == ProductionPreparationService(bindings).assess("story", "episode")
+    assert parse_planning_reviews(classified.planning.model_dump_json()) == classified.planning
+    reviewed = service.save_visual(classified, review(classified))
+    assert reviewed.priorities.items[0].action is WorkAction.DEFER
+    assert not reviewed.priorities.execution_authorized
+    assert reviewed == ProductionPreparationService(bindings).assess("story", "episode")
+    with pytest.raises(ValueError, match="changed"):
+        service.save_visual(classified, review(classified))
+    path.write_bytes(b"changed reference")
+    refreshed = service.assess("story", "episode")
+    assert not refreshed.visual_reviews.reviews
+    assert refreshed.priorities.items[0].action is WorkAction.REVIEW
+    assert not refreshed.unresolved_pairs
+    with pytest.raises(ValueError, match="changed"):
+        service.image_bytes(reviewed, reviewed.references.coverage[0])
+    shots.list_plans.return_value = (
+        replace(shots.plan.return_value, required_action="The console is elsewhere."),
+    )
+    assert service.assess("story", "episode").unresolved_pairs
+    bindings.mark_ready.assert_not_called()
+    bindings.resolver.references.approve.assert_not_called()
+
+
+def test_material_defect_and_cache_only(tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    current = service.assess("story", "episode")
+    cached = service.semantic(current, CacheOnlyProvider("test-model"))
+    assert cached.requests == 0
+    current = classify(service, current)
+    reviewed = service.save_visual(current, review(current, Finding.MATERIAL))
+    assert reviewed.priorities.items[0].action is WorkAction.CORRECT
+    assert reviewed.priorities.items[0].priority is Priority.HIGH
+
+
+def test_viewpoint_dismissal_is_reviewed_and_persistent(tmp_path):
+    service, shots, _, _ = fixture(tmp_path)
+    action = "From a three-quarter front-left view, the camera advances."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = classify(service, service.assess("story", "episode"))
+    assert any(item.view is None for item in current.references.requirements)
+    result = service.save_view(
+        current,
+        ViewRequest(
+            "asset",
+            "shot",
+            None,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies to another asset.",
+        ),
+    )
+    assert all(item.view is not None for item in result.references.requirements)
+    assert result == service.assess("story", "episode")
+
+
+def test_worklist_and_refresh_ui(qtbot, tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    assert dialog.table.rowCount() == 1
+    assert dialog.classify_button.isEnabled()
+    assert not dialog.visual_button.isEnabled()
+    assert dialog.current is not None
+    classify(service, dialog.current)
+    dialog.refresh_button.click()
+    assert dialog.visual_button.isEnabled()
+    assert "1 saved classification reviews" in dialog.status.text()
+
+
+def scoped_observations(current):
+    scopes = {
+        Criterion.IDENTITY: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.GEOMETRY: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.DETAIL: AssessmentScope.ASSET_APPEARANCE,
+        Criterion.VIEWPOINT: AssessmentScope.ASSET_VIEWPOINT,
+        Criterion.CONTINUITY: AssessmentScope.STATIC_CONTINUITY,
+        Criterion.TECHNICAL: AssessmentScope.TECHNICAL,
+    }
+    return tuple(
+        item.model_copy(
+            update={
+                "assessment_scope": scopes[item.criterion],
+                "image_evidence": "Controlled visible regression evidence.",
+            }
+        )
+        for item in review(current).observations
+    )
+
+
+def visual_provider(current):
+    provider = MagicMock()
+    provider.identity = "openai:test-vision"
+    provider.propose.return_value = VisualProposal(observations=scoped_observations(current))
+    return provider
+
+
+def propose(service, current, provider, *, live=False, summary="Local diagnostics"):
+    return service.propose_visual(
+        current,
+        current.references.coverage[0],
+        asset_id="asset",
+        shot_id="shot",
+        view=CanonicalReferenceView.MASTER,
+        orientation="",
+        technical_summary=summary,
+        provider=provider,
+        allow_one_request=live,
+    )
+
+
+def test_visual_proposal_cache_and_explicit_review(tmp_path):
+    service, _, bindings, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    assert propose(service, current, provider).proposal is None
+    provider.propose.assert_not_called()
+    result = propose(service, current, provider, live=True)
+    assert result.requests == 1 and result.cache_hits == 0
+    assert result.proposal is not None
+    assert current == service.assess("story", "episode")
+    cached = propose(service, current, CacheOnlyVisualProvider("test-vision"))
+    assert cached.proposal == result.proposal
+    assert cached.requests == 0 and cached.cache_hits == 1
+    provider.propose.assert_called_once()
+    human = review(current).model_copy(
+        update={
+            "observations": cached.proposal.proposal.observations,
+            "proposal_fingerprint": cached.proposal.fingerprint,
+            "proposal_provider": cached.proposal.provider,
+        }
+    )
+    saved = service.save_visual(current, human)
+    assert saved.priorities.items[0].action is WorkAction.DEFER
+    assert saved.visual_reviews.reviews[0].proposal_fingerprint == cached.proposal.fingerprint
+    assert saved == ProductionPreparationService(bindings).assess("story", "episode")
+    assert not saved.priorities.execution_authorized
+    bindings.mark_ready.assert_not_called()
+    bindings.resolver.references.approve.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["duplicate", "flags", "incomplete"])
+def test_invalid_visual_proposal_not_cached(tmp_path, failure):
+    service, _, _, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    observations = scoped_observations(current)
+    if failure == "duplicate":
+        observations += (observations[0],)
+    elif failure == "flags":
+        observations = (
+            observations[0].model_copy(update={"affects_shot": True}),
+            *observations[1:],
+        )
+    else:
+        observations = observations[:-1]
+    provider.propose.return_value = VisualProposal(observations=observations)
+    with pytest.raises(ValueError):
+        propose(service, current, provider, live=True)
+    assert not list((tmp_path / ".vscs" / "production_preparation").glob("proposal-*.json"))
+    assert not service.assess("story", "episode").visual_reviews.reviews
+
+
+def test_visual_proposal_stale_image_and_provider_failure(tmp_path):
+    service, _, _, path = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    provider.propose.side_effect = RuntimeError("secret-token")
+    with pytest.raises(RuntimeError, match="no automatic retry") as caught:
+        propose(service, current, provider, live=True)
+    assert "secret-token" not in str(caught.value)
+    provider.propose.assert_called_once()
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        propose(service, current, provider, live=True)
+    provider.propose.assert_called_once()
+
+
+def test_ai_dialog_draft_requires_confirmation_and_preserves_human_findings(qtbot, tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    dialog = CinematicObservationDialog(
+        service,
+        current,
+        current.priorities.items[0],
+        current.references.coverage[0],
+        "operator",
+        configured=ConfiguredOpenAI.resolve(service.bindings.projects.configuration),
+    )
+    qtbot.addWidget(dialog)
+    choice, note = dialog.findings[Criterion.IDENTITY]
+    choice.setCurrentIndex(1)
+    note.setText("Human identity finding retained.")
+    provider = visual_provider(current)
+    propose(service, current, provider, live=True, summary=dialog.technical_summary)
+    dialog.cached_button.click()
+    assert "cache hits" in dialog.proposal_status.text()
+    assert note.text() == "Human identity finding retained."
+    assert "6/6" in dialog.completion.text()
+    with pytest.raises(ValueError, match="Confirm"):
+        dialog.review()
+    assert not service.assess("story", "episode").visual_reviews.reviews
+    dialog.confirm.setChecked(True)
+    saved = service.save_visual(current, dialog.review())
+    assert saved.priorities.items[0].action is WorkAction.DEFER
+    assert saved.visual_reviews.reviews[0].proposal_provider == "openai:test-vision"
+
+
+def test_missing_reviewer_retains_worklist_and_remembers_identity(qtbot, tmp_path, monkeypatch):
+    service, _, _, _ = fixture(tmp_path)
+    classify(service, service.assess("story", "episode"))
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(
+        "vscs.presentation.widgets.production_preparation.QSettings", lambda *args: settings
+    )
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    dialog.reviewer.clear()
+    dialog.visual_button.click()
+    assert dialog.table.rowCount() == 1
+    assert dialog.current is not None
+    dialog.reviewer.setText("Test operator")
+    dialog.reviewer.editingFinished.emit()
+    reopened = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(reopened)
+    assert reopened.reviewer.text() == "Test operator"
+
+
+def test_actual_review_material_explicit_violation_blocks(qtbot, tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    dialog = CinematicObservationDialog(
+        service, current, current.priorities.items[0], current.references.coverage[0], "operator"
+    )
+    qtbot.addWidget(dialog)
+    for criterion, (choice, note) in dialog.findings.items():
+        choice.setCurrentIndex(5 if criterion is Criterion.DETAIL else 1)
+        note.setText("Controlled explicit requirement violation test.")
+    dialog.confirm.setChecked(True)
+    saved = service.save_visual(current, dialog.review())
+    assert saved.priorities.items[0].priority is Priority.BLOCKING
+    assert saved.priorities.items[0].action is WorkAction.CORRECT
+    assert not saved.priorities.execution_authorized
+
+
+def test_configured_model_is_read_only_and_refreshes(qtbot, tmp_path):
+    service, _, bindings, _ = fixture(tmp_path)
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    assert dialog.model.isReadOnly()
+    assert dialog.model.text() == "test-vision"
+    assert dialog.cache_button.isEnabled()
+    bindings.projects.configuration.settings.ai.openai_model = "changed-model"
+    dialog.refresh()
+    assert dialog.model.text() == "changed-model"
+    bindings.projects.configuration.settings.ai.provider = AIProvider.TEMPLATE
+    dialog.refresh()
+    assert not dialog.cache_button.isEnabled()
+    assert not dialog.semantic_button.isEnabled()
+    assert dialog.table.rowCount() == 1
+    assert dialog.classify_button.isEnabled()
+
+
+def test_configured_visual_cache_separates_model_ids(tmp_path):
+    service, _, bindings, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    assert propose(service, current, provider, live=True).requests == 1
+    config = bindings.projects.configuration
+    configured = ConfiguredOpenAI.resolve(config)
+    hit = propose(service, current, CacheOnlyVisualProvider(configured.model))
+    assert hit.cache_hits == 1 and hit.requests == 0
+    config.settings.ai.openai_model = "other-model"
+    configured = ConfiguredOpenAI.resolve(config)
+    miss = propose(service, current, CacheOnlyVisualProvider(configured.model))
+    assert miss.cache_hits == 0 and miss.requests == 0 and miss.proposal is None
+
+
+def test_visual_settings_change_requires_reopen(qtbot, tmp_path, monkeypatch):
+    service, _, bindings, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    config = bindings.projects.configuration
+    dialog = CinematicObservationDialog(
+        service,
+        current,
+        current.priorities.items[0],
+        current.references.coverage[0],
+        "operator",
+        configured=ConfiguredOpenAI.resolve(config),
+    )
+    qtbot.addWidget(dialog)
+    messages = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args[-1]))
+    config.settings.ai.openai_model = "new-model"
+    dialog.cached_button.click()
+    assert "reopen" in messages[0]
+    assert not service.assess("story", "episode").visual_reviews.reviews
+
+
+def test_unsupported_quote_preserves_partial_proposal_and_cache(tmp_path):
+    service, _, _, _ = fixture(tmp_path)
+    current = classify(service, service.assess("story", "episode"))
+    provider = visual_provider(current)
+    original = scoped_observations(current)
+    provider.propose.return_value = VisualProposal(
+        observations=tuple(
+            item.model_copy(update={"shot_requirement": "invented quotation"})
+            if item.criterion is Criterion.IDENTITY
+            else item
+            for item in original
+        )
+    )
+    result = propose(service, current, provider, live=True)
+    assert result.requests == 1 and result.proposal is not None
+    observations = result.proposal.proposal.observations
+    identity = next(item for item in observations if item.criterion is Criterion.IDENTITY)
+    assert identity.finding is Finding.UNKNOWN
+    assert identity.shot_requirement == ""
+    assert "Unverified shot quotation" in identity.explanation
+    assert [item for item in observations if item.criterion is not Criterion.IDENTITY] == [
+        item for item in original if item.criterion is not Criterion.IDENTITY
+    ]
+    assert current == service.assess("story", "episode")
+    cached = propose(service, current, CacheOnlyVisualProvider("test-vision"))
+    assert cached.cache_hits == 1 and cached.requests == 0
+    assert cached.proposal == result.proposal
+    provider.propose.assert_called_once()
+    reviewed = service.save_visual(
+        current, review(current).model_copy(update={"observations": observations})
+    )
+    assert reviewed.priorities.items[0].action is WorkAction.REVIEW
+    assert not reviewed.priorities.execution_authorized
+
+
+def test_shot_view_generation_binds_current_requirement_and_requires_consent(
+    qtbot, tmp_path, monkeypatch
+):
+    service, shots, _, _ = fixture(tmp_path)
+    action = "From a three-quarter front-left view, the camera advances towards the console."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = service.assess("story", "episode")
+    # Explicit camera-target evidence already resolves classification; do not override it.
+    assert not current.unresolved_pairs
+    assert not current.planning.decisions
+    current = service.save_view(
+        current,
+        ViewRequest(
+            "asset",
+            "shot",
+            CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies directly to the visible console.",
+            "front-left",
+        ),
+    )
+    item = next(item for item in current.priorities.items if item.orientation == "front-left")
+    generator = MagicMock()
+    generator.name = "test-generator"
+    generation = MagicMock(return_value=(2,))
+    monkeypatch.setattr(
+        "vscs.application.caps.production_preparation.DerivedReferenceGenerationService.generate",
+        generation,
+    )
+    assert service.generate_shot_view(current, item, generator, "operator") == (2,)
+    args = generation.call_args
+    assert args.args == ("asset", (CanonicalReferenceView.PRIMARY_THREE_QUARTER,))
+    assert args.kwargs["orientation"] == "front-left"
+    assert args.kwargs["expected_master"] == ("master", current.references.coverage[0].sha256)
+    assert args.kwargs["shot_scope"] == ("shot", current.references.fingerprint)
+    with pytest.raises(ValueError, match="current unresolved"):
+        service.generate_shot_view(
+            current, replace(item, orientation="front-right"), generator, "operator"
+        )
+    generation.assert_called_once()
+    dialog = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(dialog)
+    dialog.reviewer.setText("operator")
+    row = next(
+        i for i, work in enumerate(current.priorities.items) if work.orientation == "front-left"
+    )
+    dialog.table.selectRow(row)
+    assert dialog.shot_view_button.isEnabled()
+    submit = MagicMock()
+    monkeypatch.setattr(service, "generate_shot_view", submit)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    dialog.shot_view_button.click()
+    submit.assert_not_called()
+
+
+def _reviewed_view(service, shots):
+    action = "From a three-quarter front-left view, the camera advances towards the console."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = service.assess("story", "episode")
+    if current.unresolved_pairs:
+        current = classify(service, current)
+    return service.save_view(
+        current,
+        ViewRequest(
+            "asset",
+            "shot",
+            CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "required_action",
+            action,
+            "operator",
+            "The viewpoint applies directly to the visible console.",
+            "front-left",
+        ),
+    )
+
+
+def _approve_derived(tmp_path, bindings):
+    store = ReferenceLibraryStore(tmp_path)
+    master = store.load().entries[0]
+    derived = ReferenceLibraryEntry(
+        reference_record_id=2,
+        asset_id="asset",
+        reference_id="view",
+        family=CanonicalReferenceFamily.PRODUCTION_VIEW,
+        view=CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+        origin=CanonicalReferenceOrigin.VSCS_DERIVED,
+        lifecycle=CanonicalReferenceLifecycle.APPROVED,
+        parent_reference_id="master",
+        source_master_version="1",
+        orientation="front-left",
+        approved_by="operator",
+    )
+    path = tmp_path / "view.png"
+    path.write_bytes(b"derived reference bytes")
+    refs = bindings.resolver.references
+    records = {
+        1: refs.get.return_value,
+        2: MagicMock(
+            cap_id=9,
+            status=CanonicalReferenceStatus.APPROVED,
+            reference_type=CanonicalReferenceType.IMAGE,
+            locked=True,
+            approved_by="operator",
+            version="1",
+            file_path=path,
+        ),
+    }
+    refs.get.side_effect = records.__getitem__
+    store.save(ReferenceLibrarySnapshot(entries=(master, derived)))
+    return path
+
+
+def _view_review(current):
+    reference = next(item for item in current.references.coverage if item.reference_id == "view")
+    return review(current, Finding.PASS).model_copy(
+        update={
+            "reference_id": reference.reference_id,
+            "reference_version": reference.version,
+            "image_sha256": reference.sha256,
+            "view": CanonicalReferenceView.PRIMARY_THREE_QUARTER,
+            "orientation": "front-left",
+        }
+    )
+
+
+def _actions(current):
+    return {item.orientation or "master": item.action for item in current.priorities.items}
+
+
+def test_scoped_review_survives_approved_alternative_and_invalidates_changed_image(tmp_path):
+    service, shots, bindings, master_path = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    saved = service.save_visual(initial, review(initial, Finding.PASS))
+    assert _actions(saved) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    derived_path = _approve_derived(tmp_path, bindings)
+    refreshed = ProductionPreparationService(bindings).assess("story", "episode")
+    assert refreshed.references.fingerprint != saved.references.fingerprint
+    assert refreshed.visual_reviews.reviews == saved.visual_reviews.reviews
+    assert _actions(refreshed) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    with pytest.raises(ValueError, match="changed"):
+        service.save_visual(saved, review(saved, Finding.PASS))
+    qualified = service.save_visual(refreshed, _view_review(refreshed))
+    assert _actions(qualified) == {"master": WorkAction.REUSE, "front-left": WorkAction.REUSE}
+    assert qualified == ProductionPreparationService(bindings).assess("story", "episode")
+    derived_path.write_bytes(b"modified derived image")
+    stale = service.assess("story", "episode")
+    assert _actions(stale) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    assert "image hash changed" in stale.visual_review_notices[0][1]
+    assert len(stale.visual_history.entries) == 2
+    master_path.write_bytes(b"modified MASTER image")
+    stale = service.assess("story", "episode")
+    assert _actions(stale) == {"master": WorkAction.REVIEW, "front-left": WorkAction.REVIEW}
+    assert not stale.visual_reviews.reviews
+    assert all("MASTER authority" in reason for _, reason in stale.visual_review_notices)
+    bindings.resolver.references.approve.assert_not_called()
+
+
+def test_exact_legacy_master_recovery_keeps_current_view_review(tmp_path):
+    service, shots, bindings, _ = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    master_review = review(initial, Finding.PASS)
+    old_file = service._visual_path(initial.references)
+    service._save(
+        old_file,
+        CinematicReviewFile(
+            reference_report_fingerprint=initial.references.fingerprint,
+            reviews=(master_review,),
+        ),
+    )
+    before = old_file.read_bytes()
+    _approve_derived(tmp_path, bindings)
+    current = service.assess("story", "episode")
+    assert current.visual_reviews.reviews == (master_review,)
+    assert "exact evidence verified" in current.visual_review_notices[0][1]
+    assert not service._history_path(initial.snapshot).exists()
+    front_review = _view_review(current)
+    current_file = service._visual_path(current.references)
+    service._save(
+        current_file,
+        CinematicReviewFile(
+            reference_report_fingerprint=current.references.fingerprint,
+            reviews=(front_review,),
+        ),
+    )
+    current_before = current_file.read_bytes()
+    recovered = service.assess("story", "episode")
+    assert _actions(recovered) == {"master": WorkAction.REUSE, "front-left": WorkAction.REUSE}
+    assert {item.reference_id for item in recovered.visual_reviews.reviews} == {"master", "view"}
+    saved = service.save_visual(recovered, front_review)
+    assert _actions(saved) == _actions(recovered)
+    assert len(saved.visual_history.entries) == 2
+    assert old_file.read_bytes() == before
+    assert current_file.read_bytes() == current_before
+    assert saved == ProductionPreparationService(bindings).assess("story", "episode")
+
+
+def test_legacy_recovery_requires_identical_master_hash_and_planning(tmp_path):
+    service, shots, bindings, master_path = fixture(tmp_path)
+    initial = _reviewed_view(service, shots)
+    service._save(
+        service._visual_path(initial.references),
+        CinematicReviewFile(
+            reference_report_fingerprint=initial.references.fingerprint,
+            reviews=(review(initial, Finding.PASS),),
+        ),
+    )
+    _approve_derived(tmp_path, bindings)
+    master_path.write_bytes(b"changed master")
+    refreshed = service.assess("story", "episode")
+    assert not refreshed.visual_reviews.reviews
+    assert _actions(refreshed) == {"master": WorkAction.REVIEW, "front-left": WorkAction.REVIEW}
+
+
+def test_viewpoint_planning_change_does_not_invalidate_master_review(tmp_path):
+    service, shots, bindings, _ = fixture(tmp_path)
+    current = _reviewed_view(service, shots)
+    _approve_derived(tmp_path, bindings)
+    current = service.assess("story", "episode")
+    current = service.save_visual(current, review(current, Finding.PASS))
+    current = service.save_visual(current, _view_review(current))
+    request = current.planning.view_requests[0]
+    changed = service.save_view(current, replace(request, reason="Revised viewpoint rationale."))
+    assert _actions(changed) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
+    assert "viewpoint evidence changed" in changed.visual_review_notices[0][1]
+    assert len(changed.visual_history.entries) == 2

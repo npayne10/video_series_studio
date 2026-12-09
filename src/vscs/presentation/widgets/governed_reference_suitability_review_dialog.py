@@ -363,6 +363,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     asset_id=candidate.asset_id,
                     source_path=candidate.source_path,
                     role=role,
+                    supplementary=candidate.supplementary,
                 ),
                 label=candidate.label,
                 role=role,

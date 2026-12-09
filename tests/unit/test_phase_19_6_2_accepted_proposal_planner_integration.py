@@ -277,3 +277,56 @@ def test_mapping_keeps_draft_governance_state() -> None:
     mapped = _camera_from_proposal(replace(base), proposal)
 
     assert mapped.status == base.status
+
+
+def test_mapped_lookup_excludes_wrong_story_revision_and_unaccepted(tmp_path: Any) -> None:
+    service = AutomationProposalService(SimpleNamespace(project_directory=tmp_path))
+    current = _proposal(AutomationProposalType.CAMERA, {"composition": "current"})
+    wrong_story = replace(
+        current,
+        proposal_id="AUT-CAMERA-Z-WRONG-STORY",
+        provenance=replace(current.provenance, source_story_id="STORY-002", proposal_version=9),
+    )
+    stale = replace(
+        current,
+        proposal_id="AUT-CAMERA-Z-STALE",
+        provenance=replace(current.provenance, source_revision="old", proposal_version=9),
+    )
+    unaccepted = replace(
+        current,
+        proposal_id="AUT-CAMERA-Z-PROPOSED",
+        status=AutomationProposalStatus.PROPOSED,
+        provenance=replace(current.provenance, proposal_version=9),
+    )
+    exact_collision = replace(
+        current,
+        proposal_id="AUT-CAMERA-Z-UNMAPPED",
+        target_id="EP-001-SCN-001-SHT-001",
+        provenance=replace(current.provenance, proposal_version=9),
+    )
+    for item in (current, wrong_story, stale, unaccepted, exact_collision):
+        service.save(item)
+    report_path = tmp_path / "automation" / "automation_compilation.json"
+    report = {
+        "story_id": "STORY-001",
+        "source_revision": "rev-current",
+        "authority_map": {current.target_id: exact_collision.target_id},
+    }
+    report_path.write_text(json.dumps({"report": report}), encoding="utf-8")
+    assert (
+        accepted_current_proposal(AutomationProposalType.CAMERA, exact_collision.target_id)
+        == current
+    )
+    assert (
+        accepted_current_proposal(
+            AutomationProposalType.CAMERA,
+            exact_collision.target_id,
+            project_directory=tmp_path / "another-project",
+        )
+        is None
+    )
+    report["authority_map"] = {}
+    report_path.write_text(json.dumps({"report": report}), encoding="utf-8")
+    assert (
+        accepted_current_proposal(AutomationProposalType.CAMERA, exact_collision.target_id) is None
+    )

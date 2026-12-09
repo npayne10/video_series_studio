@@ -99,7 +99,7 @@ def test_contract_requires_exactly_one_chatgpt_master_reference() -> None:
 
 
 def test_master_reference_cannot_be_vscs_authored_or_have_parent() -> None:
-    with pytest.raises(ValidationError, match="originate from ChatGPT"):
+    with pytest.raises(ValidationError, match="approved ChatGPT or local provenance"):
         ProductionReference(
             reference_id="MASTER",
             family=CanonicalReferenceFamily.MASTER,

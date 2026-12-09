@@ -1,16 +1,174 @@
 # Video Series Studio (VSCS) — User Manual
 
-**Document status:** Living user/operator manual, **v0.1 initial foundation**  
-**Last verified:** 2026-11-17 (C4B.1 offline/GET-only qualification operator accepted; C4B.2A disposable-only staging and launch-preview implementation pending Windows/operator acceptance; C4B.2B/C4 generation unauthorized)  
+**AP1 development status:** AP1 practical in-app API MASTER workflow implemented, pending exact-head CI and Windows/operator qualification. First MASTER registration only; active or historical authority blocks replacement. Rejected/deferred attempts can be regenerated with separate consent using the same reviewed prompt; advanced AI scoring/ROI correction remains deferred under D-030. No real paid call or video job is authorised.
+
+> **For every new Episode, follow the [End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md) in order.** Its Stage B Asset Resolver, Camera, Lighting, Environment and Planning Review gates must be completed **before** Production Packages, ProductionTask preparation or GPU video generation. The historical phase acceptance sections below are reference material, not permission to skip those gates.
+
+**Document status:** Living user/operator manual, current Production Preparation and AP2 specialist workflow updated 2026-12-09  
+**Last updated:** 2026-12-09 (W2.6/W2.7 operator workflow and AP2 Planning Integration evidence; verified scope below). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
 **Audience:** VSCS operators, reviewers, authors, technical acceptance testers  
 **Scope:** Actual VSCS framework workflows, not aspirational features. Screens and controls are marked **Verified**, **Code-confirmed**, **Pending UI validation**, or **Planned**. This is **not yet a complete user manual**.  
 **Primary operating principles:** Automation; continuity of narrative/assets; low cost/free local generation when feasible; ease of use; explicit governance; evidence-based acceptance.
 
 This manual lives in the VSCS repository and must change with each material UI or workflow change. The source of truth for a feature's actual behavior is the current working-branch code and a successful operator UI acceptance. Do not present a planned feature as available, and do not assume a proposed item is production authority.
 
-## Issue #58 — correlated Stage B / C1 field failures (implementation candidate, 2026-11-22)
+## Current operator workflow — Production Preparation (W2.6–W2.7)
 
-**Engineering-verified, Windows operator acceptance pending.** The reviewed Candidate may truthfully fail more than one accepted CAP field for the *same physical defect*. A shared Stage C1 correction is permitted only after a human supplies a source-quoted correlation for each affected CAP field and reviews the exact same defect and ROI for all of them. Separate failures must remain FAILED, with explicit acknowledgement that they need separate corrections. No false PASS, automatic image generation, CAP/Canon/MASTER approval or attempt reservation is permitted.
+**Verification:** implementation inspected on current development branch; hybrid classification and live AI MASTER review functionally accepted; bay MASTER registration and viewpoint dismissal demonstrated in Windows screenshots; console MASTER reconfirmed on 2026-12-07. Specific front-left reuse was demonstrated on 2026-12-07: existing approved console MASTER selected for separate front-left review, both console rows P4, two current visual reviews. Consolidated preparation worklist qualified on 2026-12-07: 6/6 P4, four saved visual reviews, three saved classification reviews, zero unresolved classifications and no coverage warnings. The final operator screenshot was provided following the refresh/reopen procedure request; a separate reopen trace and protected-file hash audit were not supplied. This does not establish full Asset Resolver, CAP, downstream production or video readiness. Consult the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for live progress; this is an operator procedure, not a competing status register.
+
+### Issue #67 — Prepare OpenAI MASTER Prompt (Offline)
+
+Initial implementation, pending operator qualification. From **Canonical Profiles → Prepare Visual Identity… → Prepare OpenAI MASTER Prompt (Offline)…**, select an Approved/Locked Story. The dialog displays the reviewed CAP fields, source fingerprints, deferred fields, blockers, prompt and related approved MASTER reference IDs/hashes for explicitly related location props. Stale or missing Story/CAP review context blocks readiness. Review the output; no API calls, candidate registration or MASTER approval occur. The Images API adapter, candidate storage, review and approval are under engineering qualification. In Settings → AI Generation, the separate OpenAI image model field (empty by default), MASTER image quality and per-asset attempt limit configure the candidate workflow; they do not trigger generation. Paid candidate generation is exposed only through a separate affirmative confirmation in the candidate workflow. API billing is separate from ChatGPT. The current qualified manual import route remains available.
+
+### Issue #67 — OpenAI MASTER Candidate Workflow (pending qualification)
+
+1. In Settings → AI Generation, select OpenAI, click **Refresh Models**, then select an API-visible GPT Image model ID from the editable **OpenAI image model** dropdown. Manual entry is supported; an empty value disables image generation. Configure quality and per-asset attempt limit. Discovery is a model-list request, not image generation, and name filtering does not guarantee endpoint compatibility. The image model is empty by default. API billing is separate from ChatGPT; the request cost is currently unknown.
+2. In Canonical Profiles select the asset, then **Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…**. Select an Approved/Locked Story; inspect the offline prompt, evidence, blockers and related MASTER IDs/hashes. Continue only with current reviewed CAP evidence.
+3. Enter a named operator; click **Generate One MASTER Candidate** and inspect the exact model, quality, size, prompt and cost disclosure. Confirm only when specifically authorised for one paid request. The output is an isolated candidate, not Canon or production authority.
+4. Select the saved attempt; click **Review Selected Candidate**. Compare its preview with each accepted CAP field. Enter explicit Accept/Reject/Defer decisions and specific visual evidence. Save the human review; no provider request is made.
+5. If any field is rejected or deferred, retain that attempt. **Regenerate Rejected / Deferred Candidate** creates another attempt with fresh consent and the same reviewed prompt; its lineage and the original review remain. Attempt limits include failed attempts.
+6. If all fields pass, select **Approve & Lock MASTER**, enter the approver name and confirm the separate action. The candidate stays archived; the MASTER copy, review hash, API origin, legacy Primary/Approved/Locked record and library Locked entry must agree. This route refuses existing or historical MASTER authority; use the governed replacement process instead.
+7. Return to Production Preparation and refresh. Reuse the locked MASTER for shot-required reference coverage, generate only missing shot-specific views via **Generate required shot view…** in Production Preparation where supported, with separate consent; use **Generate Production References** for category library coverage. Independently review/approve supplementary candidates. A modified MASTER fails the source-hash checks; investigate, do not overwrite.
+8. Before any live trial, verify exact-head GitHub CI and complete the consolidated disposable Windows qualification. Reopen current candidate/review without a provider call; check original and MASTER hashes, persisted approval and derived lineage. A failed or interrupted approval retains its intent/source for investigation; no automatic retry or video generation.
+
+
+### Open and assess
+
+1. Open the intended project, approved Story, and persisted Episode/Scene/Shot via **Story → Production Planning / Episode Planner → Scene Planner → Shot Planner → Asset Resolver → Production Preparation**. Use the correct Episode, not a different test project.
+2. Enter the reviewer name. **Configured OpenAI model** is read-only and sourced from VSCS Settings; configure provider/model/credentials there, not in the review dialog. Manual assessment works without paid AI.
+3. Click **Assess / Refresh**. Read the counts, the selected row's evidence and current coverage warnings. Classifications are shot-scoped, not a permanent asset rank: A Hero, B Featured, C Supporting, D Background, E Contextual. Review classifications and viewpoint attribution before commissioning images.
+
+| Priority | Meaning / operator response |
+|---|---|
+| P0 | Mandatory preparation or material blocking deficiency: inspect the actual authority/coverage or defect. |
+| P1 | Material correction: correct only the evidenced impact on shot or continuity. |
+| P2 | Obtain missing evidence / review; uncertainty is not evidence of a defect. |
+| P3 | Defer minor, non-impacting or optional work as justified. |
+| P4 | Reuse reviewed reference or no visual preparation. This is advisory, not Asset Resolver READY. |
+
+### Visual review validity after reference changes
+
+Approving an additional reference does not by itself invalidate a previously saved visual review. Production Preparation independently checks each review against the current shot, reviewed classification and applicable viewpoint request, verified MASTER identity/version/hash, and selected approved reference identity/version/hash. Only current reviews contribute to the advisory worklist. Select a row to see why a saved review became stale. If the referenced image, MASTER authority or relevant shot/requirement evidence changed, perform a new independent inspection. A new supplementary Candidate's approval does not establish its shot suitability.
+
+Historical review files remain unchanged. For a legacy MASTER-only review, the application can recover the earlier review only when that exact report fingerprint is reproducible from current MASTER coverage and identical planning evidence, with no conflicting historical review. Other legacy reports that cannot be proven current require manual review. Recovery is read-only until the next explicit visual-review save and never invokes a provider.
+
+### Review classification and viewpoint demand
+
+- Select the intended Asset + Shot + View; priority sorting can change row numbers after every Save. For unresolved classifications, inspect actual evidence with **Review classification…**. Use **Read cached proposals** first, and **Request semantic proposals…** only if a necessary unresolved classification merits an explicitly confirmed paid request. Proposals are advisory; save reviewed evidence. **Import reviewed planning…** imports existing reviewed JSON for the matching snapshot after confirmation; it is not required for ordinary operation.
+- For an unattributed viewpoint (View column displays —), select it and click **Review viewpoint…**. Select the actual shot evidence (e.g. required_action), then choose **No dedicated viewpoint required** or an applicable view; enter specific orientation if relevant, then a reason and confirm. A shot-wide camera angle does not necessarily require every asset to have another reference.
+- Example: the three-quarter front-left approach targets the diagnostic console, not the entire inspection bay. If the bay MASTER establishes the necessary environment, record no dedicated bay viewpoint. The separate unspecified-view row disappears; the bay MASTER remains. Do not exempt the console's explicit viewpoint.
+
+### Register a missing MASTER (current manual route)
+
+1. Select the mandatory MASTER row and inspect warnings; **Open CAP preparation…** opens its CAP where available. Check existing gallery, registration and files first. A missing unique locked MASTER warning does not automatically justify new image generation.
+2. If no suitable reference exists, prepare the image using approved Story/CAP constraints and related authoritative reference images. Generate externally in ChatGPT and review the result; retain original bytes. Copy to an unused project-local canonical path, preferably `Canonical Assets/<asset-id>/Images/MASTER/<versioned-name>.png`. Verify original and copied SHA-256 match. Do not overwrite or manually relocate a registered locked reference (legacy `references/` paths may remain valid).
+3. **View → Assets → Edit Selected → Master Canonical Reference → Browse…**. Select the actual approved image inside the project. Tick the confirmation that it is the approved ChatGPT Master Canonical Reference only if true and reviewed, then Save. Existing service registers, approves and locks the reference; verify via CAP gallery and refresh Production Preparation. A missing-coverage P0 should clear when locked coverage is recognized; cinematic review remains separate.
+4. Local requalified candidates use the separate local MASTER confirmation and reviewer/rationale workflow, not the ChatGPT-origin checkbox. In-app OpenAI image API MASTER generation (Issue #67) has demonstrated first-MASTER creation, review and locking on Windows; see the separate candidate workflow above. Production reference integration remains under qualification.
+5. Finish any necessary reference registration and viewpoint changes before entering visual reviews. The report fingerprint includes all planning and coverage; a change can make prior saved reviews no longer current, including unchanged assets. Prior files remain historical; re-inspect/reconfirm valid observations instead of automatically regenerating or paying again. Do not edit review JSON to bypass freshness.
+
+### Generate a required shot-specific three-quarter reference (AP1, implementation under qualification)
+
+Production Preparation determines actual shot demand; the category-template Generate Production References window describes library completeness. Do not generate all missing category views simply because one shot needs a specific orientation.
+
+1. Open Production Preparation and Assess / Refresh. Resolve classification and attribute the shot viewpoint using current evidence. Review existing approved images first. If the required orientation is not supported, select the exact Asset + Shot + View row (not a remembered row number).
+2. For a reviewed three-quarter orientation of front-left, front-right, rear-left or rear-right, **Generate required shot view…** opens an explicit confirmation for one local ComfyUI Qwen Derived Reference v2.1 GPU job (seed 0). It binds the current reviewed Shot and locked MASTER ID/SHA-256. No batch, no automatic retry, no paid OpenAI request. Confirm only if existing references are unsuitable and the local GPU job is separately authorized. Other orientations are not enabled by this increment.
+3. The output is a Supplementary Candidate, not an approved reference. The request uses the asset's own left/right convention, prompt-guided camera orientation (not a verified 3D transform), and preserves the locked MASTER. The reference records requested orientation, parent MASTER/version, source hash, shot/report fingerprint and ComfyUI job lineage. Existing active candidate for the same orientation blocks duplicates; opposite orientations remain distinct. The requested orientation is not proof that the image actually matches it.
+4. Open Canonical Profiles, inspect the generated candidate against the MASTER and the reviewed design. Do not approve invented geometry or mirrored controls. Select the governed Candidate and use the gallery's **Approve** button (not **Review Visual Candidate…**, which applies only to managed B.5.26 local candidates). Approve only if independently justified, confirm the lock and Supplementary role, then return to Production Preparation and refresh; separately inspect/review the exact shot viewpoint. Approved coverage changes may make previous cinematic reviews stale; reconfirm unchanged observations rather than regenerate. P4 is advisory; actual Asset/CAP/binding readiness remains separate.
+5. If the provider output is unsuitable, retain/reject the candidate via governance and investigate the smallest material correction. Do not change the approved shot to hide the mismatch or commission unnecessary views. A failed freshness check blocks registration; preserve provider runtime evidence and investigate before any repeat.
+
+**Observed AP1 evidence (2026-12-08):** CAP-PRP-001 reference CAP-PRP-001-REF-0001 was recognized in Production Preparation; classification A, zero unresolved, one saved classification review, MASTER P4 after a saved cinematic review, front-left P2. The category generation dialog explicitly reported MASTER authority verified but offered only Prop template cardinal/optional views; controlled qualification was cardinal-only. The new direct action addresses this missing connection. The operator subsequently confirmed exactly one local Qwen Candidate and supplied screenshots of its front-left image, independent gallery approval (Production View — Approved, Supplementary, Approved — Locked) and preserved Approved/Locked API MASTER. Exact-head CI for the generation increment passed with 3,283 tests; post-generation MASTER hash verification, independent front-left shot suitability, Windows regression and consolidated acceptance remain open. Do not regenerate the approved image for the targeted workflow-clarity correction. The local B.5.26 controls and legacy XCIC feedback regeneration remain available only within their respective managed image scopes; disabled controls do not indicate a defect in a governed reference.
+
+### Cinematic visual review and reference reuse
+
+1. Select the exact **Asset + Shot + View** requirement. **Do not use a remembered row number.** Click **Inspect / review image…**, choose an approved reference. For MASTER identity use the locked MASTER; for an explicit reviewed orientation, an approved MASTER or other approved view may suffice if the actual image meets that orientation and the requirement permits reuse. This is not a canonical view relabelling or approval of unseen geometry.
+2. Check the review window title: **Cinematic review — <asset ID> / <view>**. For a front-left orientation, the title uses the underlying view enum (e.g. three-quarter), not necessarily the orientation string; verify the selected worklist's View column before opening. A MASTER review cannot satisfy a separate front-left requirement. Inspect the actual image; **Toggle full-size image** if needed. Read local technical evidence (advisory), shot context and scope.
+3. Evaluate six criteria: Identity, Geometry, Viewpoint, Detail, Continuity, Technical. Choose Unknown, Pass, Minor — no shot, continuity or requirement impact, Material — shot impact, Material — continuity impact, Material — explicit requirement violation, or Not applicable. Each non-Unknown finding needs a specific observation of at least 12 characters. Unknown/partial remains unresolved; don't invent a pass to clear the worklist.
+4. Optionally click **Load cached AI assessment** (zero paid calls). If no current cache, manually inspect, or use **Propose assessment with AI…** only with explicit confirmation of one paid request. The configured model is read from Settings; no silent model substitution. AI suggestions fill unknown criteria only. A bad or unverified shot quotation may leave an individual criterion Unknown; inspect it manually rather than automatically resubmitting. Review/edit every suggestion. Model or evidence changes can require reopening; no automatic retries.
+5. Scope matters: judge isolated asset appearance and applicable asset-relative view. Do not fail a console MASTER because a workstation is absent from its isolated image, nor claim camera movement, sound, temporal or cross-shot continuity from a still. MASTER viewpoint can be Not applicable when no independent angle is required. A required non-MASTER viewpoint must explicitly pass for reuse; Not applicable or minor waiver does not qualify it. Identity, technical viability and continuity require evidence.
+6. Tick **I inspected this reference and confirm these observations.** Click **Save**. Verify the intended row, not only the review count: adequate explicit observations allow P2→P4 reuse. Reopen/refresh to confirm persistence. If a different row moved to P4, keep that valid review and review the intended row separately. Material defect stays in correction workflow; no generation is authorized by this review.
+7. Example: diagnostic console MASTER shows its front and left side, three buttons and recessed dial. If adequate for the required front-left camera approach, use the same approved file for two distinct reviews (MASTER and explicit front-left). For MASTER viewpoint use Not applicable if justified; for front-left assess the actual orientation as Pass only if supported. Save the front-left review separately. No exact orthographic angle is implied.
+8. After all relevant planning and reference changes, consolidate current reviews and refresh. Reuse unchanged suitable references, record uncertainty or material problems honestly. Return to Asset Resolver and verify actual approved Asset/CAP/binding readiness before specialist planners. Production Preparation is advisory and never overrides existing readiness or execution gates.
+
+### Troubleshooting and evidence
+
+| Symptom | Action |
+|---|---|
+| P0 missing MASTER | Check unique approved locked reference, underlying file exists inside project, CAP match; use Assets workflow for legitimate attachment. |
+| P2 with approved image | Inspect actual evidence; approval alone is not cinematic suitability. |
+| Separate viewpoint row for scene/prop | Attribute based on shot text; dismiss only if unnecessary. |
+| Review count increased but wrong row moved to P4 | Select correct Asset + Shot + View and save that review; sorting changes. |
+| Saved reviews reset after coverage/viewpoint edit | Current report changed; prior observations are historical, not current. Finish edits, then reconfirm without automatic API calls. |
+| AI disabled or cache miss | Use manual review or configure Settings; paid request requires separate confirmation. |
+| P4 but Asset Resolver not Ready | Resolve actual Asset/CAP/reference/binding gates; do not bypass. |
+
+For acceptance, record current requirement counts, selected reference IDs, actual review evidence, coverage warnings, reviewed scope, current priority and any separately authorized generation. The [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) tracks qualification and remaining milestones.
+
+## Issue #61 — governed ChatGPT MASTER and derived references (Stage A accepted; Stage B pending)
+
+> Historical 2026-11-23 qualification record. The console and bay MASTERs have since been registered. Use the current workflow above and the Master Delivery Backlog for current status.
+
+**Scope:** Verify the actual MASTER-to-derived-reference path; the application must never treat a local ComfyUI/Qwen supplementary Candidate, an AI quality score, gallery Primary status or an unreviewed file path as an approved ChatGPT-origin MASTER. The Issue #61 code fixes the gap between the Gallery's legacy approval and the governed production-reference library. **Stage A was operator accepted on 2026-11-23:** Windows Ruff/format/Mypy, 19 focused tests, 2,993 full tests (2 expected symlink skips), four real UI screenshots, GitHub CI, and a fresh 9-entry before/after SHA-256 snapshot with zero changes. Stage B requires separately reviewed source files and intentional project writes. The [engineering audit](../engineering/Issue_61_Governed_MASTER_Workflow_Audit.md) explains the authority model.
+
+### A. Safe offline Windows acceptance (start VSCS; no writes to project)
+
+1. Completely close VSCS. Update the Issue #61 test branch from GitHub as instructed with the PR; check `git status --short` first and preserve any unrelated local modifications. Run `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy src`, the focused Issue #61/MASTER/readiness/gallery tests and `python -m pytest -q`. **Stop on any failure.** Do not move or delete the existing historical evidence.
+2. In PowerShell set `$project = 'D:\VSCS\C4B2B_DISPOSABLE_GPU_01'`. Capture SHA-256 **BEFORE** for `planning\asset_resolutions.json`, existing `.vscs\cap_reference_library.json` if present, the current Console and Workstation Candidate PNGs, historical Console Candidate 4, old C2/C2.1 masks and sessions, and existing saved semantic review JSON. Capture current CAP/readiness/reference counts. The protected files must remain unchanged during this **offline** phase.
+3. Launch VSCS (`vscs` in the activated environment), then **File → Open Project** and open the *existing* disposable project. Confirm the project name/path and do not create or clone assets.
+4. Go to **View → Assets**, select the existing Diagnostic Console (`CAP-PRP-002`), then click **Edit Selected**. Read **MASTER Status**. An Asset `file_path` alone must display **“Asset file present — not a locked MASTER”**; an empty path must display **“Missing — select a MASTER”**. Only an actually governed, approved and locked MASTER may display **“Locked canonical authority.”** Take a screenshot and click **Cancel**. **Do not Browse, confirm, or Save** for this offline acceptance.
+5. Go to **View → Canonical Profiles**, select `CAP-PRP-002`, and inspect **CAP Readiness**. Record `Approved ChatGPT MASTER is not locked`, missing category-required views and the other still-blocking CAP/structured authority gaps. A score, reference count or gallery image must not remove them.
+6. With the CAP selected, click **Generate Production References** to open the dialog only. If no genuine consistent locked MASTER exists, expect **“BLOCKED — A locked ChatGPT MASTER is required…”** (or a specific authority mismatch/missing file), and both **Generate Selected** and **Generate Missing Required Views** must be disabled. Confirm Prop required views are MASTER, Front, Rear, Left, Right; recommended Top and Detail remain distinct. Take a screenshot; **Cancel** without generating.
+7. Open **Canonical Profiles → Edit Selected → Canonical Reference Gallery**. Select the existing local Supplementary Candidate 1. Confirm its `Role=Supplementary`, `Status=Candidate` and **Governance: Unregistered gallery reference — not MASTER or governed production-view authority** where applicable. This image is not an approved MASTER, even if its technical or semantic score is high. **Do not click Set as Primary, Approve, Unlock, Archive or Generate.** Capture a screenshot and close without saving.
+8. If needed, inspect **Open Saved Candidate Review…** (offline, no new AI charge). Do not click **Review Visual Candidate… → Yes**, which authorizes a separate paid semantic call. A review score never approves or locks any reference.
+9. Close VSCS and capture **AFTER** SHA-256 over the same protected inventory. All existing hashes, CAP/Asset Resolution, reference counts, MASTER and production approvals, and correction-attempt counters must match BEFORE. Record screenshots and expected/actual results. Any mutation, enabled generation despite missing MASTER, incorrect locked label, new reference, provider call or premature readiness is **FAIL**.
+
+**Operator accepted Stage A:** The offline UI reported real missing authority, prevented generation and preserved the project, with matching protected SHA-256 snapshots over 9 monitored entries. The automated tests used a synthetic fake MASTER and test-only offline derived provider. **This does not mark Stage B or Issue #61 fully accepted.**
+
+### B. Separately authorised genuine MASTER creation and derived-view cycle
+
+Complete these steps only after Neill deliberately approves the **actual** ChatGPT image, human review and project writes. This phase is **not authorised by the offline audit**.
+
+1. Use an **authentic ChatGPT-origin image** of the agreed, distinctive physical design. Review it independently against the accepted CAP geometry, materials, colours, proportions, controls and required structure. Correct/regenerate it **before import**, each invocation with separate consent; reject any failed version. Preserve the ChatGPT source, prompt/result, explicit operator decision, reviewer, timestamp and SHA-256. The VSCS confirmation checkbox is a human provenance declaration, not an automatic proof of ChatGPT origin. **Never reclassify a ComfyUI, XCIC or Qwen supplementary Candidate as ChatGPT MASTER.**
+2. Save the selected approved image as an immutable, **new versioned filename inside the active project**, without overwriting an existing locked file. For a new Asset use **Assets → Add Asset**; for the existing `CAP-PRP-002`, use **Assets → Edit Selected → Browse…**. Verify Asset ID/category, select the exact approved image, check **“I confirm … approved ChatGPT Master Canonical Reference”**, then **Save**. This single explicit action creates/ensures a Draft CAP and registers, approves and locks the MASTER. It does not approve CAP Canon or Production. Take screenshots and check production-library and legacy reference states, audit reviewer and file hash.
+3. If replacing a MASTER, archive/review its dependent derived views first. **Assets → Edit Selected → Browse…** uses a new versioned source file and archives the prior MASTER only when the dependency gate allows it. Locked MASTERs cannot be silently edited or unlocked through the gallery. Verify old version/history remains recoverable. The current system does not independently seal a MASTER's bytes at registration: preserving the file and its recorded SHA is an explicit human safety obligation.
+4. Inspect **Canonical Profiles → Generate Production References**. It must show **MASTER authority verified**, plus required/recommended/optional category views. Choose one or the specifically authorised missing required views, provider, model settings, size and seed. **Generate Selected / Generate Missing Required Views actually initiates image generation**; do not press without a new explicit provider/cost/GPU consent. Generated views have **Role Supplementary, Status Candidate**, and governed `origin=vscs_derived`, parent MASTER/version, exact view and provider provenance. No automatic approval follows.
+5. For each Candidate, inspect its image and independent technical/semantic evaluation, compare details with the MASTER and accepted CAP, and **Approve only after a human decision** in **Canonical Profiles → Edit Selected → Canonical Reference Gallery**. A registered derived Approve now also writes governed **Production View — Approved** and the legacy locked approval. If a historical image shows legacy Approved but governed Candidate, use **Confirm Governed Approval** only after renewed review; never silently reconcile. Reject/return or archive wrong images, then regenerate with new consent and a distinct version. Do not make a derived reference Primary.
+6. Reopen **CAP Readiness**. Confirm required views are *approved* rather than merely *present*, the original MASTER remains LOCKED and both databases agree, and any missing CAP Approved status, structured functional capabilities/constraints, visual identity, production guidance, and downstream Asset Resolution are still enforced. Resolve each through its separate human-reviewed authority workflow. Only then continue Production Planning—**stop before actual video clip creation**.
+
+**Acceptance screenshots:** initial Asset MASTER status; provenance attestation before Save (if authorised); locked MASTER in Assets/gallery; generation view template and provider settings; one unapproved derived Candidate with parent/version; a deliberately approved/rejected view; reopened lifecycle/readiness; before/after hashes and expected changes. Do not equate the synthetic automated tests with this complete real-world visual acceptance.
+
+### B.1 Approved Diagnostic Console source — exact Stage B handoff
+
+Neill approved the ChatGPT-conversation-generated physical design of `CAP-PRP-002`
+on **2026-11-23**, including the visually recessed dial, three buttons, blue
+display and ribbed graphite housing; numeric scale is still unresolved. The
+approved original PNG is **1024 × 1536**, SHA-256
+`C9741D39D1713E7EDDB600A15DD8D8D1B7A5C353225445CE2E4444589B9A3A38`.
+The file has **not** yet been moved into the Windows project or registered as
+MASTER. Do not substitute the local supplementary Candidate or a resaved,
+visually similar image. A downloaded PNG must match this exact SHA or be
+re-reviewed before importing.
+
+The [full controlled Stage B Console handoff](../engineering/Issue_61_Stage_B_Console_Reference_Handoff.md)
+provides copy/verification PowerShell, a new versioned project filename, the
+single **Assets → Edit Selected → Browse → explicit confirmation → Save**
+registration, read-back of both statuses, and the stop before separately
+authorised local GPU derived-view generation. Capture an intentional-change
+inventory: new MASTER/source/database records may change; historical
+Candidate 4, C2/C2.1 masks/reviews and old attempts must not change.
+
+For **routine future production**, Neill has approved the architecture of an
+in-app **Generate OpenAI MASTER Candidate → Review/Correct → Approve & Lock**
+workflow. It is a **specification, not an existing VSCS button**; see
+[Governed OpenAI MASTER generation v1.0](../engineering/Governed_OpenAI_MASTER_Generation_Specification_V1.md)
+and [Issue #67](https://github.com/npayne10/video_series_studio/issues/67).
+The human ChatGPT-browser import path remains supported during this test.
+The full remaining-fixes/UAT/end-to-end production backlog will be reconciled
+after the real MASTER and derived-reference lifecycle is proven, before any
+authorised first video generation.
+
+## Issue #58 — correlated Stage B / C1 field failures (PR #65 merged, 2026-11-22)
+
+**Engineering-verified; operator UI accepted and PR #65 merged.** The reviewed Candidate may truthfully fail more than one accepted CAP field for the *same physical defect*. A shared Stage C1 correction is permitted only after a human supplies a source-quoted correlation for each affected CAP field and reviews the exact same defect and ROI for all of them. Separate failures must remain FAILED, with explicit acknowledgement that they need separate corrections. No false PASS, automatic image generation, CAP/Canon/MASTER approval or attempt reservation is permitted.
 
 ### Issue #58 safe operator test — from starting VSCS
 
@@ -37,7 +195,7 @@ This manual lives in the VSCS repository and must change with each material UI o
 
 **PASS:** Two independently reviewed FAILED fields share one human-source-quoted C1 scope; the third field retains its honest status; all other failures remain outstanding; no generation or authority is gained; the persisted C2.1 session reopens without restoring operator consent. **FAIL:** The workflow requires a false PASS, groups different ROIs/defects, silently accepts report suggestions, silently executes GPU work, or mutates protected evidence.
 
-This is an **offline implementation candidate**, not an assertion of successful real-project Windows UI acceptance. Record screenshots of Stage B, exact source excerpts, C1 scope, session save/reopen, and before/after protected hashes for sign-off.
+Issue #58 has been **accepted in operator UI testing and merged**. Retain the screenshots of Stage B, exact source excerpts, C1 scope, session save/reopen, and before/after protected hashes as regression evidence; no generation or approval was granted by that sign-off.
 
 ## 1. Read this first: objects, authority and safe operation
 
@@ -86,6 +244,12 @@ Do not treat a green test fixture as proof of real-project production readiness.
 
 Current left sidebar groups include **Story** (Workspace / Story Definition, Automation and related planning), **Canonical Library**, **Assets**, **Canonical Profiles**, **Behaviour Profiles**, **Production Planning**, **Production Execution**, **Generated Media**, **Provider Validation**, **Episode Assembly**, and **Post-Production**. Other commands exist and change with development; sections below mark the current validation level.
 
+### Graphics hardware detection (AP2)
+
+VSCS initiates a read-only graphics inventory on desktop startup. Open **Settings → Production Renderer → Graphics hardware** to see the local NVIDIA inventory (from `nvidia-smi`) and the GPU(s) advertised by the configured ComfyUI endpoint (GET `/system_stats`). **Refresh Hardware** repeats the observation in the background. Start ComfyUI first if its endpoint was initially unavailable. The label includes model, total/free VRAM in GiB where reported and the UTC observation time. Missing or disabled sources explicitly report unavailable/unknown; no assumed 8 GB device is presented as detected hardware. ComfyUI may be remote or use a different GPU, so the two inventories remain separately labelled. Free VRAM is a sample, not an allocation guarantee.
+
+The Shot Planner displays the same machine observation, including in new projects. Its 20-second provider-neutral cinematic ceiling is unchanged. This diagnostic does not write project authority, approve provider duration, reserve a job, allocate VRAM, generate media, or replace provider-specific execution preflight. Refresh before execution qualification and verify the chosen provider's actual readiness separately.
+
 ## 3. Story definition and analysis — operator verified
 
 ### 3.1 Create or import the Story
@@ -115,12 +279,25 @@ The B.5.22 disposable Story:
 
 **Cost caution:** Do not repeatedly click Analyse/Reanalyse while a previous provider call is running. **Reload Cached** actions should not trigger new provider generation.
 
+### 3.2.1 Review AI Entities and validate the Story (AP1 operator walkthrough)
+
+1. In the completed **Story Analysis** window, click **Review AI Entities** (between Validate Story and Story Intelligence).
+2. Inspect the **AI Entity Review** table: Status, Type, Name, Confidence, Resolution, XPD Match and Description. AI confidence is a proposal signal, not human approval. Existing XPD matches may link to Canon; approving a new entity creates a Draft canonical asset, not an approved CAP or MASTER.
+3. Select the relevant entity row and click **Approve Candidate**. For incidental context that does not need separate asset identity, select its row and click **Reject Candidate**. Do not reject an entity merely to bypass a genuinely required visible asset. **Reset to Proposed** is for deliberate review reconsideration.
+4. Check the footer counts; resolve the intended candidate decisions before leaving. Close AI Entity Review to return to Story Analysis.
+5. Click **Validate Story**. Review Graph integrity, Unresolved dialogue speakers, Low-confidence graph nodes and Timeline events. Resolve meaningful errors before approval. A valid graph does not establish production readiness.
+6. Click **OK**, close Story Analysis and return to the Story Workspace. Select the analysed Story. Continue to section 3.3.
+
+**AP1 disposable example (2026-12-07):** Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001`, Portable Diagnostic Instrument — Engineering Inspection. The screenshot shows one section, ten sentence spans, one extracted entity, zero dialogue records, two AI-proposed production entities, twelve graph nodes and two graph edges. The AI review table proposes Portable Diagnostic Instrument (prop) and Inspection Surface (location), both new. For this isolated MASTER test, approve the instrument and reject the surface as a separate canonical entity (retain the surface in the Story as incidental background); expected footer: one approved, one rejected, zero awaiting review. The operator's final review footer has not yet been independently evidenced. The supplied Story Validation screenshot confirms valid graph integrity, zero unresolved dialogue speakers, zero low-confidence graph nodes and one timeline event. The next supplied Story Workspace screenshot confirms Analysed, Metadata 100%, Missing None, Ready to approve Yes. The operator subsequently reported the Story changed to Approved; see the AP1 planning sequence in section 4.
+
+**Qualification design:** stationary handheld diagnostic instrument, 220 mm high × 120 mm wide × 45 mm deep, rounded rectangular enclosure, matte dark-grey polymer, brushed aluminium faceplate, recessed upper rectangular display, three horizontal circular black buttons, one lower amber identification stripe, one recessed right-side data connector. Neutral grey surface, three-quarter front-left camera advance, approximately 15 seconds. These are disposable Story facts, not Xorix/Cordrex Canon. Do not promote the surface or individual instrument components merely to increase asset coverage.
+
 ### 3.3 Approve Story
 
 After analysis and full metadata:
 1. Confirm **Status: Analysed**, **Metadata: 100%**, **Ready to approve: Yes**.
-2. Click **Approve**.
-3. Confirm Story status becomes **Approved**. Locking is optional for the CAP Batch prerequisite; **Approved** and **Locked** are accepted source statuses in the existing batch service.
+2. In the Story Workspace toolbar, click **Approve** (immediately right of **Duplicate**).
+3. Confirm Story status becomes **Approved** in both the selected Story row and the detail pane. Do not proceed on an Analysed status alone. Locking is optional for the CAP Batch prerequisite; **Approved** and **Locked** are accepted source statuses in the existing batch service.
 
 **B.5.22 observed:** `STORY-001` is **Approved**. Do not lock it just to advance the test.
 
@@ -153,16 +330,61 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 **Do not click “Re-plan Scene from Story” merely to test the duration correction:** that is an acceptance-affecting operation that can archive/replace governed Shot authority. Confirm the label says **maximum governed Shot 20s** and that the existing `EP-001-SC-001-SHT-001` stays **Ready, 0:18**, then proceed to the separate five-asset CAP readiness workflow.
 
+### AP1 disposable qualification — verified planning sequence (2026-12-07)
+
+Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001` (Portable Diagnostic Instrument — Engineering Inspection).
+
+1. In Story Workspace click **Approve**; the operator reported the Story changed to Approved.
+2. Navigate **Story → Automation → Planning Proposals**. The observed completion reports one Episode and one Scene proposal, no governed planning authority.
+3. Navigate **Story → Proposal Review**. The observed Automation Proposal Review & Acceptance window lists Story Interpretation, EP-001 and EP-001-SC-001 (Instrument Inspection). Review each item against the source, enter a named reviewer and appropriate notes. Use **Review Accept Eligible Set…** after inspecting the eligible set, then **Compile Accepted…**.
+4. The observed compilation reports one Episode created, one Scene created, zero Shots, two acceptance-authorized Ready promotions, zero deferred specialist proposals and zero blockers. No final Production Approval or provider submission.
+5. Close the review window and navigate **Story → Automation → Shot Proposals**. The observed completion reports one Shot proposal across one Scene proposal; no governed Shot Plan created yet.
+6. Return to **Story → Proposal Review**, expand EP-001 and EP-001-SC-001, select the Shot and inspect duration, subject, viewpoint, movement and dialogue against the approved Story. Enter reviewer and notes, **Mark Selected Reviewed**, **Accept Selected**, then **Compile Accepted…**.
+7. The observed second compilation reports one Episode reused, one Scene reused, one Shot created, one Ready promotion, zero deferred specialist proposals and zero blockers. This proves governed compilation, not the exact persisted Shot duration, asset binding or final production readiness. Verify the intended diagnostic instrument binding and 15-second target in the owning planner as needed.
+8. Next use **Canonical Profiles → CAP Batch…**, select the Approved Story and **Discover Shot Assets**. If the instrument is absent, inspect the governed Shot asset binding; do not repeat planning or Story generation to repair missing bindings. CAP Batch discovery subsequently succeeded after creating the Draft asset binding through Asset Resolver; see section 6.0. CAP preparation and MASTER generation remain to be qualified.
+
 ### 4.4 Other Automation actions — source-confirmed scope
 
 - **Resolve Assets…**: proposed canonical-entity/asset matches; the UI says no canonical authority was created.
 - **Performance Proposals…**: proposed action/dialogue/performance; not an approved or Ready performance plan.
+
+  Accepted specialist proposals are resolved using the persisted structural compilation authority map, not by assuming that automation and governed Shot identifiers match. Create Suggested Draft in the corresponding governed planner; existing drafts and Ready authority are never automatically overwritten. Verify the accepted content and the governed prerequisite gates before marking Ready. Continuity annotations do not overwrite governed package identities, asset-state conflicts or environment authority.
+
+  For a Shot explicitly requiring no dialogue, `spoken_content` must be empty rather than a phrase describing silence. When an existing Proposed Performance record contains a recognized silence placeholder, select it in **Review Proposals**, enter the reviewer name, and click **Normalize No Speech (Offline)…**. Confirm the repair, verify the empty field and retained original in metadata, then independently mark Reviewed and Accept. This does not regenerate proposals, create governed plans, or submit any provider job.
 - **Environment Proposals…**: preserves unknown physics fields as unspecified; does not create a Ready Environment Plan.
 - **Camera & Lighting Proposals…**: suggested camera and lighting; not governed final plans.
 - **Continuity Proposals…**: deterministic proposals and conflict flags; not a compiled/approved Continuity directive.
 - **Review Gaps…**: advisory blockers, warnings and repair suggestions; does not modify proposals or governed authority.
 
 These sections need screenshots and actual operator acceptance before being marked UI-verified.
+
+### AP2 — Governed specialist planners and Planning Integration (Windows verified 2026-12-09)
+
+Use the [Episode Production Runbook, section C](VSCS_Episode_Production_Runbook.md#c-camera-lighting-environment-and-planning-review) after accepted Automation proposals have been compiled into the governed structure and all visible Asset Resolver bindings are Ready/current. Proposal acceptance is not the same as governed Ready or production approval.
+
+1. From Shot Planner select the intended Ready Shot, then open **Camera Planner…**. Choose **Create Suggested Draft** for an absent plan. Inspect the accepted parameters and notes, edit only if necessary, then **Mark Ready**. An existing Draft is not automatically overwritten. If it is an obsolete, unapproved test Draft, inspect it and confirm **Delete Draft** before recreating; never discard approved authority merely to test this pathway.
+2. Open **Lighting Planner…** from Camera Planner, choose **Create Suggested Draft**, inspect the accepted lighting intent, key, colour temperature, fill, exposure, shadows and continuity, then **Mark Ready**.
+3. Open **Environment Planner…** from Lighting Planner, choose **Create Suggested Draft**, inspect context, physical properties, surface, hazards and continuity, then **Mark Ready**. Unknown properties remain unknown.
+4. Close the specialist dialogs, return to Shot Planner and select the same Shot. Open **Planning Review…**, click **Start Review**, inspect Shot, Assets, Camera, Lighting and Environment. All five must pass and current planning must report **READY FOR APPROVAL**. Enter human reviewer observations and click **Save Notes**. Click **Approve Planning** only once the operator is satisfied. Planning Integration was Pending before approval; confirm it becomes **CURRENT** with an integrated package ID and Review: Approved afterwards.
+5. Close the review and proceed to the downstream **Production Packages / Production Planning** compiler workspace, not the Episode Planner. Select the same Shot; begin with **Action & Performance → Create from Shot**. Inspect and compile before continuing the remaining tabs per Runbook section D. No generation or final Production Approval follows from Planning Integration alone.
+
+Verified test project: `VSCS_AP1_MASTER_QUALIFICATION`, Shot `EP-001-SCN-001-SHT-001` (Instrument Inspection, 15 seconds). The automation target uses SC while the governed Shot uses SCN; accepted proposal lookup now uses the persisted authority map. No repeat AI generation is needed.
+
+| Gate | Windows evidence on 2026-12-09 |
+|---|---|
+| Camera | Close Up, High, Push In, Portrait/65 mm, 0.16 m, Neutral; complete enclosure, controlled 15-second approach, no forced connector reveal |
+| Lighting | Naturalistic, Front Side/Soft, 5000 K, 40% fill, Protect Highlights; stable illumination and readable faceplate |
+| Environment | Interior, Not Applicable time, unknown atmosphere/gravity/pressure/temperature/visibility, no weather, neutral grey surface, stationary instrument |
+| Planning Review | Approved; all five checks PASS; reviewer notes persisted in the screen |
+| Planning Integration | CURRENT — `PIP-EP-001-SCN-001-SHT-001-094DF8A61FE9` |
+
+Exact code-head GitHub CI #1742 passed: 3,306 tests, Ruff and mypy clean (771 source files), commit `5b19a21b3e242ab71bc2033ba53b06d9710b7d18`. The above UI observations qualify the three specialist planners and integration for this Shot; Action & Performance Draft content is also verified (see below). Ready/compiled Action & Performance, Continuity, complete package compilation and live video execution remain unverified. No independent new Windows regression log was supplied for this code head.
+
+**AP2 Action & Performance Draft — Windows UI verified (2026-12-09):** In Production Packages (workspace heading **Production Planning**), select `EP-001-SCN-001-SHT-001`, open **Action Performance**, click **Create from Shot** if absent. Current Draft was correctly seeded with a 15-second slow inspection approach, stationary instrument, no forced right-side connector reveal, empty spoken content, unhurried performance, neutral grey opening surface, stationary closing state and matching timing. Package `PP-EP-001-SCN-001-SHT-001-52E76D213F4D` is Foundation and cites the current PIP above. Do not insert a silence placeholder into the dialogue field. If the current Draft is unchanged and satisfactory, click **Mark Ready Compile** (displayed label); verify the compiled state before proceeding to Assets. **Rebase / Preserve** and **Rebuild from Current Shot** are different upstream-change actions, not necessary for the current Draft. No compilation result or final Production Approval has yet been evidenced.
+
+**AP2 Assets and Timed Asset Presence (Windows evidence, 2026-12-09):** In **Assets**, inspect the governed binding and every compiled reference, save review notes, and use **Mark Ready Compile**. The Instrument Inspection Asset authority is Ready/compiled for CAP-PRP-001, including both the locked primary MASTER and the approved front-left production view. In **Timed Asset Presence**, the full-shot default is 24 FPS, 360 frames, 0–359 inclusive, present through the Shot, required. These values are review-only until a passing governed ReferencePlan is persisted. Click **Review Reference Suitability…**; select the intended provider and output profile, inspect each governed source and its actual dimensions and coverage, explicitly decide priority and readiness, then **Save Explicit Review** and **Approve Suitability & Persist Plan** only if the evidence supports it. Do not use a composition/helper import to replace a governed production view. The AP2 screenshot exposed a compiler-to-suitability handoff defect: the compiled `file_path` production view was omitted. The correction surfaces both sources as independent candidates; a derivative class suggestion is not provider-ready approval. The MASTER's 1024×1024 dimensions do not match the 1280×720 output aspect; do not change tolerance, fabricate dimensions, or approve an unsuitable required reference to bypass validation. Reopen and verify both rows, actual previews, identity, coverage and distinct review IDs; Windows qualification pending. Return to Timed Asset Presence and **Save Timed Presence Authority** only after a passing plan is persisted. Saving changes governed authority; rebuild stale downstream Universal/Provider/ProductionTask authority. No provider execution is authorized by these actions.
+
+**Future navigation (owner approved 2026-12-09; deferred to AP6):** W8.1-NAV in the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) will arrange the menu in numbered production-task order and make the next valid task and gate status clear. It is planned, not implemented; follow the current menu paths in this manual/runbook until released.
 
 ### 4.5 False-failure avoidance checklist
 
@@ -233,6 +455,20 @@ The new progress window does **not** generate planning authority, auto-accept pr
 
 ## 6. Assets, CAPs and the canonical workflow — UI verified through read-only acceptance
 
+### 6.0 Establish governed Draft Shot asset bindings before CAP discovery
+
+After compiling the accepted Episode, Scene and Shot proposals, create the actual Shot asset requirement records before opening CAP Batch. A Ready Shot Plan alone does not establish asset resolution.
+
+1. Navigate **Story → Episode Planner → Scene Planner… → Shot Planner…**; select the intended Episode, Scene and Shot.
+2. Open **Asset Resolver…**, then click **Analyze Requirements**.
+3. Inspect the **Automated Asset Requirement Inference** confirmation: asset ID, name, category, visibility suggestion, confidence and current resolution. Verify that the inferred requirements correspond to the approved Story and current Shot.
+4. Click **Yes** only when the proposed Draft bindings are correct. Manual bindings are preserved. Do not mark an incomplete visible binding Ready.
+5. Close the planning dialogs; navigate **Canonical Profiles → CAP Batch…**, select the Approved Story and click **Discover Shot Assets**.
+6. If discovery reports `Governed planning source missing: ...\planning\asset_resolutions.json`, return to the Asset Resolver and establish the governed binding through the UI. Do not manually create the JSON file, regenerate the Story or duplicate Shot proposals.
+7. Select the discovered asset and click **Prepare CAP Context (Offline)**. Verify current approved Story evidence, physical design details and provenance before any separately consented paid CAP proposal generation.
+
+**AP1 observed evidence (2026-12-07):** In disposable project `VSCS_AP1_MASTER_QUALIFICATION`, initial CAP discovery reported the missing `planning/asset_resolutions.json` source. The inference confirmation for `EP-001-SCN-001-SHT-001` proposed exactly one visible Prop/Technology requirement mapped to `CAP-PRP-001 — Portable Diagnostic Instrument`, deterministic confidence 88%, Partial resolution, one new Draft binding and zero stale bindings. Following application of the inferred binding and return to CAP Batch, the operator supplied a screenshot showing Approved Story `STORY-001`, selected `CAP-PRP-001`, and “Missing CAP — will require explicit creation”. This confirms discovery recovery; CAP creation, review, MASTER registration and production readiness remain outstanding. No manual JSON edits or repeat planning generation were needed.
+
 ### 6.1 Asset discovery and context
 
 **View → Canonical Profiles → Story → CAP Batch…** (available in the project's navigation):
@@ -247,6 +483,8 @@ The new progress window does **not** generate planning authority, auto-accept pr
 **C4B.2B CAP provider-context correction (GitHub; Windows validation required):** For a Story with a configured text, Markdown, DOCX or FDX source, CAP context preparation reads that full source using the same reader as Story Analysis, alongside the brief Story description. The offline manifest must show `approved_story_context` for `STORY-001.source_text`; the governed Shot's `shot_constraints` are also included but stay `unverified_shot` while bindings are Draft. The paid CAP worker receives both, explicitly labelled, whereas canonical design expansion and grounding validation use the approved Story material only. The provider is instructed not to treat unverified Shot content as established canonical geometry. The source content is included in the Story/context cache fingerprints; changing the source invalidates old proposals, and an unreadable configured source blocks submission. No offline preparation contacts the provider or creates/approves a CAP.
 
 For `Blue Signal — Diagnostic Console Inspection`, inspect `CAP-PRP-002` (Diagnostic console) before consenting to generation: the offline source must contain exactly three circular buttons, one cobalt-blue display, a rotary dial whose outermost surface stays **below** the shelf plane, a separate maintenance workstation and the no-extra-controls rule. If any detail is missing or marked only as unverified Shot intent, **STOP**; do not spend a CAP-generation call. Re-read the paid confirmation carefully because the provider may make additional corrective billable calls. Re-running Story/Planning/Shot AI is not required for this correction.
+
+**AP1 observed CAP context and proposal checkpoint (2026-12-08):** Offline context for STORY-001 / CAP-PRP-001 showed the complete approved Story source, including dimensions, geometry, materials, screen, three buttons, amber stripe and right-side connector. The governed Shot was separately labelled unverified because its asset binding remained Draft. This warning did not prevent Story-grounded CAP preparation. After the paid CAP proposal operation, the operator supplied the Review Story CAP Draft screen: design intent included enclosure and dimensions; the canonical attributes editor had grouped materials and components under geometry, and completeness identified missing materials. For this disposable example, redistribute only the approved Story facts into one key=value line each for geometry, materials, components and scale. Retain the existing correct design intent and continuity; leave optional variants, unrelated dependencies and typed geometry empty when not needed. Do not adopt AI-invented material additions or a numerical corner radius. Use Save Review & Continue, then inspect the separate field-level review and explicitly accept/edit only supported values. This correction is operator-edited provenance, not automatic Story-source extraction, and requires no new AI request. Final field decisions, Draft persistence and MASTER eligibility remain unverified at this checkpoint.
 
 ### 6.2 Cache-first queue
 
@@ -270,6 +508,20 @@ The **Review Story CAP Draft** dialog displays a read-only **Field provenance / 
 4. The final **Save** rechecks Story, asset, provider and governed context fingerprints inside the existing service.
 5. A successful reviewed save creates or updates a **Draft CAP only**. No Canon, MASTER image, asset approval or H3 permission is granted automatically.
 6. Reopen the project and verify CAP Draft status, specification metadata and review provenance before describing this as end-to-end durable persistence.
+
+**AP1 observed reviewed Draft creation (2026-12-08):** After correcting the four canonical attributes in Review Story CAP Draft, Save Review & Continue opened Review CAP Detail Decisions. The observed rows were geometry, materials, components and scale, initially Defer with operator-edited provenance. Compare each against approved STORY-001 and choose Accept only for the displayed supported value. Replace inherited AI rationales with specific human Story evidence. Geometry: rounded rectangular handheld enclosure. Materials: matte dark-grey polymer and brushed aluminium front faceplate. Components: recessed rectangular upper display, three circular black buttons horizontally below it, one amber stripe and one recessed right-side connector. Scale: 220 mm high, 120 mm wide, 45 mm deep; do not accept the earlier proposed corner radius. The older numerical-dimension warning must be evaluated against the actual corrected value and approved source, not ignored generally. Click Save; the observed Create Reviewed Draft CAP? confirmation explicitly rechecks Story, asset and governed Shot context, creates a missing CAP in Draft status, and grants no Canon, reference, image or production approval. Confirm Yes. The subsequent CAP Batch screenshot shows CAP-PRP-001 — Portable Diagnostic Instrument (prop): Already specified, and the instrument appears under Existing Draft CAPs instead of the new proposal selector. This is successful Draft creation; independent reopening of the four saved field decisions and MASTER eligibility still remain to be verified. Next close CAP Batch, select CAP-PRP-001 in Canonical Profiles, open Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…, select approved STORY-001 and inspect offline readiness before any separately consented image request. Do not grant Canon approval merely to qualify the workflow.
+
+**AP1 observed offline MASTER readiness (2026-12-08):** The Prepare OpenAI MASTER Prompt (Offline) screenshot for the disposable Portable Diagnostic Instrument reports READY FOR REVIEW, with no listed blockers. The prompt contains reviewed components, geometry, materials and scale; the field evidence records all four Accept decisions and operator-edited provenance, with canon_approved=false and image_authorized=false. No related locked MASTER is listed or required for this standalone prop. Close the offline inspection to continue into the candidate workflow when launched via OpenAI MASTER Candidate Workflow…; if launched via the offline-only button, return to Prepare Visual Identity and use the candidate workflow button instead. Check the displayed model, quality, size and attempt limit; enter a named operator, click Generate One MASTER Candidate, and confirm only if separately consenting to the paid request. Actual candidate dialog, API compatibility, generated image, review, locking and persistence remain to be verified.
+
+**AP1 observed Windows attempt-lock incident (2026-12-08):** The first real image generation reported WinError 5 on the temporary `.active-attempt` directory. A subsequent read-only directory listing showed this lock marked ReadOnly, and attempt `a0d186813b4e4bb5bb6b0e2cc7a6c2a5` contained reservation.json, candidate.png (1,452,365 bytes) and result.json, with reservation and result timestamps 18 seconds apart. This is evidence of a saved candidate, not yet proof of current candidate status, matching SHA-256 or human visual acceptance. Do not retry or regenerate: inspect result.json and verify image SHA-256 and byte count against the record, then reopen the existing candidate offline. Preserve all attempt files. A stale lock may be removed only after VSCS is fully closed, the attempt is reconciled, and the exact lock is confirmed to be an ordinary empty non-linked directory; clear ReadOnly on that lock alone, never on candidate images or parent directories. The shared generation/approval lock cleanup now attempts normal removal first and, on PermissionError, clears the read-only attribute on the empty lock only if the filesystem reports it; unrelated permission errors fail closed. Regression tests added; CI and Windows qualification pending. No additional paid attempt is required for recovery. Do not approve a MASTER until the lock fix is qualified and the image has been independently reviewed.
+
+**AP1 observed Windows recovery and candidate reopening (2026-12-08):** Exact-head GitHub CI at e26de4673bfd7a9c32b3a004ba2ec61f6f0451b4 passed (3,280 tests, one warning). Operator Windows regression reported Ruff lint PASS, 1,835 files formatted, Mypy clean across 756 source files, 3,278 passed, two expected symlink skips, one existing Settings serialization warning, 48.27 s. The closed-app reconciled recovery removed only the empty temporary lock; LockRemoved=True and ImagePreserved=True, original SHA-256 f3c1dd0eaa052b740b21829bd32d86528cd835a2f5e5c55b749af7ad5d382bc3. The operator reopened the existing candidate a0d186813b4e4bb5bb6b0e2cc7a6c2a5 via OpenAI MASTER Candidate Workflow; screenshot confirms the stored image, gpt-image-2.6-sunburst, medium, 1024x1024, two-attempt limit, Candidate only — human review required, Review Selected Candidate available and Approve & Lock MASTER disabled. No repeat paid generation is needed. Enter a named reviewer, click Review Selected Candidate, assess components, geometry, materials and scale against the reviewed specification, record evidence and select Accept only where justified. Exact dimensions/material composition cannot be measured from a raster; assess visual proportional/material appearance consistency and record that limitation. Save Human Review (not MASTER approval); only then should Approve & Lock MASTER become available. In-app review persistence, approval, automatic lock cleanup on Windows and production reference integration remain pending.
+
+**AP1 human review and MASTER lock checkpoint (2026-12-08):** The operator supplied the saved-review screen showing components, geometry, materials and scale all Accept for attempt a0d186813b4e4bb5bb6b0e2cc7a6c2a5, reviewer Neill Payne; Approve & Lock MASTER enabled, review and regeneration disabled. Select Approve & Lock MASTER and inspect the confirmation identifying CAP-PRP-001 and the separation of CAP Canon and Production approval; confirm Yes only if the exact image is accepted. The confirmation prompt was independently observed, and the operator subsequently reported receiving the MASTER Locked success message (no screenshot of success). Do not repeat approval to capture a screenshot. Save and restart VSCS, reopen the project and inspect the registered MASTER. Independently verify the original candidate and canonical MASTER copy SHA-256 against the original result, the saved human_review.json, the project-local .vscs/cap_reference_library.json entry (family/view MASTER, origin openai_api_master, lifecycle locked, source_sha256 matching the reviewed image), and absence of the temporary .active-attempt lock. These checks are read-only; no additional generation is required. Persisted authority and downstream shot-required reference coverage are still pending independent evidence. The revised review-layout implementation at 0d8c0cf5279780d897a61813af4b6eab77fe8fa7 passed GitHub CI run 48064546797; local layout verification remains pending and does not require repetition of the immutable human review.
+
+**AP1 observed locked MASTER persistence (2026-12-08):** Operator supplied the reopened Canonical Reference Gallery showing Portable Diagnostic Instrument — OpenAI API MASTER, Primary, Approved — Locked, Governance Master — Locked, version 1.0, approver Neill Payne. Read-only PowerShell verification returned MasterExists=True, CandidatePreserved=True, MasterHashMatches=True, HumanReviewSaved=True and LockRemoved=True. The project reference-library record CAP-PRP-001-REF-0001 has family/view master, origin openai_api_master, lifecycle locked, approved_by Neill Payne and source_sha256 f3c1dd0eaa052b740b21829bd32d86528cd835a2f5e5c55b749af7ad5d382bc3. This verifies first-MASTER approval, persistence, provenance, original image preservation and automatic approval lock cleanup on Windows. Generation lock cleanup after the correction has not been repeated with a paid request. Next navigate Story → Episode Planner → Scene Planner… → Shot Planner… → Asset Resolver… → Production Preparation…, enter reviewer, Assess / Refresh and inspect actual MASTER coverage and shot-specific viewpoint requirements. The MASTER shows the right-side connector; do not assume it qualifies a front-left view. Assess actual orientation and generate only a demonstrably missing required reference after separate authorization. CAP/Asset approval, final binding readiness and downstream reference integration remain separate gates.
+
+**AP1 candidate review readability correction (2026-12-08):** The operator observed that the review field IDs were insufficiently distinguished from their specification text and the single-line evidence editors obscured long comments. The revised dialog uses a separate titled group for each field (Components, Geometry, Materials, Scale in this example), explicitly labelled Reviewed specification, Decision and Evidence / reason, with wrapped specification text and multiline evidence entry. Field IDs, default Defer, required evidence and the existing immutable review/approval rules are unchanged. Save the current completed review before closing; do not repeat a saved review or generate a new candidate for this presentation-only change. A UI regression verifies named groups and multiline evidence persistence using a mocked provider. The revised screen is pending exact-head CI and subsequent local verification; the screenshot shows the original screen, not the revision.
 
 **Issue #57 — review-only outcome (all Reject/Defer):** A decision on every required/populated field is still a valid human review even if **zero** attributes are accepted or edited. In the detail-decision dialog, keep the actual proposed text and evidence, select **Reject** or **Defer** for *every* field, then click **Save**. The separate confirmation says **Save Unresolved Detail Review?**, not Create Reviewed Draft CAP. Confirming saves a versioned, immutable, non-authoritative audit under `production/caps/review_decisions/`; it **does not create a CAP**, fabricate a placeholder attribute, set an asset Ready/Already Specified, approve Canon, or call the provider. Expect **CAP Detail Review Saved — No CAP Created**. The source specification snapshot, human reason/evidence per field, approved Story fingerprint, governed Shot context and source fingerprints are retained.
 
@@ -2687,3 +2939,31 @@ Diagnostic Console Candidate 4 may be used as the source or mask.
 
 See [complete C4B.2B engineering and safety procedure](
 ../F5_4_2_STAGE_C4B2B_SUPERVISED_GPU_QUALIFICATION.md).
+
+### Issue #61 Stage B.1 — Reject and replace a derived production reference
+
+Use **Canonical Profiles → select CAP → reference Gallery**. For a generated
+production-view Candidate, select its thumbnail and click **Reject Candidate
+(QC)**. Enter a specific visual failure reason and confirm. The reference is
+now **Rejected** in the governed library, while the original image, MASTER,
+operator and timestamped QC event are retained. A Candidate's rejection is not
+the same operation as returning an already approved view to Candidate status.
+
+To correct it, open **Generate Production References**, choose only the failed
+view and the local ComfyUI Qwen provider, and enter a documented seed. The
+provider uses explicit cardinal-view instructions; outputs are still subject
+to visual inspection, not guaranteed correct. A new unique image filename is
+used and its reference notes identify the previous reference and image hash.
+The dialog runs in the background with an indeterminate progress indicator,
+elapsed time, provider status and ComfyUI prompt ID where available. Buttons
+remain disabled during the job to prevent duplicate submissions; wait before
+closing. A failure does not grant approval. Inspect the replacement before
+clicking **Approve** on that particular Candidate.
+
+The Qwen v2.1 Width/Height fields record *requested* dimensions only. Actual
+output geometry comes from the source MASTER through `FluxKontextImageScale`;
+inspect the produced image dimensions independently. For the Diagnostic Console
+Stage B test, preserve the original `front.png` with SHA-256
+`038A00EB3C502F8C352A2C9B6504D1A7F7A1AE91F0A3E8E76B44BC5D1198D915`.
+See the [Issue #61 Stage B handoff](../engineering/Issue_61_Stage_B_Console_Reference_Handoff.md)
+for the exact operator test sequence, snapshots and stop conditions.
