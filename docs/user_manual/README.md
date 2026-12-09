@@ -14,6 +14,10 @@ For an existing human-reviewed CAP, **Structured Production Knowledge → Prepar
 
 [Current operator workflow — Production Preparation (W2.6–W2.7)](VSCS_User_Manual.md#current-operator-workflow--production-preparation-w26w27): classification, viewpoint review, missing MASTER registration, scope-aware visual review, cache-first AI, proportional correction, reuse, revision freshness and troubleshooting. Use the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for current status and next task. Manual and Runbook updates are required with material workflow changes.
 
+## AP2 — Specialist planning and integration
+
+[Verified operator walkthrough](VSCS_User_Manual.md#ap2--governed-specialist-planners-and-planning-integration-windows-verified-2026-12-09): Camera, Lighting, Environment, Planning Review and CURRENT integrated package verified on Windows 2026-12-09. Continue at Production Packages, Action & Performance. W8.1-NAV task-oriented menu redesign is deferred in the Master Delivery Backlog; no current menu changes or video authorization.
+
 ## Start here for every Episode
 
 **[End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md)** is the required operator sequence: Story and proposal compilation → Episode/Scene/Shot Planner → Asset Resolver → Camera/Lighting/Environment Planner → Planning Review → Production Packages and all compiler tabs → Tasks/Scheduling → provider readiness → separately authorized video → GeneratedMedia QC → Episode Assembly → Post-Production/export. It includes per-gate acceptance checks and a record template.

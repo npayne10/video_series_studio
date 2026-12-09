@@ -4,8 +4,8 @@
 
 > **For every new Episode, follow the [End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md) in order.** Its Stage B Asset Resolver, Camera, Lighting, Environment and Planning Review gates must be completed **before** Production Packages, ProductionTask preparation or GPU video generation. The historical phase acceptance sections below are reference material, not permission to skip those gates.
 
-**Document status:** Living user/operator manual, current Production Preparation workflow updated 2026-12-07  
-**Last updated:** 2026-12-07 (W2.6/W2.7 operator workflow; verified scope below). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
+**Document status:** Living user/operator manual, current Production Preparation and AP2 specialist workflow updated 2026-12-09  
+**Last updated:** 2026-12-09 (W2.6/W2.7 operator workflow and AP2 Planning Integration evidence; verified scope below). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
 **Audience:** VSCS operators, reviewers, authors, technical acceptance testers  
 **Scope:** Actual VSCS framework workflows, not aspirational features. Screens and controls are marked **Verified**, **Code-confirmed**, **Pending UI validation**, or **Planned**. This is **not yet a complete user manual**.  
 **Primary operating principles:** Automation; continuity of narrative/assets; low cost/free local generation when feasible; ease of use; explicit governance; evidence-based acceptance.
@@ -357,6 +357,30 @@ Project `VSCS_AP1_MASTER_QUALIFICATION`, Story `STORY-001` (Portable Diagnostic 
 - **Review Gaps…**: advisory blockers, warnings and repair suggestions; does not modify proposals or governed authority.
 
 These sections need screenshots and actual operator acceptance before being marked UI-verified.
+
+### AP2 — Governed specialist planners and Planning Integration (Windows verified 2026-12-09)
+
+Use the [Episode Production Runbook, section C](VSCS_Episode_Production_Runbook.md#c-camera-lighting-environment-and-planning-review) after accepted Automation proposals have been compiled into the governed structure and all visible Asset Resolver bindings are Ready/current. Proposal acceptance is not the same as governed Ready or production approval.
+
+1. From Shot Planner select the intended Ready Shot, then open **Camera Planner…**. Choose **Create Suggested Draft** for an absent plan. Inspect the accepted parameters and notes, edit only if necessary, then **Mark Ready**. An existing Draft is not automatically overwritten. If it is an obsolete, unapproved test Draft, inspect it and confirm **Delete Draft** before recreating; never discard approved authority merely to test this pathway.
+2. Open **Lighting Planner…** from Camera Planner, choose **Create Suggested Draft**, inspect the accepted lighting intent, key, colour temperature, fill, exposure, shadows and continuity, then **Mark Ready**.
+3. Open **Environment Planner…** from Lighting Planner, choose **Create Suggested Draft**, inspect context, physical properties, surface, hazards and continuity, then **Mark Ready**. Unknown properties remain unknown.
+4. Close the specialist dialogs, return to Shot Planner and select the same Shot. Open **Planning Review…**, click **Start Review**, inspect Shot, Assets, Camera, Lighting and Environment. All five must pass and current planning must report **READY FOR APPROVAL**. Enter human reviewer observations and click **Save Notes**. Click **Approve Planning** only once the operator is satisfied. Planning Integration was Pending before approval; confirm it becomes **CURRENT** with an integrated package ID and Review: Approved afterwards.
+5. Close the review and proceed to the downstream **Production Packages / Production Planning** compiler workspace, not the Episode Planner. Select the same Shot; begin with **Action & Performance → Create from Shot**. Inspect and compile before continuing the remaining tabs per Runbook section D. No generation or final Production Approval follows from Planning Integration alone.
+
+Verified test project: `VSCS_AP1_MASTER_QUALIFICATION`, Shot `EP-001-SCN-001-SHT-001` (Instrument Inspection, 15 seconds). The automation target uses SC while the governed Shot uses SCN; accepted proposal lookup now uses the persisted authority map. No repeat AI generation is needed.
+
+| Gate | Windows evidence on 2026-12-09 |
+|---|---|
+| Camera | Close Up, High, Push In, Portrait/65 mm, 0.16 m, Neutral; complete enclosure, controlled 15-second approach, no forced connector reveal |
+| Lighting | Naturalistic, Front Side/Soft, 5000 K, 40% fill, Protect Highlights; stable illumination and readable faceplate |
+| Environment | Interior, Not Applicable time, unknown atmosphere/gravity/pressure/temperature/visibility, no weather, neutral grey surface, stationary instrument |
+| Planning Review | Approved; all five checks PASS; reviewer notes persisted in the screen |
+| Planning Integration | CURRENT — `PIP-EP-001-SCN-001-SHT-001-094DF8A61FE9` |
+
+Exact code-head GitHub CI #1742 passed: 3,306 tests, Ruff and mypy clean (771 source files), commit `5b19a21b3e242ab71bc2033ba53b06d9710b7d18`. The above UI observations qualify the three specialist planners and integration for this Shot; downstream Action & Performance, Continuity, package compilation and live video execution are not yet qualified. No independent new Windows regression log was supplied for this code head.
+
+**Future navigation:** W8.1-NAV in the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) will arrange the menu in numbered production-task order and make the next valid task and gate status clear. It is planned, not implemented; follow the current menu paths in this manual/runbook until released.
 
 ### 4.5 False-failure avoidance checklist
 
