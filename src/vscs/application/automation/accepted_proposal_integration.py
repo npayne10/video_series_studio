@@ -109,9 +109,7 @@ def accepted_current_proposal(
         authority_map = report["authority_map"]
         if not isinstance(authority_map, dict) or not story_id:
             return None
-        mapped_targets = [
-            key for key, value in authority_map.items() if value == normalized
-        ]
+        mapped_targets = [key for key, value in authority_map.items() if value == normalized]
         if len(mapped_targets) != 1:
             return None
         proposal_target = mapped_targets[0]
