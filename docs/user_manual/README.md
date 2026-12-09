@@ -16,7 +16,7 @@ For an existing human-reviewed CAP, **Structured Production Knowledge → Prepar
 
 ## AP2 — Specialist planning and integration
 
-[Verified operator walkthrough](VSCS_User_Manual.md#ap2--governed-specialist-planners-and-planning-integration-windows-verified-2026-12-09): Camera, Lighting, Environment, Planning Review and CURRENT integrated package verified on Windows 2026-12-09. Continue at Production Packages, Action & Performance. W8.1-NAV task-oriented menu redesign is deferred in the Master Delivery Backlog; no current menu changes or video authorization.
+[Verified operator walkthrough](VSCS_User_Manual.md#ap2--governed-specialist-planners-and-planning-integration-windows-verified-2026-12-09): Camera, Lighting, Environment, Planning Review and CURRENT integrated package verified on Windows 2026-12-09. Continue at Production Packages, Action & Performance. Action & Performance accepted Draft content verified; Ready/compilation still pending. W8.1-NAV task-oriented menu redesign was owner approved 2026-12-09 and is deferred to AP6 in the Master Delivery Backlog; no current menu changes or video authorization.
 
 ## Start here for every Episode
 

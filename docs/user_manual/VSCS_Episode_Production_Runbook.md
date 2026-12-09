@@ -74,7 +74,7 @@ Open **Shot Planner → Asset Resolver…** for the selected Shot. The upper sum
 
 For each integrated Shot, select the Shot on the workspace's left and complete the right-hand tabs in order:
 
-1. **Action & Performance:** **Create from Shot** → inspect all fields → **Save Draft** if edited → **Mark Ready & Compile**. Use **Refresh from Current Shot** when upstream authority changed; never silently keep a stale package.
+1. **Action & Performance** (tab **Action Performance**): **Create from Shot** → inspect all fields, including empty spoken content for a silent Shot → **Save Draft** if edited → **Mark Ready Compile** (Windows displayed label). Current accepted Draft needs no rebase or rebuild. The observed UI offers **Rebase / Preserve** and **Rebuild from Current Shot** for upstream changes; inspect diagnostics and preserve authored content when appropriate, never silently keep a stale package. Windows 2026-12-09 verified accepted Draft content for Instrument Inspection; Ready/compiled state remains pending.
 2. **Assets:** **Create from Package** → inspect every compiled asset binding/reference, retain notes → **Mark Ready & Compile**. An unresolved visible asset must be fixed at Asset Resolver/CAP, not hidden by downstream notes.
 3. **Universal Description:** **Assemble from Governed Authority** → inspect generated, renderer-neutral description → optional review notes → **Mark Ready & Compile**. Correct the governed source rather than overriding source truth in prose.
 4. **Provider Output:** select the intended provider → **Compile Provider Draft** → inspect prompt, slots, duration and limitations → **Mark Ready & Compile**. This is compilation only; it does **not** submit ComfyUI work.
