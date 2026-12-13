@@ -134,6 +134,11 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self.aspect_tolerance.setRange(0.001, 0.200)
         self.aspect_tolerance.setSingleStep(0.005)
         self.aspect_tolerance.setValue(0.03)
+        self.aspect_tolerance.setToolTip(
+            "Applies where the selected provider requires matching aspect ratios. "
+            "MiniMax H3 permits independently sized supporting canonical pictures; "
+            "frame anchors always require exact target dimensions."
+        )
         for label, widget in (
             ("Width", self.target_width),
             ("Height", self.target_height),

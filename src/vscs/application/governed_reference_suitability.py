@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vscs.application.acpp.reference_roles import (
     ProviderReadyReferenceResolver,
@@ -28,6 +28,12 @@ from vscs.application.governed_reference_plan_source import (
 )
 from vscs.application.production_package import ProductionPackage
 from vscs.application.projects import ProjectNotOpenError, ProjectService
+from vscs.application.provider_reference_capacity import project_provider_reference_capacity
+
+if TYPE_CHECKING:
+    from vscs.application.production_execution.provider_policy_profiles import (
+        ProviderPolicyProfileRegistry,
+    )
 
 
 class GovernedReferenceSuitabilityError(RuntimeError):
@@ -56,10 +62,15 @@ class GovernedReferenceSuitabilityService:
         self,
         projects: ProjectService,
         store: PersistedGovernedReferencePlanSource | None = None,
+        *,
+        provider_policies: ProviderPolicyProfileRegistry | None = None,
     ) -> None:
         self.projects = projects
+        self.provider_policies = provider_policies
         self.store = store or PersistedGovernedReferencePlanSource(projects)
-        resolver = ProviderReadyReferenceResolver(_EmptyReferenceCatalog())
+        resolver = ProviderReadyReferenceResolver(
+            _EmptyReferenceCatalog(), provider_policies=provider_policies
+        )
         self.persistence = GovernedReferencePlanPersistenceService(resolver, self.store)
 
     @property
@@ -166,6 +177,25 @@ class GovernedReferenceSuitabilityService:
                     preferred_reference_id=reference.reference_id,
                 )
             )
+
+        if isinstance(capacity_projection, dict):
+            registry = self.provider_policies
+            if registry is None:
+                from vscs.infrastructure.production_execution.provider_policy_profiles import (
+                    default_provider_policy_profile_registry,
+                )
+
+                registry = default_provider_policy_profile_registry()
+            profiles = registry.for_provider(target.provider_id or "")
+            if (
+                len(profiles) != 1
+                or capacity_projection
+                != project_provider_reference_capacity(profiles[0], supplied).to_dict()
+            ):
+                raise GovernedReferenceSuitabilityError(
+                    "Explicit suitability provider-capacity projection is stale or targets "
+                    "a different provider; review suitability again"
+                )
 
         provenance = {
             "source": "live-explicit-suitability",

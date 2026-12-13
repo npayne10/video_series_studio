@@ -129,6 +129,18 @@ class GovernedReferenceCompiler:
             )
 
         supplied = tuple(self._compile_reference(item) for item in references_raw)
+        independent_roles = self.resolver.independent_aspect_roles(target)
+        for raw, reference in zip(references_raw, supplied, strict=True):
+            if self.resolver.uses_independent_aspect(reference, independent_roles) and (
+                raw.get("file_checksum") != reference.file_checksum
+                or raw.get("width") != reference.width
+                or raw.get("height") != reference.height
+            ):
+                raise GovernedReferenceCompilationError(
+                    f"REFERENCE_REVIEW_STALE: independent canonical reference "
+                    f"'{reference.reference_id}' differs from reviewed file facts; "
+                    "review suitability again"
+                )
         ids = [reference.reference_id for reference in supplied]
         if len(set(ids)) != len(ids):
             raise GovernedReferenceCompilationError(

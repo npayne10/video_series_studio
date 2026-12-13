@@ -495,6 +495,12 @@ class ProductionPackageCompilerService:
             raise ProductionPackageCompilationError(
                 f"Reviewed provider-capacity projection has invalid provider policy: {exc}"
             ) from exc
+        target = source.get("target")
+        if isinstance(target, dict) and target.get("provider_id") != profile.provider_id:
+            raise ProductionPackageCompilationError(
+                "Reviewed provider-capacity projection targets a different provider "
+                "than the governed ReferencePlan"
+            )
         expected = project_provider_reference_capacity(profile, compiled_references).to_dict()
         if authority != expected or not expected["passed"]:
             raise ProductionPackageCompilationError(

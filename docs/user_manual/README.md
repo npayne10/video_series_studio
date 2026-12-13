@@ -50,6 +50,7 @@ The Stage C1 implementation candidate now permits one *source-quoted, operator-r
 ## Open first
 
 1. [VSCS User Manual](VSCS_User_Manual.md) — project creation, Story, analysis, approved Story workflow, proposal/authority separation, CAP review, safety and acceptance steps.
+   - [AP2-REF-02 — Provider-aware reference dimensions](VSCS_User_Manual.md#ap2-ref-02--provider-aware-reference-dimensions): reviewed canonical pictures, strict frame anchors, capacity and timed-presence approval.
 2. [Automation Progress Audit](Automation_Progress_Audit.md) — which Story Automation buttons lack running feedback, safety constraints, remediation and Qt acceptance criteria.
 3. [Production workflow architecture](../engineering/VSCS_Video_Production_Workflow_V2.md) — architecture/aspirational workflow for context; verify every action against the user manual and actual UI.
 4. [B.5.22 disk-backed acceptance](../engineering/Phase_20_19_3B5_22_Disk_Backed_CAP_Persistence_Acceptance.md) — automated SQLite durability, governance and separate desktop operator acceptance.

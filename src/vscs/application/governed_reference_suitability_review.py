@@ -75,7 +75,11 @@ class GovernedReferenceSuitabilityReviewService(GovernedReferenceSuitabilityAuth
         *,
         provider_policies: ProviderPolicyProfileRegistry | None = None,
     ) -> None:
-        super().__init__(projects, suitability)
+        super().__init__(
+            projects,
+            suitability
+            or GovernedReferenceSuitabilityService(projects, provider_policies=provider_policies),
+        )
         self.provider_policies = provider_policies
 
     def candidates_for_package(
