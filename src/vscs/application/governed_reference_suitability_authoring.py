@@ -78,6 +78,7 @@ class SuitabilityReferenceReview:
     contains_props: tuple[str, ...] = ()
     contains_environments: tuple[str, ...] = ()
     review_note: str = ""
+    expected_file_checksum: str | None = None
 
 
 class GovernedReferenceSuitabilityAuthoringService:
@@ -278,6 +279,15 @@ class GovernedReferenceSuitabilityAuthoringService:
             provider_profiles = tuple(
                 value.strip() for value in review.provider_profiles if value.strip()
             )
+            checksum = self._sha256_file(source)
+            if (
+                review.role is ReferenceRole.START_FRAME_REFERENCE
+                and review.expected_file_checksum is not None
+                and review.expected_file_checksum != checksum
+            ):
+                raise GovernedReferenceSuitabilityAuthoringError(
+                    "Shot opening frame changed since it was displayed; reopen and review it again"
+                )
             payload_references.append(
                 {
                     "reference_id": reference_id,
@@ -291,7 +301,7 @@ class GovernedReferenceSuitabilityAuthoringService:
                     "label": review.label.strip(),
                     "width": review.width,
                     "height": review.height,
-                    "file_checksum": self._sha256_file(source),
+                    "file_checksum": checksum,
                     "provider_ready": review.provider_ready,
                     "provider_profiles": list(provider_profiles),
                     "coverage": {

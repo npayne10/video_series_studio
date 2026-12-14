@@ -177,3 +177,54 @@ def test_h3_policy_fingerprint_records_aspect_capability_and_strict_anchor_overr
         _Catalog(), provider_policies=ProviderPolicyProfileRegistry((unsafe,))
     )
     assert not _resolve(_ref(role=ReferenceRole.START_FRAME_REFERENCE), resolver=resolver).passed
+
+
+def test_xpc_cannot_refresh_opening_frame_review_after_file_replacement(tmp_path):
+    import hashlib
+
+    from PIL import Image
+
+    from vscs.application.production_execution.governed_reference_compilation import (
+        GovernedReferenceCompilationError,
+        GovernedReferenceCompiler,
+    )
+
+    image = tmp_path / "opening.png"
+    Image.new("RGB", (1280, 720), "gray").save(image)
+    plan = {
+        "status": "passed",
+        "target": {
+            "width": 1280,
+            "height": 720,
+            "profile_id": "production-video-16x9",
+            "provider_id": "minimax-h3-ref2va",
+        },
+        "references": [
+            {
+                "reference_id": "OPENING",
+                "role": "start_frame_reference",
+                "reference_class": "shot_composite",
+                "subject_type": "multi_subject_scene",
+                "priority": "required",
+                "source_path": image.name,
+                "width": 1280,
+                "height": 720,
+                "provider_ready": True,
+                "provider_profiles": ["production-video-16x9"],
+                "file_checksum": hashlib.sha256(image.read_bytes()).hexdigest(),
+                "coverage": {
+                    "required_features_visible": True,
+                    "identity_visible": True,
+                    "full_required_asset_visible": True,
+                },
+            }
+        ],
+    }
+    compiler = GovernedReferenceCompiler(tmp_path)
+    result = compiler.compile(plan, width=1280, height=720, profile="production")
+    assert result.passed
+    Image.new("RGB", (1280, 720), "blue").save(image)
+    with pytest.raises(
+        GovernedReferenceCompilationError, match="REFERENCE_REVIEW_STALE: H3 opening frame"
+    ):
+        compiler.compile(plan, width=1280, height=720, profile="production")

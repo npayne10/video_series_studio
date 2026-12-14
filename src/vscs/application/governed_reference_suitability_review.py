@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from vscs.application.acpp.reference_roles import ReferencePriority, ReferenceRole
+from vscs.application.acpp.reference_roles import ReferenceClass, ReferencePriority, ReferenceRole
 from vscs.application.governed_reference_suitability import GovernedReferenceSuitabilityService
 from vscs.application.governed_reference_suitability_authoring import (
     GovernedReferenceCandidate,
@@ -163,6 +163,39 @@ class GovernedReferenceSuitabilityReviewService(GovernedReferenceSuitabilityAuth
         target: SuitabilityReviewTarget,
         references: tuple[SuitabilityReferenceReview, ...],
     ) -> dict[str, Any]:
+        if target.provider_id == "minimax-h3-ref2va":
+            openings = tuple(
+                review
+                for review in references
+                if review.role is ReferenceRole.START_FRAME_REFERENCE
+            )
+            if len(openings) > 1:
+                raise GovernedReferenceSuitabilityAuthoringError(
+                    "Select exactly one Shot opening frame; remove competing opening references"
+                )
+            if openings:
+                opening = openings[0]
+                if (
+                    opening.priority is not ReferencePriority.REQUIRED
+                    or opening.reference_class is not ReferenceClass.SHOT_COMPOSITE
+                    or opening.asset_id
+                    or opening.canonical_source_id
+                    or not opening.provider_ready
+                    or target.profile_id not in opening.provider_profiles
+                    or not opening.required_features_visible
+                    or not opening.identity_visible
+                    or not opening.full_required_asset_visible
+                ):
+                    raise GovernedReferenceSuitabilityAuthoringError(
+                        "Opening frame must be a required, explicitly reviewed Shot composite "
+                        "approved for the target profile with reviewed visibility/identity/completeness"
+                    )
+                if not self._resolve_path(opening.source_path).is_relative_to(
+                    self.project_directory.resolve(strict=False)
+                ):
+                    raise GovernedReferenceSuitabilityAuthoringError(
+                        "Store the opening frame inside the current project before reviewing it"
+                    )
         self._require_complete_visual_coverage(package, references)
         self._require_character_role_alignment(package, references)
         projection = self.capacity_projection(target, references)

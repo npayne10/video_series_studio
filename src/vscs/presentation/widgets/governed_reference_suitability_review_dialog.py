@@ -176,8 +176,14 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         list_layout.addWidget(self.table, 1)
         candidate_actions = QHBoxLayout()
         self.add_helper_button = QPushButton("Add Composition / Helper Reference…", list_panel)
+        self.add_opening_frame_button = QPushButton("Add Opening Frame…", list_panel)
+        self.add_opening_frame_button.setToolTip(
+            "Select a Shot-specific frame-zero image for a new composition. "
+            "Review it explicitly; canonical supporting pictures remain separate."
+        )
         self.remove_helper_button = QPushButton("Remove Added Reference", list_panel)
         candidate_actions.addWidget(self.add_helper_button)
+        candidate_actions.addWidget(self.add_opening_frame_button)
         candidate_actions.addWidget(self.remove_helper_button)
         candidate_actions.addStretch(1)
         list_layout.addLayout(candidate_actions)
@@ -265,6 +271,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self.table.currentCellChanged.connect(self._selection_changed)
         self.table.itemChanged.connect(self._table_item_changed)
         self.add_helper_button.clicked.connect(self._add_helper)
+        self.add_opening_frame_button.clicked.connect(self._add_opening_frame)
         self.remove_helper_button.clicked.connect(self._remove_helper)
         self.save_button.clicked.connect(self._save_review)
         self.approve_button.clicked.connect(self._approve)
@@ -404,6 +411,12 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         source_path = str(value.get("source_path") or "")
         actual_width, actual_height = self._image_dimensions(source_path)
         role = self._enum_value(ReferenceRole, value.get("role"), ReferenceRole.BACKGROUND_IDENTITY)
+        checksum = self._file_checksum_display(source_path, "")
+        stale_opening = role is ReferenceRole.START_FRAME_REFERENCE and (
+            not checksum
+            or checksum != value.get("file_checksum")
+            or (actual_width, actual_height) != (value.get("width"), value.get("height"))
+        )
         return _ReferenceState(
             included=True,
             asset_id=(str(value.get("asset_id") or "").strip().upper() or None),
@@ -431,16 +444,16 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             ),
             width=actual_width or self._positive_int(value.get("width"), 0),
             height=actual_height or self._positive_int(value.get("height"), 0),
-            checksum=self._file_checksum_display(
-                source_path, str(value.get("file_checksum") or "")
-            ),
-            provider_ready=value.get("provider_ready") is True,
+            checksum=checksum or str(value.get("file_checksum") or ""),
+            provider_ready=value.get("provider_ready") is True and not stale_opening,
             provider_profiles=self._join_values(value.get("provider_profiles")),
             framing_type=str(coverage.get("framing_type") or "unknown"),
             coverage=str(coverage.get("coverage") or "unknown"),
-            required_features_visible=coverage.get("required_features_visible") is True,
-            identity_visible=coverage.get("identity_visible") is True,
-            full_required_asset_visible=coverage.get("full_required_asset_visible") is True,
+            required_features_visible=coverage.get("required_features_visible") is True
+            and not stale_opening,
+            identity_visible=coverage.get("identity_visible") is True and not stale_opening,
+            full_required_asset_visible=coverage.get("full_required_asset_visible") is True
+            and not stale_opening,
             contains_subjects=self._join_values(value.get("contains_subjects")),
             contains_props=self._join_values(value.get("contains_props")),
             contains_environments=self._join_values(value.get("contains_environments")),
@@ -557,20 +570,28 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             self.table.blockSignals(False)
 
     def _add_helper(self) -> None:
+        self._add_custom_reference(ReferenceRole.SCENE_COMPOSITION_ANCHOR)
+
+    def _add_opening_frame(self) -> None:
+        self._add_custom_reference(ReferenceRole.START_FRAME_REFERENCE)
+
+    def _add_custom_reference(self, role: ReferenceRole) -> None:
+        is_opening = role is ReferenceRole.START_FRAME_REFERENCE
         path_text, _filter = QFileDialog.getOpenFileName(
             self,
-            "Select reviewed composition/helper reference",
+            "Select Shot opening frame"
+            if is_opening
+            else "Select reviewed composition/helper reference",
             str(self.authoring.project_directory),
             "Images (*.png *.jpg *.jpeg *.webp);;All files (*)",
         )
         if not path_text:
             return
         width, height = self._image_dimensions(path_text)
-        role = ReferenceRole.SCENE_COMPOSITION_ANCHOR
         state = _ReferenceState(
             included=True,
             asset_id=None,
-            semantic_role="Composition / helper",
+            semantic_role="Shot opening frame" if is_opening else "Composition / helper",
             category="multi_subject_scene",
             source_path=str(Path(path_text).resolve(strict=False)),
             canonical_source_id=None,
@@ -579,7 +600,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                 source_path=path_text,
                 role=role,
             ),
-            label=f"Shot composition — {self.package.shot_id}",
+            label=f"{'Shot opening frame' if is_opening else 'Shot composition'} — {self.package.shot_id}",
             role=role,
             reference_class=ReferenceClass.SHOT_COMPOSITE,
             subject_type=ReferenceSubjectType.MULTI_SUBJECT_SCENE,
@@ -705,6 +726,9 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     contains_props=self._split_values(state.contains_props),
                     contains_environments=self._split_values(state.contains_environments),
                     review_note=state.review_note,
+                    expected_file_checksum=state.checksum
+                    if state.role is ReferenceRole.START_FRAME_REFERENCE
+                    else None,
                 )
             )
         return tuple(reviews)

@@ -938,3 +938,299 @@ def test_h3_span_execution_serializes_deferred_reference_ids() -> None:
 
     assert payload["deferred_reference_ids"] == ["REF-SHIP"]
     assert "REF-SHIP" not in {item["reference_id"] for item in payload["reference_slots"]}
+
+
+def _new_composition_with_opening(
+    project: Path,
+    *,
+    updates: dict[str, object] | None = None,
+    omit: bool = False,
+    duplicate: bool = False,
+    boundary: dict[str, str] | None = None,
+) -> tuple[CompiledProductionPackage, Path]:
+    from PIL import Image
+
+    compiled = _compiled(project)
+    timed = _timed()
+    spans = GovernedInternalRenderSpanCompiler().compile(timed)
+    image = project / "opening.png"
+    Image.new("RGB", (1280, 720), "gray").save(image)
+    opening = {
+        "reference_id": "REF-OPENING",
+        "role": "start_frame_reference",
+        "reference_class": "shot_composite",
+        "priority": "required",
+        "source_path": image.name,
+        "width": 1280,
+        "height": 720,
+        "provider_ready": True,
+        "provider_profiles": ["production-video-16x9"],
+        "file_checksum": _sha(image),
+        "coverage": {
+            "required_features_visible": True,
+            "identity_visible": True,
+            "full_required_asset_visible": True,
+        },
+        "contains_subjects": ["CAP-CHR-001", "CAP-CHR-003"],
+        "contains_props": [],
+        "contains_environments": ["CAP-LOC-021", "CAP-PLN-002"],
+        **(updates or {}),
+    }
+    plan = _reference_plan()
+    plan["target"] = {
+        "width": 1280,
+        "height": 720,
+        "profile_id": "production-video-16x9",
+        "provider_id": "minimax-h3-ref2va",
+    }
+    references = plan["references"]
+    assert isinstance(references, list)
+    if not omit:
+        references.append(opening)
+    if duplicate:
+        references.append({**opening, "reference_id": "REF-OTHER-OPENING"})
+    activation = TimedCanonicalReferenceActivationCompiler().compile(timed, spans, plan)
+    requirements = GovernedIntroductionKeyframeRequirementCompiler().compile(spans, activation)
+    return replace(
+        compiled,
+        previous_approved_final_frame=None,
+        reference_plan=plan,
+        timed_reference_activation=activation.to_dict(),
+        introduction_keyframe_requirements=requirements.to_dict(),
+        production_authority={
+            **compiled.production_authority,
+            "continuity": boundary
+            or {
+                "shot_boundary_mode": "new_composition",
+                "inheritance_mode": "series-entry",
+            },
+        },
+    ), image
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        {"shot_boundary_mode": "new_composition", "inheritance_mode": "series-entry"},
+        {"inheritance_mode": "series-entry"},
+        {
+            "shot_boundary_mode": "new_composition",
+            "inheritance_mode": "previous-shot-closing-state",
+            "previous_shot_id": "EP-001-SCN-001-SHT-001",
+        },
+    ],
+)
+def test_new_composition_uses_reviewed_opening_not_picture_slot(tmp_path: Path, boundary) -> None:
+    compiled, image = _new_composition_with_opening(tmp_path, boundary=boundary)
+    _approve_intro(tmp_path, compiled)
+    adapter = MiniMaxH3SpanAdapterCompiler(tmp_path)
+    first = adapter.compile_execution(compiled, sequence_number=1)
+    full = adapter.compile(compiled)
+    assert full.spans[0] == first
+    assert Path(first.guide_image_path) == image
+    assert first.guide_image_sha256 == _sha(image)
+    assert first.guide_frame_idx == 0
+    assert first.guide_source_kind == "shot_opening_authority"
+    assert "REF-OPENING" not in {
+        slot.reference_id for span in full.spans for slot in span.reference_slots
+    }
+    assert "REF-JAMES" in {slot.reference_id for slot in first.reference_slots}
+    assert full.spans[1].guide_source_kind == "governed_introduction_keyframe"
+
+
+@pytest.mark.parametrize(
+    "updates,reason",
+    [
+        ({"provider_ready": False}, "provider-ready required Shot composite"),
+        ({"priority": "preferred"}, "provider-ready required Shot composite"),
+        ({"reference_class": "canonical_master"}, "provider-ready required Shot composite"),
+        ({"asset_id": "CAP-CHR-001"}, "provider-ready required Shot composite"),
+        ({"provider_profiles": ["other"]}, "not reviewed for the target profile"),
+        ({"width": 1024, "height": 1024}, "exact target dimensions"),
+        ({"coverage": {}}, "explicit reviewed coverage"),
+        ({"contains_subjects": ["CAP-CHR-001"]}, "required frame-zero assets"),
+        (
+            {"contains_subjects": ["CAP-CHR-001", "CAP-CHR-003", "CAP-CHR-005"]},
+            "future or inactive assets",
+        ),
+        ({"file_checksum": "0" * 64}, "SHA-256 differs"),
+        ({"source_path": "missing.png"}, "existing image inside"),
+    ],
+)
+def test_invalid_opening_frame_fails_closed(tmp_path: Path, updates, reason) -> None:
+    compiled, _ = _new_composition_with_opening(tmp_path, updates=updates)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match=reason):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+@pytest.mark.parametrize("omit,duplicate", [(True, False), (False, True)])
+def test_new_composition_requires_exactly_one_start_frame_even_with_legacy_path(
+    tmp_path: Path, omit: bool, duplicate: bool
+) -> None:
+    compiled, _ = _new_composition_with_opening(tmp_path, omit=omit, duplicate=duplicate)
+    compiled = replace(compiled, previous_approved_final_frame="boundaries/shot-opening.png")
+    with pytest.raises(
+        MiniMaxH3SpanAdapterError, match="exactly one approved start_frame_reference"
+    ):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+def test_continuous_shot_does_not_substitute_new_opening_reference(tmp_path: Path) -> None:
+    compiled, _ = _new_composition_with_opening(
+        tmp_path,
+        boundary={
+            "shot_boundary_mode": "continuous",
+            "previous_shot_id": "EP-001-SCN-001-SHT-001",
+        },
+    )
+    governed = _write_governed_boundary_registry(tmp_path)
+    first = MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+    assert Path(first.guide_image_path) == governed
+    governed.unlink()
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="governed Shot opening image authority"):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+def test_opening_image_actual_dimensions_and_changed_bytes_are_checked(tmp_path: Path) -> None:
+    from PIL import Image
+
+    compiled, image = _new_composition_with_opening(tmp_path)
+    Image.new("RGB", (1024, 1024), "gray").save(image)
+    adapter = MiniMaxH3SpanAdapterCompiler(tmp_path)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="single 1280x720 image"):
+        adapter.compile_execution(compiled, sequence_number=1)
+    Image.new("RGB", (1280, 720), "blue").save(image)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="SHA-256 differs"):
+        adapter.compile_execution(compiled, sequence_number=1)
+
+
+def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_references(
+    tmp_path: Path,
+) -> None:
+    from PIL import Image
+
+    from vscs.application.production_execution.governed_reference_compilation import (
+        GovernedReferenceCompiler,
+    )
+    from vscs.application.provider_reference_capacity import project_provider_reference_capacity
+    from vscs.infrastructure.production_execution import (
+        MiniMaxH3ComfyUIWorkflowCompiler,
+        default_provider_policy_profile_registry,
+    )
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        MINIMAX_H3_POLICY_PROFILE_ID,
+    )
+
+    shot = "EP-001-SCN-001-SHT-001"
+    prop = "CAP-PRP-001"
+    records = []
+    for index, (size, role, ref_class) in enumerate(
+        (
+            ((1024, 1024), "prop_reference", "canonical_master"),
+            ((1024, 1024), "prop_reference", "provider_ready_derivative"),
+            ((1280, 720), "start_frame_reference", "shot_composite"),
+        )
+    ):
+        path = tmp_path / f"ref-{index}.png"
+        Image.new("RGB", size, (index * 50, 40, 40)).save(path)
+        records.append(
+            {
+                "reference_id": f"REF-{index}",
+                "role": role,
+                "reference_class": ref_class,
+                "asset_id": prop if index < 2 else None,
+                "canonical_source_id": prop if index < 2 else None,
+                "subject_type": "prop" if index < 2 else "multi_subject_scene",
+                "priority": "required",
+                "label": "Instrument inspection",
+                "provider_ready": True,
+                "provider_profiles": ["production-video-16x9"],
+                "source_path": str(path),
+                "file_checksum": _sha(path),
+                "width": size[0],
+                "height": size[1],
+                "coverage": {
+                    "required_features_visible": True,
+                    "identity_visible": True,
+                    "full_required_asset_visible": True,
+                },
+                "contains_subjects": [],
+                "contains_props": [prop] if index == 2 else [],
+                "contains_environments": [],
+            }
+        )
+    resolved = GovernedReferenceCompiler(tmp_path).compile(
+        {
+            "status": "passed",
+            "target": {
+                "width": 1280,
+                "height": 720,
+                "profile_id": "production-video-16x9",
+                "provider_id": "minimax-h3-ref2va",
+            },
+            "references": records,
+        },
+        width=1280,
+        height=720,
+        profile="production",
+    )
+    assert resolved is not None and resolved.passed
+    plan = resolved.to_dict()
+    policy = default_provider_policy_profile_registry().require(MINIMAX_H3_POLICY_PROFILE_ID)
+    plan["provider_capacity_projection"] = project_provider_reference_capacity(
+        policy, resolved.plan.references
+    ).to_dict()
+    timed = TimedAssetPresencePlan(
+        shot_id=shot,
+        frames_per_second=24,
+        frame_count=360,
+        presences=(
+            TimedAssetPresence(
+                asset_id=prop,
+                asset_kind=TimedAssetKind.PROP,
+                from_frame=0,
+                through_frame=359,
+                canonical_reference_ids=("REF-0", "REF-1"),
+            ),
+        ),
+    )
+    spans = GovernedInternalRenderSpanCompiler().compile(timed)
+    activation = TimedCanonicalReferenceActivationCompiler().compile(timed, spans, plan)
+    requirements = GovernedIntroductionKeyframeRequirementCompiler().compile(spans, activation)
+    assets = [{"asset_id": prop, "name": "Portable Diagnostic Instrument", "category": "prop"}]
+    authority = {
+        "assets": assets,
+        "continuity": {"shot_boundary_mode": "new_composition", "inheritance_mode": "series-entry"},
+    }
+    compiled = replace(
+        _compiled(tmp_path),
+        shot_id=shot,
+        frame_count=360,
+        previous_approved_final_frame=None,
+        production_authority=authority,
+        composition_plan=authority,
+        positive_prompt="Show the stationary instrument from slightly elevated front-left.",
+        negative_prompt="Do not redesign or crop the instrument.",
+        motion_prompt="Slow push-in, instrument stationary.",
+        reference_plan=plan,
+        timed_asset_presence=timed.to_dict(),
+        internal_render_spans=spans.to_dict(),
+        timed_reference_activation=activation.to_dict(),
+        introduction_keyframe_requirements=requirements.to_dict(),
+    )
+    result = MiniMaxH3SpanAdapterCompiler(tmp_path).compile(compiled)
+    assert len(result.spans) == 1
+    execution = result.spans[0]
+    assert (execution.governed_frame_count, execution.provider_frame_count) == (360, 362)
+    assert [slot.reference_id for slot in execution.reference_slots] == ["REF-0", "REF-1"]
+    assert execution.guide_image_sha256 == records[2]["file_checksum"]
+    job = MiniMaxH3ComfyUIWorkflowCompiler(
+        tmp_path,
+        comfyui_input_directory=tmp_path / "input",
+        workflow_path=Path(__file__).resolve().parents[2]
+        / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json",
+    ).compile(execution)
+    assert len(job.staged_input_names) == 3
+    assert job.workflow["145"]["inputs"]["image"] == job.staged_input_names[2]
+    assert job.workflow["144"]["inputs"]["frame_idx"] == 0
+    assert job.workflow["136"]["inputs"]["ref_image_size"] == "match"

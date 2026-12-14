@@ -131,6 +131,30 @@ class GovernedReferenceCompiler:
         supplied = tuple(self._compile_reference(item) for item in references_raw)
         independent_roles = self.resolver.independent_aspect_roles(target)
         for raw, reference in zip(references_raw, supplied, strict=True):
+            if (
+                target.provider_id == "minimax-h3-ref2va"
+                and reference.role is ReferenceRole.START_FRAME_REFERENCE
+            ):
+                coverage = raw.get("coverage")
+                if (
+                    raw_plan.get("status") != "passed"
+                    or raw.get("file_checksum") != reference.file_checksum
+                    or raw.get("width") != reference.width
+                    or raw.get("height") != reference.height
+                    or not isinstance(coverage, dict)
+                    or any(
+                        coverage.get(field) is not True
+                        for field in (
+                            "required_features_visible",
+                            "identity_visible",
+                            "full_required_asset_visible",
+                        )
+                    )
+                ):
+                    raise GovernedReferenceCompilationError(
+                        f"REFERENCE_REVIEW_STALE: H3 opening frame '{reference.reference_id}' "
+                        "requires current explicit reviewed image facts and coverage; review suitability again"
+                    )
             if self.resolver.uses_independent_aspect(reference, independent_roles) and (
                 raw.get("file_checksum") != reference.file_checksum
                 or raw.get("width") != reference.width
