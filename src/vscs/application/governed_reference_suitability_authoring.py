@@ -79,6 +79,7 @@ class SuitabilityReferenceReview:
     contains_environments: tuple[str, ...] = ()
     review_note: str = ""
     expected_file_checksum: str | None = None
+    reviewed_by: str = ""
 
 
 class GovernedReferenceSuitabilityAuthoringService:
@@ -315,6 +316,11 @@ class GovernedReferenceSuitabilityAuthoringService:
                     "contains_props": list(review.contains_props),
                     "contains_environments": list(review.contains_environments),
                     "review_note": review.review_note.strip(),
+                    **(
+                        {"reviewed_by": review.reviewed_by.strip()}
+                        if review.reviewed_by.strip()
+                        else {}
+                    ),
                 }
             )
 

@@ -291,9 +291,16 @@ class ShotOpeningCandidateService:
     ) -> ShotOpeningCandidate:
         """Read exact current bytes for human review without submitting another job."""
         self.require_current(request)
+        return self.inspect_current_request(request, configuration, attempt_id)
+
+    @classmethod
+    def inspect_current_request(
+        cls, request: ShotOpeningRequest, configuration: OpeningImageConfiguration, attempt_id: str
+    ) -> ShotOpeningCandidate:
+        """Inspect an attempt against a freshly reconstructed governed request."""
         configuration.validate(request)
         fingerprint = _attempt_fingerprint(request, configuration)
-        directory = self._attempt_directory(request, fingerprint, attempt_id)
+        directory = cls._attempt_directory(request, fingerprint, attempt_id)
         path = directory / "attempt.json"
         if path.is_symlink() or not path.is_file():
             raise ShotOpeningCandidateError("Opening attempt manifest is unavailable")
@@ -304,6 +311,8 @@ class ShotOpeningCandidateService:
                 or metadata["request_fingerprint"] != request.fingerprint
                 or metadata["attempt_fingerprint"] != fingerprint
                 or metadata["consent"]["attempt_id"] != attempt_id
+                or metadata["consent"]["request_fingerprint"] != fingerprint
+                or not str(metadata["consent"]["actor"]).strip()
                 or canonical_json(metadata["request"]) != canonical_json(asdict(request))
                 or canonical_json(metadata["provider"]) != canonical_json(asdict(configuration))
             ):

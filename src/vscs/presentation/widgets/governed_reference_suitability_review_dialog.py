@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -44,6 +45,7 @@ from vscs.application.governed_reference_suitability_authoring import (
     SuitabilityReferenceReview,
     SuitabilityReviewTarget,
 )
+from vscs.application.production_execution.shot_opening_approval import is_generated_opening_path
 from vscs.application.production_package import ProductionPackage
 
 
@@ -76,6 +78,7 @@ class _ReferenceState:
     contains_environments: str
     review_note: str
     custom: bool = False
+    reviewed_by: str = ""
 
 
 class GovernedReferenceSuitabilityReviewDialog(QDialog):
@@ -110,14 +113,14 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             self,
         )
         root.addWidget(heading)
-        notice = QLabel(
+        self.notice = QLabel(
             "Review provider suitability explicitly. Canonical approval alone does not make a "
             "reference provider-ready. This workspace authors suitability authority only; it "
             "does not submit provider execution.",
             self,
         )
-        notice.setWordWrap(True)
-        root.addWidget(notice)
+        self.notice.setWordWrap(True)
+        root.addWidget(self.notice)
 
         target_group = QGroupBox("Target profile", self)
         target_layout = QHBoxLayout(target_group)
@@ -459,6 +462,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             contains_environments=self._join_values(value.get("contains_environments")),
             review_note=str(value.get("review_note") or ""),
             custom=custom,
+            reviewed_by=str(value.get("reviewed_by") or "") if not stale_opening else "",
         )
 
     def _populate_table(self) -> None:
@@ -587,6 +591,18 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         )
         if not path_text:
             return
+        self._add_custom_reference_path(role, path_text)
+
+    def _add_custom_reference_path(self, role: ReferenceRole, path_text: str) -> None:
+        is_opening = role is ReferenceRole.START_FRAME_REFERENCE
+        for row, state in enumerate(self._states):
+            if (
+                Path(state.source_path).resolve() == Path(path_text).resolve()
+                and state.role is role
+            ):
+                self.table.selectRow(row)
+                self._load_editor(row)
+                return
         width, height = self._image_dimensions(path_text)
         state = _ReferenceState(
             included=True,
@@ -646,6 +662,9 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self._update_action_state()
 
     def _save_review(self) -> None:
+        for state in self._states:
+            if is_generated_opening_path(state.source_path):
+                state.reviewed_by = ""
         try:
             path = self.authoring.save_review(
                 self.package,
@@ -662,6 +681,22 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         )
 
     def _approve(self) -> None:
+        generated = [
+            state
+            for state in self._states
+            if state.included and is_generated_opening_path(state.source_path)
+        ]
+        if generated:
+            reviewer, confirmed = QInputDialog.getText(
+                self,
+                "Approve generated opening frame",
+                "Enter your name to approve the exact reviewed opening composition. "
+                "Confirm its visual identity, frame-zero assets, composition and coverage.",
+            )
+            if not confirmed or not reviewer.strip():
+                return
+            for state in generated:
+                state.reviewed_by = reviewer.strip()
         try:
             plan = self.authoring.approve_and_resolve(
                 self.package,
@@ -684,7 +719,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             "Governed Reference Suitability Review",
             "Provider-ready suitability authority passed and the governed ReferencePlan was "
             f"persisted for {self.package.shot_id}.\n\nStatus: {plan.get('status', 'passed')}\n"
-            "No provider execution occurred.",
+            "No provider execution occurred during this approval.",
         )
         self.accept()
 
@@ -726,6 +761,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     contains_props=self._split_values(state.contains_props),
                     contains_environments=self._split_values(state.contains_environments),
                     review_note=state.review_note,
+                    reviewed_by=state.reviewed_by,
                     expected_file_checksum=state.checksum
                     if state.role is ReferenceRole.START_FRAME_REFERENCE
                     else None,

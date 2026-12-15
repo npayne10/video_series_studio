@@ -152,7 +152,7 @@ class ShotOpeningPreparationService:
 
     def __init__(
         self,
-        packages: ProductionPackageService,
+        packages: ProductionPackageService | None,
         reference_source: GovernedReferencePlanSource,
         reference_authoring: GovernedReferenceSuitabilityAuthoringService,
     ) -> None:
@@ -161,7 +161,14 @@ class ShotOpeningPreparationService:
         self.reference_authoring = reference_authoring
 
     def prepare(self, shot_id: str, target: SuitabilityReviewTarget) -> ShotOpeningRequest:
-        package = self.packages.require_current_package(shot_id)
+        if self.packages is None:
+            raise ShotOpeningPreparationError("Current Production Package service is required")
+        return self.prepare_for_package(self.packages.require_current_package(shot_id), target)
+
+    def prepare_for_package(
+        self, package: ProductionPackage, target: SuitabilityReviewTarget
+    ) -> ShotOpeningRequest:
+        """Reconstruct intent at a governed approval/compilation gate holding the current package."""
         root = self.reference_authoring.project_directory.resolve(strict=True)
         continuity = _production(package.continuity)
         mode = _text(continuity.get("shot_boundary_mode")).casefold()

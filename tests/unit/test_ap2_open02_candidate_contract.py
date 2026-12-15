@@ -405,3 +405,303 @@ def test_backend_capability_blocks_without_attempt(fixture: Fixture) -> None:
     with pytest.raises(ShotOpeningCandidateError, match="all required opening references"):
         OpeningImageConsent.confirmed(request, provider.configuration, "Operator")
     assert provider.calls == 0
+
+
+class FakeOpeningComfyTransport:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.graph: dict[str, Any] = {}
+        self.return_wrong_output = False
+        self.inventory: dict[str, Any] = {}
+        self.uploaded: list[bytes] = []
+
+    def object_info(self) -> dict[str, Any]:
+        self.calls.append("inventory")
+        return self.inventory
+
+    def queue_status(self) -> dict[str, Any]:
+        self.calls.append("queue")
+        return {"queue_running": [], "queue_pending": []}
+
+    def upload(self, content: bytes, filename: str, media_type: str) -> str:
+        self.calls.append("upload")
+        assert media_type == "image/png"
+        self.uploaded.append(content)
+        return filename
+
+    def submit(self, prompt: dict[str, Any]) -> str:
+        self.calls.append("submit")
+        self.graph = prompt
+        return "prompt-test"
+
+    def wait(self, prompt_id: str, timeout_seconds: float) -> dict[str, Any]:
+        self.calls.append("wait")
+        assert prompt_id == "prompt-test"
+        name = self.graph["22"]["inputs"]["filename_prefix"] + "_00001_.png"
+        if self.return_wrong_output:
+            name = "other_attempt.png"
+        return {
+            "outputs": {"22": {"images": [{"filename": name, "subfolder": "", "type": "output"}]}}
+        }
+
+    def fetch_output_image(self, image: dict[str, Any]) -> bytes:
+        self.calls.append("fetch")
+        return png(1280, 720)
+
+
+def _local_qwen(fixture: Fixture) -> tuple[Any, FakeOpeningComfyTransport]:
+    from vscs.infrastructure.production_execution.qwen_shot_opening_provider import (
+        QwenShotOpeningProvider,
+    )
+
+    request = fixture.prepare()
+    transport = FakeOpeningComfyTransport()
+    provider = QwenShotOpeningProvider("http://127.0.0.1:8188", transport=transport)
+    config = provider.configuration_for(request)
+    graph = provider._graph(request, config, ("first.png", "second.png"), "1" * 32)
+    for node in graph.values():
+        fields = {
+            field: [[value]]
+            if field in {"unet_name", "clip_name", "vae_name", "lora_name"}
+            else ["ANY"]
+            for field, value in node["inputs"].items()
+        }
+        optional = {}
+        if node["class_type"] == "TextEncodeQwenImageEditPlus":
+            for field in ("vae", "image1", "image2"):
+                optional[field] = fields.pop(field)
+            optional["image3"] = ["IMAGE"]
+        transport.inventory[node["class_type"]] = {
+            "input": {"required": fields, "optional": optional}
+        }
+    return provider, transport
+
+
+def test_local_opening_qwen_preflight_uses_inventory_only(fixture: Fixture) -> None:
+    provider, transport = _local_qwen(fixture)
+    request = fixture.prepare()
+    assert transport.calls == []
+    config = provider.preflight(request)
+    assert (config.native_width, config.native_height, config.max_references) == (1280, 720, 3)
+    assert transport.calls == ["inventory", "queue"]
+    del transport.inventory["EmptySD3LatentImage"]
+    with pytest.raises(ShotOpeningCandidateError, match="EmptySD3LatentImage"):
+        provider.preflight(request)
+    assert transport.calls == ["inventory", "queue", "inventory"]
+
+
+def test_local_opening_qwen_binding_preserves_canonical_bytes(fixture: Fixture) -> None:
+    provider, transport = _local_qwen(fixture)
+    request = fixture.prepare()
+    config = provider.configuration_for(request)
+    consent = OpeningImageConsent.confirmed(request, config, "Operator")
+    candidate = fixture.candidates.generate(request, consent, provider)
+    assert transport.calls == ["inventory", "queue", "upload", "upload", "submit", "wait", "fetch"]
+    assert transport.uploaded == [ref.read_verified(fixture.root) for ref in request.references]
+    graph = transport.graph
+    assert graph["13"]["class_type"] == "EmptySD3LatentImage"
+    assert graph["13"]["inputs"] == {"width": 1280, "height": 720, "batch_size": 1}
+    assert graph["20"]["inputs"]["latent_image"] == ["13", 0]
+    assert graph["9"]["inputs"]["image1"] == ["31", 0]
+    assert graph["9"]["inputs"]["image2"] == ["32", 0]
+    assert "image3" not in graph["9"]["inputs"]
+    assert graph["9"]["inputs"]["prompt"] == request.prompt
+    assert not {"VAEEncode", "ResolutionSelector", "EmptyQwenImageLatent"} & {
+        node["class_type"] for node in graph.values()
+    }
+    assert candidate.image_path.is_file()
+    assert fixture.candidates.current_candidates(request, config) == (candidate,)
+    assert transport.calls.count("submit") == 1
+
+
+def test_local_opening_qwen_rejects_missing_input_and_foreign_output(fixture: Fixture) -> None:
+    provider, transport = _local_qwen(fixture)
+    request = fixture.prepare()
+    config = provider.configuration_for(request)
+    del transport.inventory["TextEncodeQwenImageEditPlus"]["input"]["optional"]["image2"]
+    consent = OpeningImageConsent.confirmed(request, config, "Operator")
+    with pytest.raises(ShotOpeningCandidateError, match="TextEncodeQwenImageEditPlus"):
+        fixture.candidates.generate(request, consent, provider)
+    assert transport.calls == ["inventory"]
+    transport.inventory["TextEncodeQwenImageEditPlus"]["input"]["optional"]["image2"] = ["IMAGE"]
+    transport.return_wrong_output = True
+    retry = OpeningImageConsent.confirmed(request, config, "Operator")
+    with pytest.raises(ShotOpeningCandidateError, match="exact attempt"):
+        fixture.candidates.generate(request, retry, provider)
+    assert "fetch" not in transport.calls
+    assert transport.calls.count("submit") == 1
+    assert fixture.candidates.current_candidates(request, config) == ()
+
+
+def test_local_opening_qwen_rejects_remote_endpoint_and_incompatible_canvas(
+    fixture: Fixture,
+) -> None:
+    from vscs.application.caps.guided_edit_live_transport import GuidedEditExecutionError
+    from vscs.infrastructure.production_execution.qwen_shot_opening_provider import (
+        QwenShotOpeningProvider,
+    )
+
+    with pytest.raises(GuidedEditExecutionError, match="loopback"):
+        QwenShotOpeningProvider("https://example.com")
+    provider, transport = _local_qwen(fixture)
+    with pytest.raises(ShotOpeningCandidateError, match="divisible by 16"):
+        provider.configuration_for(replace(fixture.prepare(), height=721))
+    assert transport.calls == []
+
+
+def test_generated_opening_integrates_with_persisted_review_and_freshness(fixture: Fixture) -> None:
+    from vscs.application.acpp.reference_roles import (
+        ReferenceClass,
+        ReferencePriority,
+        ReferenceRole,
+        ReferenceSubjectType,
+    )
+    from vscs.application.governed_reference_suitability import GovernedReferenceSuitabilityError
+    from vscs.application.governed_reference_suitability_authoring import SuitabilityReferenceReview
+    from vscs.application.governed_reference_suitability_review import (
+        GovernedReferenceSuitabilityReviewService,
+    )
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        default_provider_policy_profile_registry,
+    )
+
+    authoring = GovernedReferenceSuitabilityReviewService(
+        fixture.authoring.projects, provider_policies=default_provider_policy_profile_registry()
+    )
+    refs = tuple(
+        SuitabilityReferenceReview(
+            reference_id=row["reference_id"],
+            asset_id=row["asset_id"],
+            role=ReferenceRole.PROP_REFERENCE,
+            reference_class=ReferenceClass(row["reference_class"]),
+            subject_type=ReferenceSubjectType.PROP,
+            priority=ReferencePriority.REQUIRED,
+            source_path=row["source_path"],
+            canonical_source_id=row["asset_id"],
+            label=row["reference_id"],
+            width=1024,
+            height=1024,
+            provider_ready=True,
+            provider_profiles=(TARGET.profile_id,),
+            framing_type="three_quarter",
+            coverage="required_features",
+            required_features_visible=True,
+            identity_visible=True,
+            full_required_asset_visible=True,
+        )
+        for row in fixture.source.plan["references"]
+    )
+    package = fixture.packages.package
+    supporting_plan = authoring.approve_and_resolve(package, target=TARGET, references=refs)
+    assert supporting_plan["status"] == "passed"
+    service = ShotOpeningPreparationService(
+        cast(ProductionPackageService, fixture.packages), authoring.suitability.store, authoring
+    )
+    candidates = ShotOpeningCandidateService(service)
+    request = service.prepare(SHOT, TARGET)
+    provider = FakeProvider()
+    config = provider.configuration_for(request)
+    candidate = candidates.generate(
+        request, OpeningImageConsent.confirmed(request, config, "Operator"), provider
+    )
+    opening = SuitabilityReferenceReview(
+        reference_id="OPENING-01",
+        asset_id=None,
+        role=ReferenceRole.START_FRAME_REFERENCE,
+        reference_class=ReferenceClass.SHOT_COMPOSITE,
+        subject_type=ReferenceSubjectType.MULTI_SUBJECT_SCENE,
+        priority=ReferencePriority.REQUIRED,
+        source_path=str(candidate.image_path),
+        canonical_source_id=None,
+        label="Shot opening",
+        width=1280,
+        height=720,
+        provider_ready=True,
+        provider_profiles=(TARGET.profile_id,),
+        framing_type="scene_composition",
+        coverage="start_frame",
+        required_features_visible=True,
+        identity_visible=True,
+        full_required_asset_visible=True,
+        contains_props=("CAP-PRP-001",),
+        review_note="Composition and identity reviewed",
+        expected_file_checksum=candidate.sha256,
+        reviewed_by="",
+    )
+    with pytest.raises(GovernedReferenceSuitabilityError, match="named human review"):
+        authoring.approve_and_resolve(package, target=TARGET, references=(*refs, opening))
+    opening = replace(opening, reviewed_by="Named Reviewer")
+    with pytest.raises(GovernedReferenceSuitabilityError, match="frame-zero"):
+        authoring.approve_and_resolve(
+            package,
+            target=TARGET,
+            references=(*refs, replace(opening, contains_props=("CAP-PRP-001", "CAP-PRP-002"))),
+        )
+    plan = authoring.approve_and_resolve(package, target=TARGET, references=(*refs, opening))
+    assert plan["status"] == "passed"
+    assert len(plan["provider_capacity_projection"]["selected_reference_ids"]) == 3
+    assert service.prepare(SHOT, TARGET).fingerprint == request.fingerprint
+    compiled = replace(package, universal_description={"production": {"reference_plan": plan}})
+    authoring.suitability.verify_generated_openings_for_execution(compiled)
+    changed = replace(compiled, camera={"production": {"composition": "new camera"}})
+    with pytest.raises(GovernedReferenceSuitabilityError, match="stale"):
+        authoring.suitability.verify_generated_openings_for_execution(changed)
+    candidate.image_path.write_bytes(png(1280, 720, "red"))
+    with pytest.raises(GovernedReferenceSuitabilityError, match="checksum"):
+        authoring.suitability.verify_generated_openings_for_execution(compiled)
+
+
+def test_opening_dialog_candidate_remains_unapproved_and_cancel_does_not_generate(
+    fixture: Fixture, qapp: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+    from vscs.application.acpp.reference_roles import ReferenceRole
+    from vscs.presentation.widgets.shot_opening_suitability_dialog import (
+        ShotOpeningSuitabilityDialog,
+    )
+
+    _ = qapp
+    request = fixture.prepare()
+    provider = FakeProvider()
+    config = provider.configuration_for(request)
+    candidate = fixture.candidates.generate(
+        request, OpeningImageConsent.confirmed(request, config, "Operator"), provider
+    )
+    dialog = ShotOpeningSuitabilityDialog(
+        fixture.authoring,
+        fixture.packages.package,
+        cast(ProductionPackageService, fixture.packages),
+    )
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(dialog, "preparation", fixture.service)
+    monkeypatch.setattr(dialog, "candidates", fixture.candidates)
+    monkeypatch.setattr(dialog, "_target", lambda: TARGET)
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *args: (1, False))
+    dialog.generate_opening_button.click()
+    assert provider.calls == 1
+    dialog._show_candidate(str(candidate.image_path))
+    review = next(
+        row for row in dialog._selected_reviews() if row.role is ReferenceRole.START_FRAME_REFERENCE
+    )
+    assert not review.provider_ready
+    assert not review.identity_visible
+    assert not review.full_required_asset_visible
+    assert not review.reviewed_by
+    assert review.expected_file_checksum == candidate.sha256
+    dialog.close()
+
+
+def test_local_opening_qwen_busy_queue_blocks_upload(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider, transport = _local_qwen(fixture)
+    request = fixture.prepare()
+    config = provider.configuration_for(request)
+    monkeypatch.setattr(
+        transport, "queue_status", lambda: {"queue_running": ["existing"], "queue_pending": []}
+    )
+    consent = OpeningImageConsent.confirmed(request, config, "Operator")
+    with pytest.raises(ShotOpeningCandidateError, match="queue is busy"):
+        fixture.candidates.generate(request, consent, provider)
+    assert transport.calls == ["inventory"]
