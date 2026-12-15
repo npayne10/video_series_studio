@@ -82,3 +82,7 @@ The revised request fingerprint makes earlier generated attempts ineligible for 
 | Live qualification | Separate explicit consent for one supported still-image generation, verify actual candidate and human approve for EP-001-SCN-001-SHT-001; preserve both references and timing 24 FPS/360 frames, 0–359. Check no-generation H3 readiness after affected compilation. AP2-RES-01 and explicit video execution approval remain. |
 
 No live provider requests, GPU workloads, project modification, merges or release are authorized by this specification. Implementation acceptance and live operator approval are distinct. Keep AP2-OPEN-01 Windows end-to-end acceptance open until the generated opening image is reviewed and integrated. Record actual operator steps in User Manual and Episode Production Runbook during implementation, and preserve the separately approved W8.1-NAV and W8.1-H3-CONFIG enhancements.
+
+## AP2-OPEN-03 follow-on (2026-12-15)
+
+Second and third controlled still-image attempts preserved upright pose but failed governed front-left viewpoint and opening framing. All three candidates remain unapproved. Owner approved [AP2-OPEN-03 — Governed Reference-Anchored Opening Composition](AP2_OPEN_03_Governed_Reference_Anchored_Opening_Composition.md), a separate bounded CPU composition route; Qwen remains available for explicitly approved generative work, not an automatic fallback.

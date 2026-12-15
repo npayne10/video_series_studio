@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
     QHBoxLayout,
     QInputDialog,
+    QLabel,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -14,6 +22,11 @@ from PySide6.QtWidgets import (
 from vscs.application.acpp.reference_roles import ReferenceRole
 from vscs.application.governed_reference_suitability_authoring import (
     GovernedReferenceSuitabilityAuthoringService,
+)
+from vscs.application.production_execution.reference_anchored_opening import (
+    ReferenceAnchoredOpeningProvider,
+    eligible_references,
+    governed_height_range,
 )
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConfiguration,
@@ -66,6 +79,11 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         actions.addWidget(self.opening_preflight_button)
         actions.addWidget(self.generate_opening_button)
         layout.addLayout(actions)
+        self.anchored_opening_button = QPushButton(
+            "Compose / Review Reference-Anchored Opening (CPU)…", panel
+        )
+        layout.addWidget(self.anchored_opening_button)
+        self.anchored_opening_button.clicked.connect(self._compose_anchored_opening)
         self.opening_preflight_button.clicked.connect(self._verify_opening)
         self.generate_opening_button.clicked.connect(self._generate_opening)
 
@@ -193,6 +211,139 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
             self._show_candidate(str(candidate.image_path))
         except Exception as exc:
             QMessageBox.warning(self, "Opening candidate blocked", str(exc))
+
+    def _compose_anchored_opening(self) -> None:
+        try:
+            request = self.preparation.prepare(self.package.shot_id, self._target())
+            refs = eligible_references(request)
+            if len(refs) == 1:
+                ref = refs[0]
+            else:
+                labels = [f"{ref.reference_id} — {ref.relative_path}" for ref in refs]
+                selection, accepted = QInputDialog.getItem(
+                    self,
+                    "Select reviewed viewpoint",
+                    "Select exact governed viewpoint:",
+                    labels,
+                    0,
+                    False,
+                )
+                if not accepted:
+                    return
+                ref = refs[labels.index(selection)]
+            lo, hi = governed_height_range(request)
+            height, accepted = QInputDialog.getDouble(
+                self,
+                "Governed opening subject height",
+                "Confirm subject height (% of canvas) against the current Camera Plan",
+                (lo + hi) / 2,
+                lo,
+                hi,
+                1,
+            )
+            if not accepted:
+                return
+            actor, accepted = QInputDialog.getText(
+                self, "Named composition review", "Operator reviewing the source and placement"
+            )
+            if not accepted or not actor.strip():
+                return
+            provider = ReferenceAnchoredOpeningProvider(ref.reference_id, height, actor)
+            config = provider.configuration_for(request)
+            settings = json.loads(config.settings_json)
+            # The preview is transient. Nothing is written or submitted until
+            # explicit consent. The source rectangle is drawn on a UI copy only.
+            source = QPixmap()
+            if not source.loadFromData(ref.read_verified(Path(request.project))):
+                raise ValueError("Cannot display approved viewpoint")
+            x0, y0, x1, y1 = settings["subject_bounds"]
+            painter = QPainter(source)
+            painter.setPen(QPen(QColor("orange"), 5))
+            painter.drawRect(x0, y0, x1 - x0, y1 - y0)
+            painter.end()
+            preview = QPixmap()
+            if not preview.loadFromData(provider.preview(request)):
+                raise ValueError("Cannot display composition preview")
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Review reference-anchored composition — no GPU")
+            layout = QVBoxLayout(dialog)
+            notice = QLabel(
+                "Confirm the approved source matches the exact governed viewpoint, pose, "
+                "occlusion, lighting and neutral setting. Verify the orange proposed subject "
+                "bounds encompass the complete subject. Review the preview at the "
+                "specified height. Cancel if any mismatch or unsuitable background."
+            )
+            notice.setWordWrap(True)
+            layout.addWidget(notice)
+            camera = json.loads(request.authority_json)["intent"]["camera"]
+            camera_label = QLabel(str(camera.get("composition", "")))
+            camera_label.setWordWrap(True)
+            layout.addWidget(camera_label)
+            images = QHBoxLayout()
+            for label, pixmap in (
+                ("Approved source / proposed bounds", source),
+                (f"CPU preview — {height:g}% subject height", preview),
+            ):
+                column = QVBoxLayout()
+                column.addWidget(QLabel(label))
+                image = QLabel()
+                image.setPixmap(
+                    pixmap.scaled(
+                        480,
+                        420,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+                column.addWidget(image)
+                images.addLayout(column)
+            layout.addLayout(images)
+            buttons = QDialogButtonBox(
+                QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+            )
+            ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+            ok.setText("Confirm source and placement")
+            buttons.button(QDialogButtonBox.StandardButton.Cancel).setDefault(True)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            cached = self.candidates.current_candidates(request, config)
+            if cached:
+                self._show_candidate(str(cached[0].image_path))
+                return
+            if any(
+                state.included and state.role is ReferenceRole.START_FRAME_REFERENCE
+                for state in self._states
+            ):
+                raise ValueError(
+                    "An opening reference is already selected. Remove or unselect it first; "
+                    "previous candidate history is retained."
+                )
+            details = QMessageBox(self)
+            details.setWindowTitle("Consent — save one CPU-composed opening candidate")
+            details.setText(
+                f"Create one unapproved opening candidate for {request.shot_id} from "
+                f"{ref.reference_id}? No image model, GPU or video job will be invoked."
+            )
+            details.setDetailedText(self._request_details(request, config))
+            details.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel
+            )
+            details.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if details.exec() != QMessageBox.StandardButton.Yes:
+                return
+            consent = OpeningImageConsent.confirmed(request, config, actor)
+            candidate = self.progress.run(
+                "Compose single reference-anchored opening candidate",
+                request.shot_id,
+                lambda: self.candidates.generate(request, consent, provider),
+                may_charge=False,
+            )
+            self._show_candidate(str(candidate.image_path))
+        except Exception as exc:
+            QMessageBox.warning(self, "Reference-anchored opening blocked", str(exc))
 
     def _show_candidate(self, source_path: str) -> None:
         self._add_custom_reference_path(ReferenceRole.START_FRAME_REFERENCE, source_path)

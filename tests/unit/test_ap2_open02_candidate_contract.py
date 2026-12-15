@@ -654,7 +654,10 @@ def test_local_opening_qwen_rejects_remote_endpoint_and_incompatible_canvas(
     assert transport.calls == []
 
 
-def test_generated_opening_integrates_with_persisted_review_and_freshness(fixture: Fixture) -> None:
+@pytest.mark.parametrize("anchored", [False, True])
+def test_generated_opening_integrates_with_persisted_review_and_freshness(
+    fixture: Fixture, anchored: bool
+) -> None:
     from vscs.application.acpp.reference_roles import (
         ReferenceClass,
         ReferencePriority,
@@ -666,10 +669,17 @@ def test_generated_opening_integrates_with_persisted_review_and_freshness(fixtur
     from vscs.application.governed_reference_suitability_review import (
         GovernedReferenceSuitabilityReviewService,
     )
+    from vscs.application.production_execution.reference_anchored_opening import (
+        ReferenceAnchoredOpeningProvider,
+        eligible_references,
+    )
+    from vscs.application.production_execution.shot_opening_candidates import OpeningImageProvider
     from vscs.infrastructure.production_execution.provider_policy_profiles import (
         default_provider_policy_profile_registry,
     )
 
+    if anchored:
+        _anchored_fixture(fixture)
     authoring = GovernedReferenceSuitabilityReviewService(
         fixture.authoring.projects, provider_policies=default_provider_policy_profile_registry()
     )
@@ -704,7 +714,13 @@ def test_generated_opening_integrates_with_persisted_review_and_freshness(fixtur
     )
     candidates = ShotOpeningCandidateService(service)
     request = service.prepare(SHOT, TARGET)
-    provider = FakeProvider()
+    provider: OpeningImageProvider = (
+        ReferenceAnchoredOpeningProvider(
+            eligible_references(request)[0].reference_id, 72.5, "Operator"
+        )
+        if anchored
+        else FakeProvider()
+    )
     config = provider.configuration_for(request)
     candidate = candidates.generate(
         request, OpeningImageConsent.confirmed(request, config, "Operator"), provider
@@ -848,3 +864,186 @@ def test_local_opening_qwen_busy_queue_blocks_upload(
     with pytest.raises(ShotOpeningCandidateError, match="queue is busy"):
         fixture.candidates.generate(request, consent, provider)
     assert transport.calls == ["inventory"]
+
+
+def _anchored_fixture(fixture: Fixture) -> bytes:
+    from PIL import ImageDraw
+
+    image = Image.new("RGB", (1024, 1024), (180, 180, 180))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((310, 100, 709, 899), fill=(40, 40, 40))
+    # Asymmetric panel: left side is visible. Mirroring would move it.
+    draw.rectangle((310, 100, 389, 899), fill=(70, 70, 70))
+    draw.rectangle((400, 160, 670, 400), fill=(15, 15, 15))
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    raw = out.getvalue()
+    (fixture.root / "three_quarter.png").write_bytes(raw)
+    record = fixture.source.plan["references"][1]
+    record["file_checksum"] = digest(raw)
+    record["coverage"].update(
+        identity_visible=True,
+        full_required_asset_visible=True,
+        framing_type="three_quarter",
+    )
+    fixture.packages.package = replace(
+        fixture.packages.package,
+        camera={
+            "production": {
+                "composition": "Front-left; approximately 70\u201375% of the image height",
+                "camera_constraints": ["Keep right connector occluded"],
+            }
+        },
+    )
+    return raw
+
+
+def test_ap2_open03_anchored_candidate_preserves_view_and_source(fixture: Fixture) -> None:
+    from vscs.application.production_execution.reference_anchored_opening import (
+        ReferenceAnchoredOpeningProvider,
+        eligible_references,
+    )
+
+    original = _anchored_fixture(fixture)
+    request = fixture.prepare()
+    refs = eligible_references(request)
+    assert len(refs) == 1
+    assert refs[0].relative_path == "three_quarter.png"
+    provider = ReferenceAnchoredOpeningProvider(refs[0].reference_id, 72.5, "Operator")
+    config = provider.configuration_for(request)
+    settings = json.loads(config.settings_json)
+    assert settings["subject_bounds"] == [310, 100, 710, 900]
+    assert settings["source_sha256"] == digest(original)
+    preview = provider.preview(request)
+    assert set(fixture.root.iterdir()) == {
+        fixture.root / "master.png",
+        fixture.root / "three_quarter.png",
+        fixture.root / "future.png",
+    }
+    consent = OpeningImageConsent.confirmed(request, config, "Operator")
+    candidate = fixture.candidates.generate(request, consent, provider)
+    assert candidate.image_path.read_bytes() == preview
+    assert (candidate.width, candidate.height) == (1280, 720)
+    assert (fixture.root / "three_quarter.png").read_bytes() == original
+    assert fixture.candidates.current_candidates(request, config) == (candidate,)
+    with Image.open(io.BytesIO(preview)) as canvas, Image.open(io.BytesIO(original)) as source:
+        x, y = settings["offset"]
+        sw, sh = settings["source_size"]
+        assert (
+            canvas.crop((x, y, x + sw, y + sh)).tobytes()
+            == source.resize((sw, sh), Image.Resampling.LANCZOS).tobytes()
+        )
+        assert abs(800 * sh / 1024 / 720 - 0.725) < 0.002
+    with pytest.raises(ShotOpeningCandidateError, match="Consent does not authorize"):
+        fixture.candidates.generate(
+            request, consent, ReferenceAnchoredOpeningProvider(refs[0].reference_id, 70, "Operator")
+        )
+
+
+def test_ap2_open03_blocks_unreviewed_or_conflicting_placement(fixture: Fixture) -> None:
+    from vscs.application.production_execution.reference_anchored_opening import (
+        ReferenceAnchoredOpeningProvider,
+        eligible_references,
+    )
+
+    with pytest.raises(ShotOpeningCandidateError, match="No current approved full-coverage"):
+        eligible_references(fixture.prepare())
+    _anchored_fixture(fixture)
+    request = fixture.prepare()
+    ref = eligible_references(request)[0]
+    with pytest.raises(ShotOpeningCandidateError, match="conflicts"):
+        ReferenceAnchoredOpeningProvider(ref.reference_id, 85, "Operator").configuration_for(
+            request
+        )
+    with pytest.raises(ShotOpeningCandidateError, match="named review"):
+        ReferenceAnchoredOpeningProvider(ref.reference_id, 72.5, "").configuration_for(request)
+    with pytest.raises(ShotOpeningCandidateError, match="named review"):
+        ReferenceAnchoredOpeningProvider(
+            request.references[0].reference_id, 72.5, "Operator"
+        ).configuration_for(request)
+    with pytest.raises(ShotOpeningCandidateError, match="exactly one"):
+        eligible_references(replace(request, opening_asset_ids=("CAP-PRP-001", "CAP-PRP-002")))
+
+
+def test_ap2_open03_rejects_unsafe_background_and_no_subject() -> None:
+    from PIL import ImageDraw
+
+    from vscs.application.production_execution.reference_anchored_opening import propose_bounds
+
+    image = Image.new("RGB", (512, 512), (180, 180, 180))
+    with pytest.raises(ShotOpeningCandidateError, match="No reliable"):
+        propose_bounds(image)
+    ImageDraw.Draw(image).rectangle((0, 200, 250, 400), fill="red")
+    with pytest.raises(ShotOpeningCandidateError, match="Source borders"):
+        propose_bounds(image)
+
+
+def test_ap2_open03_rejects_modified_candidate_even_with_updated_checksum(
+    fixture: Fixture,
+) -> None:
+    from vscs.application.production_execution.reference_anchored_opening import (
+        ReferenceAnchoredOpeningProvider,
+        eligible_references,
+    )
+
+    _anchored_fixture(fixture)
+    request = fixture.prepare()
+    ref = eligible_references(request)[0]
+    provider = ReferenceAnchoredOpeningProvider(ref.reference_id, 72.5, "Operator")
+    config = provider.configuration_for(request)
+    candidate = fixture.candidates.generate(
+        request, OpeningImageConsent.confirmed(request, config, "Operator"), provider
+    )
+    replacement = png(1280, 720)
+    candidate.image_path.write_bytes(replacement)
+    manifest = candidate.image_path.parent / "attempt.json"
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["image"]["sha256"] = digest(replacement)
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ShotOpeningCandidateError, match="invalid, stale or incomplete"):
+        fixture.candidates.inspect(request, config, candidate.attempt_id)
+
+
+def test_ap2_open03_ui_preview_cancel_and_cpu_candidate_review(
+    fixture: Fixture, qapp: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
+
+    from vscs.application.acpp.reference_roles import ReferenceRole
+    from vscs.presentation.widgets.shot_opening_suitability_dialog import (
+        ShotOpeningSuitabilityDialog,
+    )
+
+    _ = qapp
+    _anchored_fixture(fixture)
+    dialog = ShotOpeningSuitabilityDialog(
+        fixture.authoring,
+        fixture.packages.package,
+        cast(ProductionPackageService, fixture.packages),
+    )
+    monkeypatch.setattr(dialog, "preparation", fixture.service)
+    monkeypatch.setattr(dialog, "candidates", fixture.candidates)
+    monkeypatch.setattr(dialog, "_target", lambda: TARGET)
+    monkeypatch.setattr(QInputDialog, "getDouble", lambda *args: (72.5, True))
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Operator", True))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: pytest.fail(str(args[-1])))
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QDialog, "exec", lambda *args: QDialog.DialogCode.Rejected)
+    dialog.anchored_opening_button.click()
+    assert not (fixture.root / "Shot References").exists()
+    monkeypatch.setattr(QDialog, "exec", lambda *args: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(QMessageBox, "exec", lambda *args: QMessageBox.StandardButton.Cancel)
+    dialog.anchored_opening_button.click()
+    assert not (fixture.root / "Shot References").exists()
+    monkeypatch.setattr(QMessageBox, "exec", lambda *args: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(dialog.progress, "run", lambda title, shot, operation, **kw: operation())
+    monkeypatch.setattr(dialog, "_provider", lambda *args: pytest.fail("Qwen must not be invoked"))
+    dialog.anchored_opening_button.click()
+    opening = next(
+        row for row in dialog._selected_reviews() if row.role is ReferenceRole.START_FRAME_REFERENCE
+    )
+    assert not opening.provider_ready
+    assert not opening.identity_visible
+    assert not opening.reviewed_by
+    assert Path(opening.source_path).is_file()
+    dialog.close()

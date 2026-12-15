@@ -67,6 +67,14 @@ class OpeningImageConfiguration:
             raise ShotOpeningCandidateError(
                 "Still-image provider cannot condition on all required opening references"
             )
+        from vscs.application.production_execution.reference_anchored_opening import (
+            PROVIDER_ID,
+            WORKFLOW_ID,
+            validate_configuration,
+        )
+
+        if self.provider_id == PROVIDER_ID or self.workflow_id == WORKFLOW_ID:
+            validate_configuration(request, self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,6 +342,15 @@ class ShotOpeningCandidateService:
                 or (image["width"], image["height"]) != (width, height)
             ):
                 raise ValueError("Opening candidate bytes changed")
+            from vscs.application.production_execution.reference_anchored_opening import (
+                PROVIDER_ID,
+                validate_configuration,
+            )
+
+            if configuration.provider_id == PROVIDER_ID:
+                provider = validate_configuration(request, configuration)
+                if digest(provider.preview(request)) != digest(content):
+                    raise ValueError("Anchored candidate does not reproduce reviewed source")
         except (KeyError, OSError, TypeError, ValueError) as exc:
             raise ShotOpeningCandidateError(
                 "Opening candidate is invalid, stale or incomplete"
