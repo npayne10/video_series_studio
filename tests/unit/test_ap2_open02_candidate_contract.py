@@ -229,6 +229,111 @@ def test_frame_zero_scope_without_final_upd_or_opening_reference(fixture: Fixtur
     assert set(fixture.root.iterdir()) == initial
 
 
+def test_specific_viewpoint_and_physical_pose_are_separate(fixture: Fixture) -> None:
+    fixture.packages.package = replace(
+        fixture.packages.package,
+        camera={
+            "production": {
+                "angle": "high",
+                "shot_size": "close_up",
+                "composition": "Slightly elevated three-quarter front-left; full enclosure",
+                "camera_constraints": ["No forced right-side connector reveal"],
+            }
+        },
+        continuity={
+            "production": {
+                "inheritance_mode": "series-entry",
+                "opening_state": "Instrument stands upright on its base",
+            }
+        },
+    )
+    fixture.source.plan["references"][0]["coverage"]["framing_type"] = "medium_close"
+    fixture.source.plan["references"][1]["coverage"]["framing_type"] = "three_quarter"
+    request = fixture.prepare()
+    prompt = request.prompt
+    assert "Instrument stands upright on its base" in prompt
+    assert "Slightly elevated three-quarter front-left; full enclosure" in prompt
+    assert prompt.index("Slightly elevated") < prompt.index("Angle: high")
+    assert "take precedence over" in prompt
+    assert "do not rotate, tilt, lay down or stand up the subject" in prompt
+    assert "No forced right-side connector reveal" in prompt
+    assert "Image 1 = CAP-PRP-001 (CAP-PRP-001-master.png): canonical MASTER" in prompt
+    assert "Image 2 = CAP-PRP-001 (CAP-PRP-001-three_quarter.png): approved derivative" in prompt
+    assert "reviewed framing: three_quarter" in prompt
+    assert "future.png" not in prompt
+    assert (
+        json.loads(request.authority_json)["intent"]["reference_evidence"][1]["framing_type"]
+        == "three_quarter"
+    )
+    assert request.fingerprint == fixture.prepare().fingerprint
+    fixture.source.plan["references"][1]["coverage"]["framing_type"] = "full"
+    assert fixture.prepare().fingerprint != request.fingerprint
+
+
+def test_explicit_other_pose_and_view_are_not_overridden(fixture: Fixture) -> None:
+    fixture.packages.package = replace(
+        fixture.packages.package,
+        camera={"production": {"composition": "Overhead view from the rear"}},
+        continuity={
+            "production": {
+                "inheritance_mode": "series-entry",
+                "opening_state": "Instrument lies horizontally on the inspection mat",
+            }
+        },
+    )
+    prompt = fixture.prepare().prompt
+    assert "Instrument lies horizontally on the inspection mat" in prompt
+    assert "Overhead view from the rear" in prompt
+    assert "upright" not in prompt
+    assert "front-left" not in prompt
+    assert "If the Shot does not explicitly change the subject pose" in prompt
+
+
+def test_frame_zero_canonical_description_only(fixture: Fixture) -> None:
+    assets = list(fixture.packages.package.assets)
+    assets[0]["resolution"] = {
+        "asset": {"name": "Portable Diagnostic Instrument"},
+        "cap": {
+            "canonical_description": "Rounded rectangular enclosure",
+            "visual_identity": "Brushed aluminium faceplate",
+            "production_notes": "Later event",
+        },
+    }
+    assets[1]["resolution"] = {"cap": {"canonical_description": "FUTURE ONLY IDENTITY"}}
+    fixture.packages.package = replace(fixture.packages.package, assets=tuple(assets))
+    request = fixture.prepare()
+    assert "Portable Diagnostic Instrument" in request.prompt
+    assert "Rounded rectangular enclosure" in request.prompt
+    assert "Brushed aluminium faceplate" in request.prompt
+    assert "Later event" not in request.prompt
+    assert "FUTURE ONLY IDENTITY" not in request.prompt
+    assets[0]["resolution"]["cap"]["visual_identity"] = "Matte finish"
+    assert fixture.prepare().fingerprint != request.fingerprint
+
+
+def test_old_prompt_policy_attempt_is_not_reused(
+    fixture: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from vscs.application.production_execution import shot_opening_preparation
+
+    provider = FakeProvider()
+    with monkeypatch.context() as patch:
+        patch.setattr(shot_opening_preparation, "_POLICY", "AP2-OPEN-02-v1")
+        old_request = fixture.prepare()
+        old_fingerprint = old_request.fingerprint
+        old_consent = OpeningImageConsent.confirmed(old_request, provider.configuration, "Operator")
+        old_candidate = fixture.candidates.generate(old_request, old_consent, provider)
+    current = fixture.prepare()
+    assert current.fingerprint != old_fingerprint
+    assert fixture.candidates.current_candidates(current, provider.configuration) == ()
+    with pytest.raises(ShotOpeningCandidateError, match="manifest is unavailable"):
+        fixture.candidates.inspect(current, provider.configuration, old_candidate.attempt_id)
+    with pytest.raises(ShotOpeningCandidateError, match="Consent does not authorize"):
+        fixture.candidates.generate(current, old_consent, provider)
+    assert old_candidate.image_path.is_file()
+    assert provider.calls == 1
+
+
 def test_downstream_revision_and_opening_row_do_not_self_invalidate(fixture: Fixture) -> None:
     first = fixture.prepare()
     fixture.packages.package = replace(
@@ -649,6 +754,44 @@ def test_generated_opening_integrates_with_persisted_review_and_freshness(fixtur
     candidate.image_path.write_bytes(png(1280, 720, "red"))
     with pytest.raises(GovernedReferenceSuitabilityError, match="checksum"):
         authoring.suitability.verify_generated_openings_for_execution(compiled)
+
+
+def test_readiness_discloses_exact_prompt_without_generation(
+    fixture: Fixture, qapp: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from vscs.presentation.widgets.shot_opening_suitability_dialog import (
+        ShotOpeningSuitabilityDialog,
+    )
+
+    _ = qapp
+    dialog = ShotOpeningSuitabilityDialog(
+        fixture.authoring,
+        fixture.packages.package,
+        cast(ProductionPackageService, fixture.packages),
+    )
+    provider, transport = _local_qwen(fixture)
+    request = fixture.prepare()
+    shown = []
+
+    def capture(message: QMessageBox) -> int:
+        shown.append((message.text(), message.informativeText(), message.detailedText()))
+        return int(QMessageBox.StandardButton.Ok)
+
+    monkeypatch.setattr(QMessageBox, "exec", capture)
+    monkeypatch.setattr(dialog, "preparation", fixture.service)
+    monkeypatch.setattr(dialog, "_target", lambda: TARGET)
+    monkeypatch.setattr(dialog, "_provider", lambda: provider)
+    monkeypatch.setattr(dialog.progress, "run", lambda *args, **kwargs: args[2]())
+    dialog.opening_preflight_button.click()
+    assert transport.calls == ["inventory", "queue"]
+    assert len(shown) == 1
+    assert "No image generation occurred" in shown[0][0]
+    assert "physical orientation is ambiguous" in shown[0][1]
+    assert request.prompt in shown[0][2]
+    assert request.fingerprint in shown[0][2]
+    dialog.close()
 
 
 def test_opening_dialog_candidate_remains_unapproved_and_cancel_does_not_generate(

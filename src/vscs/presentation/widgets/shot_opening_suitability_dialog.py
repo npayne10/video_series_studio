@@ -16,11 +16,13 @@ from vscs.application.governed_reference_suitability_authoring import (
     GovernedReferenceSuitabilityAuthoringService,
 )
 from vscs.application.production_execution.shot_opening_candidates import (
+    OpeningImageConfiguration,
     OpeningImageConsent,
     ShotOpeningCandidateService,
 )
 from vscs.application.production_execution.shot_opening_preparation import (
     ShotOpeningPreparationService,
+    ShotOpeningRequest,
 )
 from vscs.application.production_package import ProductionPackage, ProductionPackageService
 from vscs.infrastructure.production_execution.qwen_shot_opening_provider import (
@@ -71,6 +73,19 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         endpoint = self.authoring.projects.configuration.settings.environment.comfyui_url
         return QwenShotOpeningProvider(endpoint, seed=seed)
 
+    @staticmethod
+    def _request_details(request: ShotOpeningRequest, config: OpeningImageConfiguration) -> str:
+        return (
+            f"{request.prompt}\n\nRequest: {request.fingerprint}\n"
+            f"Model: {config.model}\nWorkflow: {config.workflow_id}\n"
+            f"Workflow checksum: {config.workflow_sha256}\n"
+            f"Settings: {config.settings_json}\n\n"
+            + "\n".join(
+                f"{ref.reference_id}: {ref.relative_path} ({ref.sha256})"
+                for ref in request.references
+            )
+        )
+
     def _verify_opening(self) -> None:
         try:
             request = self.preparation.prepare(self.package.shot_id, self._target())
@@ -84,13 +99,22 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         except Exception as exc:
             QMessageBox.warning(self, "Opening readiness blocked", str(exc))
             return
-        QMessageBox.information(
-            self,
-            "Opening readiness — inventory passed",
+        details = QMessageBox(self)
+        details.setWindowTitle("Opening readiness — inventory passed")
+        details.setIcon(QMessageBox.Icon.Information)
+        details.setText(
             f"{request.width} x {request.height}; {len(request.references)} governed opening "
             f"references; {config.workflow_id}.\n\nNo image generation occurred. "
-            "This verifies the local schema/model inventory, not GPU fit or visual quality.",
+            "This verifies the local schema/model inventory, not GPU fit or visual quality."
         )
+        details.setInformativeText(
+            "Inspect Show Details for the governed opening state, camera viewpoint and "
+            "reference order. If physical orientation is ambiguous or conflicts with the "
+            "intended composition, correct the governed Shot authority before generation."
+        )
+        details.setDetailedText(self._request_details(request, config))
+        details.setStandardButtons(QMessageBox.StandardButton.Ok)
+        details.exec()
 
     def _generate_opening(self) -> None:
         try:
@@ -144,18 +168,11 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
             )
             details.setInformativeText(
                 "Review the exact prompt, inputs, workflow and settings in Show Details. "
-                "Continue only if these match current approved Shot intent."
+                "Check physical orientation and camera viewpoint separately. If ambiguous, "
+                "cancel and correct the governed Shot authority. Continue only if the "
+                "request matches current approved Shot intent."
             )
-            details.setDetailedText(
-                f"{request.prompt}\n\nRequest: {request.fingerprint}\n"
-                f"Model: {config.model}\nWorkflow: {config.workflow_id}\n"
-                f"Workflow checksum: {config.workflow_sha256}\n"
-                f"Settings: {config.settings_json}\n\n"
-                + "\n".join(
-                    f"{ref.reference_id}: {ref.relative_path} ({ref.sha256})"
-                    for ref in request.references
-                )
-            )
+            details.setDetailedText(self._request_details(request, config))
             details.setStandardButtons(
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel
             )

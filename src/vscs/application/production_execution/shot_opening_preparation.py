@@ -23,7 +23,7 @@ from vscs.application.governed_reference_suitability_authoring import (
 from vscs.application.production_package import ProductionPackage, ProductionPackageService
 from vscs.application.timed_asset_presence import TimedAssetPresencePlan
 
-_POLICY = "AP2-OPEN-02-v1"
+_POLICY = "AP2-OPEN-02-v2"
 _FRAME_ROLES = frozenset(
     {
         "start_frame_reference",
@@ -91,6 +91,108 @@ def _production(value: dict[str, Any]) -> dict[str, Any]:
 
 def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+def _prompt_value(value: object) -> str:
+    """Render governed values as readable instructions without adding creative intent."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return "; ".join(part for item in value if (part := _prompt_value(item)))
+    if isinstance(value, dict):
+        return "; ".join(
+            f"{key.replace('_', ' ')}: {part}"
+            for key, item in sorted(value.items())
+            if (part := _prompt_value(item))
+        )
+    return ""
+
+
+def _prompt_fields(values: dict[str, Any]) -> list[str]:
+    return [
+        f"- {key.replace('_', ' ').capitalize()}: {rendered}"
+        for key, value in values.items()
+        if (rendered := _prompt_value(value))
+    ]
+
+
+def _opening_prompt(
+    intent: dict[str, Any],
+    target: SuitabilityReviewTarget,
+    opening_ids: tuple[str, ...],
+    later_ids: tuple[str, ...],
+) -> str:
+    """Keep physical state, camera viewpoint and reference functions distinct."""
+    camera = _mapping(intent["camera"])
+    lines = [
+        f"Create ONE cinematic still of the exact frame-zero composition, "
+        f"{target.width}x{target.height}.",
+        "GOVERNED FRAME-ZERO PHYSICAL STATE:",
+        f"- Opening state: {intent['opening_state']}",
+        "Preserve the reviewed subject orientation, support/contact with the surface and "
+        "physical state. If the Shot does not explicitly change the subject pose, preserve "
+        "the support pose consistently shown by its approved canonical references. "
+        "Do not reorient a subject solely to achieve a camera angle.",
+        "GOVERNED CAMERA COMPOSITION:",
+        *_prompt_fields(
+            {
+                key: camera[key]
+                for key in ("composition", "camera_constraints", "continuity_notes")
+                if key in camera
+            }
+        ),
+        "The specific governed composition and viewpoint instructions take precedence over "
+        "coarse shot-size/angle labels. Position the camera relative to the subject; do not "
+        "rotate, tilt, lay down or stand up the subject to simulate that viewpoint. "
+        "Keep the governed framing and required margins. Do not change viewpoint merely "
+        "to expose an occluded component.",
+        *_prompt_fields(
+            {
+                key: value
+                for key, value in camera.items()
+                if key not in {"composition", "camera_constraints", "continuity_notes"}
+            }
+        ),
+        "PRESERVE CANONICAL ASSET IDENTITY:",
+        "Use references as identity and reviewed appearance evidence, not as a replacement "
+        "for the governed Shot composition. Preserve dimensions, geometry, materials, colours, "
+        "markings and component placement. Features naturally occluded by the governed "
+        "viewpoint stay occluded; do not relocate them or redesign the asset.",
+        f"- Present asset IDs: {', '.join(opening_ids)}.",
+    ]
+    for asset in intent["opening_assets"]:
+        lines.extend(_prompt_fields(asset))
+    lines.append("REFERENCE INPUT ORDER (as supplied to the image model):")
+    for index, reference in enumerate(intent["reference_evidence"], start=1):
+        purpose = (
+            "canonical MASTER: authoritative asset identity"
+            if reference["reference_class"] == "canonical_master"
+            else "approved derivative: supporting appearance and reviewed framing evidence "
+            "where consistent with the governed camera composition"
+        )
+        framing = reference["framing_type"]
+        lines.append(
+            f"- Image {index} = {reference['asset_id']} ({reference['reference_id']}): "
+            f"{purpose}" + (f"; reviewed framing: {framing}." if framing else ".")
+        )
+    lines.extend(
+        [
+            "GOVERNED LIGHTING:",
+            *_prompt_fields(_mapping(intent["lighting"])),
+            "GOVERNED ENVIRONMENT:",
+            *_prompt_fields(_mapping(intent["environment"])),
+            "GOVERNED SHOT INTENT AND CONSTRAINTS (frame zero only):",
+            *_prompt_fields(
+                {"objective": intent["objective"], "constraints": intent["constraints"]}
+            ),
+            f"Excluded later asset IDs: {', '.join(later_ids) or 'none'}.",
+            "Show only the opening state. Do not depict later motion or events, invent people, "
+            "props, text, environmental details or screen content.",
+        ]
+    )
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,10 +308,10 @@ class ShotOpeningPreparationService:
             raise ShotOpeningPreparationError(
                 "No explicit frame-zero reference-conditioned assets; text-only creation is unsupported"
             )
-        views = {
-            _text(_production(asset).get("asset_id")).upper(): _production(asset)
-            for asset in package.assets
+        asset_records = {
+            _text(_production(asset).get("asset_id")).upper(): asset for asset in package.assets
         }
+        views = {asset_id: _production(asset) for asset_id, asset in asset_records.items()}
         timed.require_governed_assets(set(views))
         opening_ids = tuple(sorted({item.asset_id.upper() for item in active}))
         required_ids = tuple(sorted({item.asset_id.upper() for item in active if item.required}))
@@ -241,8 +343,11 @@ class ShotOpeningPreparationService:
             )
         references = self._reference_inputs(package, root, timed, plan, target)
         self._require_current_explicit_review(package, root, plan, references)
-        opening_state = _text(continuity.get("opening_state")) or _text(
-            package.action_performance.get("opening_state")
+        opening_state = (
+            _text(continuity.get("opening_state"))
+            or _text(continuity.get("effective_opening_state"))
+            or _text(_production(package.action_performance).get("opening_state"))
+            or _text(package.action_performance.get("opening_state"))
         )
         if not opening_state:
             raise ShotOpeningPreparationError("Reviewed opening state is required")
@@ -250,19 +355,45 @@ class ShotOpeningPreparationService:
         lighting = _production(package.lighting)
         environment = _production(package.environment)
 
+        reviewed = {
+            _text(record.get("reference_id")): record
+            for record in plan["references"]
+            if isinstance(record, dict)
+        }
+        opening_assets = []
+        for asset_id in opening_ids:
+            resolution = _mapping(asset_records[asset_id].get("resolution"))
+            asset = _mapping(resolution.get("asset"))
+            cap = _mapping(resolution.get("cap"))
+            opening_assets.append(
+                {
+                    "asset_id": asset_id,
+                    "name": _text(asset.get("name")),
+                    "category": _text(views[asset_id].get("category")),
+                    "role": _text(views[asset_id].get("role")),
+                    "requirement": _text(views[asset_id].get("requirement")),
+                    "canonical_description": _text(cap.get("canonical_description")),
+                    "visual_identity": _text(cap.get("visual_identity")),
+                }
+            )
+
         # Capture relevant source content, not the whole derived package ID:
         # approving a start frame/UPD must not self-invalidate a candidate.
         intent: dict[str, Any] = {
             "objective": _text(package.shot.get("production_objective")),
             "opening_state": opening_state,
-            "opening_assets": [
+            "opening_assets": opening_assets,
+            "reference_evidence": [
                 {
-                    "asset_id": asset_id,
-                    "category": _text(views[asset_id].get("category")),
-                    "role": _text(views[asset_id].get("role")),
-                    "requirement": _text(views[asset_id].get("requirement")),
+                    "reference_id": ref.reference_id,
+                    "asset_id": ref.asset_id,
+                    "reference_class": reviewed[ref.reference_id]["reference_class"],
+                    "framing_type": _text(
+                        _mapping(reviewed[ref.reference_id].get("coverage")).get("framing_type")
+                    ),
+                    "coverage": _mapping(reviewed[ref.reference_id].get("coverage")),
                 }
-                for asset_id in opening_ids
+                for ref in references
             ],
             "camera": {
                 key: camera[key]
@@ -334,22 +465,7 @@ class ShotOpeningPreparationService:
             "opening_state": opening_state,
             "boundary_mode": mode or inheritance,
         }
-        prompt = (
-            "Create ONE cinematic still of the exact frame-zero composition, "
-            f"{target.width}x{target.height}. Use the supplied canonical photographs only as "
-            "identity references, not as the whole shot. Preserve canonical identity, dimensions, "
-            "materials, geometry and component placement. Do not display later shot events or "
-            "invent people, props, text, environment details or screen content. "
-            "Respect the reviewed opening state, framing and lighting.\n"
-            f"Opening intent: {canonical_json(intent)}\n"
-            f"Present asset IDs: {', '.join(opening_ids)}.\n"
-            f"Excluded later asset IDs: {', '.join(later_ids) or 'none'}.\n"
-            "Reference order: "
-            + "; ".join(
-                f"image {index} = {ref.asset_id} ({ref.reference_id})"
-                for index, ref in enumerate(references, start=1)
-            )
-        )
+        prompt = _opening_prompt(intent, target, opening_ids, later_ids)
         return ShotOpeningRequest(
             str(root),
             package.shot_id,
