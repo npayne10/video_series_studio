@@ -162,7 +162,8 @@ def test_live_execute_does_not_submit_when_authority_is_unwired():
             operator_authorized=True,
             expected_preflight_fingerprint="ISOLATED-EXPECTED-PLAN",
         )
-    assert calls == ["plan"]
+    # AP2-TASK-01 rejects missing authority before compiling even the span plan.
+    assert calls == []
 
 
 def test_real_project_factory_wires_current_planning_backed_package_service(
