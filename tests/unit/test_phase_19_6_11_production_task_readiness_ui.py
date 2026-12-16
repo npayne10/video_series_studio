@@ -20,6 +20,7 @@ from vscs.application.production_tasks import (
     ProductionTaskState,
     ProductionTaskType,
 )
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.application.projects import ProjectService
 from vscs.bootstrap import (
     ApplicationContext,
@@ -63,7 +64,7 @@ def _task() -> ProductionTask:
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id=f"UPD-{_SHOT_ID}",
             revision=1,
-            fingerprint="authority-readiness-001",
+            fingerprint=upd_authority_fingerprint({"production": {"qualification": "readiness"}}),
             approved=True,
             approved_by="planner",
         ),
@@ -148,6 +149,11 @@ def test_refresh_task_readiness_updates_authoritative_state_and_table(
     window = application_context.create_main_window()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
     workspace = window.production_package_workspace
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description={"production": {"qualification": "readiness"}},
+    )
     _scope_workspace(workspace)
     workspace.production_scheduling.register_compiled_tasks((_task(),))
     workspace._refresh_production_tasks()
@@ -175,6 +181,11 @@ def test_current_shot_compilation_context_inherits_previous_video_task_dependenc
     window = application_context.create_main_window()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
     workspace = window.production_package_workspace
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description={"production": {"qualification": "readiness"}},
+    )
 
     predecessor = replace(
         _task(),
@@ -212,6 +223,11 @@ def test_previous_shot_dependency_reads_governed_fallback_when_production_view_m
     window = application_context.create_main_window()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
     workspace = window.production_package_workspace
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description={"production": {"qualification": "readiness"}},
+    )
 
     predecessor = replace(
         _task(),
@@ -285,3 +301,71 @@ def test_completion_reconciliation_control_enables_only_for_completable_task(
     assert "governed Generated Media" in (
         workspace.production_task_reconcile_completion_button.toolTip()
     )
+
+
+def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
+    qtbot: object, qapp: QApplication, tmp_path: Path, application_context: ApplicationContext
+) -> None:
+    projects = application_context.services.require(ProjectService)
+    projects.create(tmp_path / "Project", name="Project")
+    window = application_context.create_main_window()
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    workspace = window.production_package_workspace
+    _scope_workspace(workspace)
+    old = replace(_task(), state=ProductionTaskState.READY)
+    new_upd = {"production": {"qualification": "new-opening-reference"}}
+    new = replace(
+        _task(),
+        task_id="PT-NEW-OPENING",
+        authority=replace(old.authority, fingerprint=upd_authority_fingerprint(new_upd)),
+    )
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description=new_upd,
+    )
+    workspace.production_scheduling.register_compiled_tasks((old,))
+    workspace._refresh_production_tasks()
+    workspace.production_task_table.selectRow(0)
+    qapp.processEvents()
+    assert workspace.production_task_table.item(0, 2).text() == "ready"
+    assert workspace.production_task_table.item(0, 10).text() == "Obsolete"
+    assert "Obsolete UPD authority" in workspace.production_task_readiness_status.text()
+    assert not workspace.h3_verify_readiness_button.isEnabled()
+
+    # A successful compile persists the replacement, retaining the old task until
+    # the operator explicitly confirms supersession. A blocked compile does not
+    # re-register any cached historical table rows.
+    workspace._refresh_production_task_context = lambda: None
+    workspace._production_task_blocker = lambda: ""
+    workspace._production_task_context = lambda: object()
+    workspace.production_task_compiler.compile_shot = lambda *_: (new,)
+    workspace._compile_production_tasks()
+    states = {
+        task.task_id: task.state
+        for task in workspace.production_scheduling.tasks(old.production_id)
+    }
+    assert states == {
+        old.task_id: ProductionTaskState.READY,
+        new.task_id: ProductionTaskState.PLANNED,
+    }
+    register = workspace.production_scheduling.register_compiled_tasks
+
+    def fail_if_registered(*_args):
+        pytest.fail("Blocked compilation must not persist cached historical tasks")
+
+    workspace.production_scheduling.register_compiled_tasks = fail_if_registered
+    workspace._production_task_blocker = lambda: "Blocked by current UPD"
+    workspace._compile_production_tasks()
+    workspace.production_scheduling.register_compiled_tasks = register
+    workspace.production_scheduling.supersede_task(
+        old.task_id, replacement_task_id=new.task_id, reason="qualified replacement"
+    )
+    workspace._production_task_refresh_readiness()
+    for row in range(workspace.production_task_table.rowCount()):
+        if workspace.production_task_table.item(row, 0).text() == new.task_id:
+            workspace.production_task_table.selectRow(row)
+            assert workspace.production_task_table.item(row, 10).text() == "Current"
+            break
+    qapp.processEvents()
+    assert workspace.h3_verify_readiness_button.isEnabled()

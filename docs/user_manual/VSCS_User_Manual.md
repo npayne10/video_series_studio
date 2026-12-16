@@ -3000,3 +3000,18 @@ Stage B test, preserve the original `front.png` with SHA-256
 `038A00EB3C502F8C352A2C9B6504D1A7F7A1AE91F0A3E8E76B44BC5D1198D915`.
 See the [Issue #61 Stage B handoff](../engineering/Issue_61_Stage_B_Console_Reference_Handoff.md)
 for the exact operator test sequence, snapshots and stop conditions.
+
+
+### AP2-TASK-01 — ProductionTask current authority and supersession
+
+When governed UPD authority changes (including an approved opening ReferencePlan),
+a persisted READY task can become obsolete. The Production Tasks table distinguishes
+its durable lifecycle state from **Authority Freshness**. An active obsolete or
+unavailable UPD blocks readiness and scheduling; H3 readiness is enabled only for
+a Current READY selection. Compile Production Tasks from the current approved UPD;
+select the obsolete row and choose **Supersede Obsolete Task**, confirming the current
+replacement. Refresh Task Readiness, select the current replacement, and verify H3
+readiness without generation. The old record is retained as Historical/SUPERSEDED;
+create/review a new schedule revision before compiling any replacement queue. Identical
+UPD recompilation does not create duplicate tasks. Do not manually edit project JSON
+or run video generation without its own explicit authorization.

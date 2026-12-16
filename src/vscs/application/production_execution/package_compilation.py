@@ -19,6 +19,7 @@ from vscs.application.production_tasks import (
     ProductionTaskState,
     ProductionTaskType,
 )
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.application.provider_reference_capacity import project_provider_reference_capacity
 from vscs.application.timed_asset_presence import (
     TimedAssetPresenceError,
@@ -563,7 +564,7 @@ class ProductionPackageCompilerService:
 
     @classmethod
     def authority_fingerprint(cls, source: ProductionPackage) -> str:
-        return cls._fingerprint(source.universal_description)
+        return upd_authority_fingerprint(source.universal_description)
 
     def _require_task(self, task: ProductionTask, source: ProductionPackage) -> None:
         if task.task_type is not ProductionTaskType.VIDEO_GENERATION:

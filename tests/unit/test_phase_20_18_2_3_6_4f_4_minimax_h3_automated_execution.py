@@ -8,6 +8,7 @@ import pytest
 
 from vscs.application.production_execution import CompiledProductionPackage
 from vscs.application.production_tasks import ProductionTask
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.infrastructure.production_execution import (
     MiniMaxH3AutomatedExecutionError,
     MiniMaxH3AutomatedExecutionService,
@@ -121,7 +122,7 @@ def _task() -> ProductionTask:
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id="SHT-002",
             revision=1,
-            fingerprint="authority",
+            fingerprint=upd_authority_fingerprint({"production": {"reference_plan": "current"}}),
             approved=True,
             approved_by="Neill",
         ),
@@ -216,7 +217,16 @@ def _service(
         plan_compiler=plans,
         workflow_compiler=workflows,
         orchestrator=orchestrator,
-        authority_packages=SimpleNamespace(),
+        authority_packages=SimpleNamespace(
+            current_package=lambda shot: SimpleNamespace(
+                shot_id=shot,
+                validation={
+                    "universal_description_complete": True,
+                    "cross_authority_consistent": True,
+                },
+                universal_description={"production": {"reference_plan": "current"}},
+            ),
+        ),
     )
     return service, packages, plans, workflows, orchestrator, result
 
@@ -295,3 +305,17 @@ def test_h3_automated_execution_requires_known_task(tmp_path: Path) -> None:
         match="cannot find ProductionTask",
     ):
         service.preflight("PT-UNKNOWN")
+
+
+def test_h3_obsolete_task_blocks_before_historical_package_compilation(tmp_path: Path) -> None:
+    service, packages, plans, workflows, orchestrator, _ = _service(tmp_path)
+    service.authority_packages = SimpleNamespace(
+        current_package=lambda shot: SimpleNamespace(
+            shot_id=shot,
+            validation={"universal_description_complete": True, "cross_authority_consistent": True},
+            universal_description={"production": {"reference_plan": "new-opening"}},
+        ),
+    )
+    with pytest.raises(MiniMaxH3AutomatedExecutionError, match="Obsolete UPD authority"):
+        service.preflight("PT-VIDEO-001")
+    assert packages.calls == plans.calls == workflows.calls == orchestrator.calls == 0

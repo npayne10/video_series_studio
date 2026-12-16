@@ -13,6 +13,7 @@ from vscs.application.production_execution.provider_policy_profiles import (
 )
 from vscs.application.production_package import ProductionPackageService
 from vscs.application.production_tasks import ProductionTask
+from vscs.application.production_tasks.current_authority import current_authority_blocker
 from vscs.application.provider_reference_capacity import project_provider_reference_capacity
 from vscs.infrastructure.production import JsonProductionTaskRepository
 
@@ -408,6 +409,13 @@ class MiniMaxH3AutomatedExecutionService:
             raise MiniMaxH3AutomatedExecutionError(
                 f"H3 automated execution cannot find ProductionTask {normalized}"
             )
+        if self.authority_packages is None:
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 execution requires an authenticated current planning/package authority service"
+            )
+        blocker = current_authority_blocker(task, self.authority_packages.current_package)
+        if blocker:
+            raise MiniMaxH3AutomatedExecutionError(blocker)
         try:
             compiled = self.package_compiler.compile_current(
                 task,

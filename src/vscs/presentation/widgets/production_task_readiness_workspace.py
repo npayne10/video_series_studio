@@ -26,6 +26,7 @@ from vscs.application.production_tasks import (
     ProductionTaskPriority,
     ProductionTaskState,
 )
+from vscs.application.production_tasks.current_authority import HISTORICAL_TASK_STATES
 from vscs.infrastructure.generated_media import (
     JsonGeneratedMediaRepository,
     JsonGeneratedMediaSelectionRepository,
@@ -302,9 +303,10 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             self._persisted_tasks_for_selected_shot(production_id),
         )
         shot_id = self._production_task_shot_id()
-        if persisted and shot_id:
-            authoritative_production_id = persisted[0].production_id
-            self.production_task_production_id.setText(authoritative_production_id)
+        if shot_id:
+            if persisted:
+                authoritative_production_id = persisted[0].production_id
+                self.production_task_production_id.setText(authoritative_production_id)
             self._compiled_production_tasks[shot_id] = persisted
             self._render_production_tasks(persisted)
         return persisted
@@ -568,6 +570,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_h3_operator_readiness_eligibility()
         self._refresh_production_scheduling()
 
     def _refresh_production_task_priority_control(self: Any, *_args: Any) -> None:
@@ -645,6 +648,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_readiness_status.setText(message)
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_h3_operator_readiness_eligibility()
         self._refresh_production_scheduling()
 
     def _current_replacement_production_task(self: Any) -> ProductionTask | None:
@@ -711,7 +715,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             return
         _selected, _replacement, blocker = self._production_task_supersession_context()
         self.production_task_supersede_button.setVisible(True)
-        self.production_task_supersede_button.setEnabled(True)
+        self.production_task_supersede_button.setEnabled(not blocker)
         if blocker:
             self.production_task_supersede_button.setToolTip(blocker)
         else:
@@ -757,6 +761,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Refresh Task Readiness before creating a new schedule revision."
         )
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_h3_operator_readiness_eligibility()
         self._refresh_production_scheduling()
 
     def _refresh_h3_operator_readiness_eligibility(self: Any) -> None:
@@ -764,9 +769,15 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         if button is None:
             return
         task = self._selected_persisted_production_task()
+        blocker = self.production_scheduling.task_authority_blocker(task) if task else ""
+        button.setToolTip(
+            blocker or "Read-only H3 preflight: verify current persisted authority; no generation."
+        )
         button.setEnabled(
             bool(
                 task is not None
+                and task.state is ProductionTaskState.READY
+                and not blocker
                 and task.shot_id
                 and task.task_type.value == "video_generation"
                 and self.projects.project_directory is not None
@@ -832,9 +843,19 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             return
         if persisted:
             states = ", ".join(sorted({task.state.value for task in persisted}))
+            blockers = [
+                blocker
+                for task in persisted
+                if task.state not in HISTORICAL_TASK_STATES
+                and (blocker := self.production_scheduling.task_authority_blocker(task))
+            ]
             self.production_task_readiness_status.setText(
                 f"Authoritative persisted ProductionTask state: {states}. "
-                "Readiness is derived from the dependency graph, not set manually."
+                + (
+                    " ".join(blockers)
+                    if blockers
+                    else "Readiness is derived from the dependency graph, not set manually."
+                )
             )
         else:
             self.production_task_readiness_status.setText(
@@ -878,6 +899,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_h3_operator_readiness_eligibility()
         self._refresh_production_scheduling()
 
     workspace_type.__init__ = readiness_init

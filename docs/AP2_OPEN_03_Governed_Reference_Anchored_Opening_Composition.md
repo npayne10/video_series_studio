@@ -66,3 +66,17 @@ visual suitability remains a separate explicit human decision; no automatic vide
    suitability and rebuild affected UPD/provider output/review/task authority; perform
    no-generation H3 verification. Windows visual acceptance remains open until actual
    evidence is reviewed. Automated semantic evaluation and AP2-RES-01 remain separate.
+
+## Formal qualification acceptance — 2026-12-16
+
+Neill Payne formally accepted AP2-OPEN-01 and AP2-OPEN-03. The reference-anchored
+CPU composition for EP-001-SCN-001-SHT-001 preserved the approved front-left
+viewpoint and upright pose, natural connector occlusion and 72.5% subject height.
+The 1280×720 candidate LIVE-START_FRAME_REFERENCE-AB5A35B9B000 was explicitly
+reviewed, the ReferencePlan passed, and the refreshed package passed Phase 19.4.
+Following explicit task supersession and readiness refresh, H3 no-generation
+preflight passed one governed span (minimax-h3-ref2va-v1). No provider job was
+submitted and no media was approved by preflight. AP2-OPEN-02 generative viewpoint
+fidelity remains unqualified; native resolution, hardware fit and live video remain
+separate gates. See [AP2-TASK-01](AP2_TASK_01_Governed_Production_Task_Authority_Refresh_and_Supersession.md)
+for the task freshness issue uncovered during qualification.

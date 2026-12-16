@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
@@ -18,6 +19,7 @@ from vscs.application.production_tasks import (
     ProductionTaskState,
     ProductionTaskType,
 )
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.application.projects import ProjectService
 from vscs.bootstrap import (
     ApplicationContext,
@@ -60,7 +62,7 @@ def _task() -> ProductionTask:
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id="UPD-UI-001",
             revision=1,
-            fingerprint="authority-ui-001",
+            fingerprint=upd_authority_fingerprint({"production": {"qualification": "scheduling"}}),
             approved=True,
             approved_by="planner",
         ),
@@ -159,6 +161,11 @@ def test_operator_can_review_schedule_and_compile_queue_without_execution(
     )
     assert workspace.scheduling_resource_table.rowCount() == 1
 
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description={"production": {"qualification": "scheduling"}},
+    )
     workspace.production_scheduling.register_compiled_tasks((_task(),))
     qtbot.mouseClick(  # type: ignore[attr-defined]
         workspace.scheduling_refresh_readiness_button,

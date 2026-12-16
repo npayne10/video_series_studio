@@ -79,6 +79,7 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         self.production_scheduling = ProductionSchedulingUiService(
             task_repository,
             schedule_repository,
+            current_package=lambda shot_id: self.packages.current_package(shot_id),
         )
         self._build_production_scheduling_tab()
         self._refresh_production_scheduling()
@@ -410,9 +411,9 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         self.scheduling_create_revision_button.setEnabled(enabled)
 
     def scheduling_compile_tasks(self: Any) -> None:
-        original_compile_tasks(self)
-        shot_id = str(self._selected_shot_id or "").strip().upper()
-        tasks = self._compiled_production_tasks.get(shot_id, ())
+        # Persist exactly the successful compilation, never previously rendered
+        # persisted history when compilation was blocked or failed.
+        tasks = original_compile_tasks(self)
         if tasks:
             try:
                 self.production_scheduling.register_compiled_tasks(tasks)
