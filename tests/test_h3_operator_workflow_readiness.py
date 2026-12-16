@@ -70,7 +70,13 @@ def test_operator_h3_preflight_ready_never_executes(monkeypatch, tmp_path):
                 span_count=2,
                 provider_profile_id="minimax-h3-ref2va-v1",
                 resolution=H3ResolutionPlan(1280, 720),
+                governed_frame_counts=(360, 51),
+                native_frame_counts=(362, 56),
             )
+
+        def hardware_readiness(self):
+            calls.append(("hardware", None))
+            return SimpleNamespace(label=lambda: "H3 hardware inventory PASS; GPU fit unverified.")
 
         def execute(self, *args, **kwargs):
             raise AssertionError("Read-only operator action must never execute H3")
@@ -90,6 +96,43 @@ def test_operator_h3_preflight_ready_never_executes(monkeypatch, tmp_path):
     assert calls == [
         ("factory", "http://127.0.0.1:8188"),
         ("preflight", "PT-ISOLATED"),
+        ("hardware", None),
     ]
     assert "READY" in status.value
     assert "no provider job submitted" in status.value
+
+    assert "360/362" in status.value
+    assert "hardware inventory PASS" in status.value
+    assert "GPU fit unverified" in status.value
+
+
+def test_operator_hardware_block_does_not_claim_live_readiness(monkeypatch, tmp_path):
+    workspace, status = _operator()
+    monkeypatch.setenv("VSCS_H3_COMFYUI_ENDPOINT", "http://127.0.0.1:8188")
+    monkeypatch.setenv("VSCS_H3_COMFYUI_INPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("VSCS_H3_COMFYUI_OUTPUT_DIR", str(tmp_path))
+
+    def blocked():
+        raise ui.MiniMaxH3AutomatedExecutionError("queue is not idle")
+
+    service = SimpleNamespace(
+        preflight=lambda task_id: SimpleNamespace(
+            span_count=1,
+            provider_profile_id="minimax-h3-ref2va-v1",
+            resolution=H3ResolutionPlan(1280, 720),
+            governed_frame_counts=(360,),
+            native_frame_counts=(362,),
+        ),
+        hardware_readiness=blocked,
+    )
+    monkeypatch.setattr(
+        ui.MiniMaxH3AutomatedExecutionService,
+        "from_project_services",
+        lambda *args, **kwargs: service,
+    )
+    workspace._verify_h3_operator_readiness()
+    assert "H3 authority READY" in status.value
+    assert "H3 hardware BLOCKED" in status.value
+    assert "queue is not idle" in status.value
+    assert "inventory PASS" not in status.value
+    assert "No provider job submitted" in status.value

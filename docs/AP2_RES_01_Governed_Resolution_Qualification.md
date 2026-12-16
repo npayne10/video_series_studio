@@ -79,3 +79,11 @@ before live approval. AP2-HW (centralized hardware observation and current
 provider-specific preflight) remains a separate gate. Only after these offline
 checks and explicit owner acceptance may the operator consider a separately
 authorized bounded native GPU test. No video generation is authorized here.
+
+## Owner acceptance
+
+2026-12-16 — Owner formally accepted AP2-RES-01 after Windows UI confirmed
+one governed span, expected native 608x352, governed output 1280x720,
+1244x720 fit, 18px each side and no provider submission. This acceptance
+does not promote actual runtime dimensions or GPU-fit evidence. Owner
+authorized AP2-HW implementation as the independent next package.

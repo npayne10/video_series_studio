@@ -110,6 +110,8 @@ def test_validated_preflight_allows_provider_payload_only_after_freshness(monkey
         provider_id="minimax-h3-ref2va",
         job_id="JOB-1",
         resolution=H3ResolutionPlan(1280, 720),
+        governed_frame_count=360,
+        provider_frame_count=362,
         prompt_fingerprint="PROMPT-1",
         reference_slot_fingerprint="SLOTS-1",
         prompt_validation_fingerprint="VALID-1",
@@ -371,55 +373,6 @@ def test_real_orchestrator_boundary_rechecks_each_span_before_provider():
     assert seen == ["JOB-1"]
     assert verification_count == 4
     assert service.orchestrator.submission_guard is None
-
-
-def test_h3_comfyui_probe_is_get_only_and_validates_pinned_models():
-    from vscs.infrastructure.production_execution.minimax_h3_comfyui_provider import (
-        LiveMiniMaxH3ComfyUISpanProvider,
-        MiniMaxH3ComfyUIWorkflowCompiler,
-    )
-
-    calls = []
-    required = MiniMaxH3ComfyUIWorkflowCompiler.REQUIRED_NODE_TYPES.values()
-    models = (
-        "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
-        "minimax_h3_video_vae_fp16.safetensors",
-        "minimax_h3_audio_vae_fp32.safetensors",
-    )
-
-    def request(method, path):
-        calls.append((method, path))
-        assert method == "GET" and path == "/object_info"
-        return {node: {"input": {"required": {"models": [list(models)]}}} for node in required}
-
-    provider = object.__new__(LiveMiniMaxH3ComfyUISpanProvider)
-    provider.client = SimpleNamespace(
-        health=lambda: SimpleNamespace(healthy=True),
-        transport=SimpleNamespace(request=request),
-    )
-    assert provider.probe_readiness()
-    assert calls == [("GET", "/object_info")]
-
-
-def test_h3_comfyui_probe_blocks_missing_model_without_submission():
-    from vscs.infrastructure.production_execution.minimax_h3_comfyui_provider import (
-        LiveMiniMaxH3ComfyUISpanProvider,
-        MiniMaxH3ComfyUIProviderError,
-        MiniMaxH3ComfyUIWorkflowCompiler,
-    )
-
-    provider = object.__new__(LiveMiniMaxH3ComfyUISpanProvider)
-    provider.client = SimpleNamespace(
-        health=lambda: SimpleNamespace(healthy=True),
-        transport=SimpleNamespace(
-            request=lambda method, path: {
-                node: {} for node in (MiniMaxH3ComfyUIWorkflowCompiler.REQUIRED_NODE_TYPES.values())
-            }
-        ),
-    )
-    with pytest.raises(MiniMaxH3ComfyUIProviderError, match="model choices are missing"):
-        provider.probe_readiness()
 
 
 def test_h3_live_prompt_submission_denies_missing_payload_guard():

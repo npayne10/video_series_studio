@@ -46,6 +46,8 @@ def _ready_service(tmp_path: Path):
     policy = default_provider_policy_profile_registry().require(MINIMAX_H3_POLICY_PROFILE_ID)
     execution = SimpleNamespace(
         resolution=H3ResolutionPlan(compiled.width, compiled.height),
+        governed_frame_count=compiled.frame_count,
+        provider_frame_count=5 + 17 * ((compiled.frame_count + 11) // 17),
         span_id=span_inputs.spans[0].span_id,
         sequence_number=span_inputs.spans[0].sequence_number,
         source_span_input_plan_fingerprint=span_inputs.fingerprint,

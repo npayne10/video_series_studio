@@ -3031,3 +3031,22 @@ blocks rather than silently changing resolution. Approved reference/guide bytes,
 temporal presence and task identities are unchanged. The resolution plan is
 part of H3 execution fingerprint; older execution authorization is not reused.
 See [AP2-RES-01](../AP2_RES_01_Governed_Resolution_Qualification.md).
+
+
+### AP2-HW — Centralised hardware and H3 inventory qualification
+
+In Settings, use **Refresh Hardware** to observe the local NVIDIA device
+and configured ComfyUI endpoint GPU, free/total VRAM, endpoint RAM, runtime
+version and UTC observation time. Shot Planner displays that same central
+observation without changing planning. For H3, select the Current READY
+ProductionTask and **Verify H3 Readiness (No Generation)**. The first line
+reports static authority, expected resolution and governed/native frame counts.
+The second independently checks current hardware at the H3 session endpoint:
+CUDA GPU, positive observed free VRAM and RAM, runtime version, exact loader
+model choices, required nodes, idle queue, free disk and FFmpeg/ffprobe
+availability. Resolve BLOCKED findings without changing approved Shot
+authority. A PASS is only inventory availability, not memory sufficiency,
+actual native resolution or permission to execute; do not generate until
+separately authorized. The existing compilation stages isolated input copies;
+the GET-only hardware probe does not write files or submit jobs.
+See [AP2-HW](../AP2_HW_Centralised_Hardware_Qualification.md).

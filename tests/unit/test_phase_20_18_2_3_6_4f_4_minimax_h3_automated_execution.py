@@ -162,6 +162,8 @@ def _execution(sequence: int):
     return SimpleNamespace(
         job_id=f"H3SPAN-{sequence:03d}",
         resolution=H3ResolutionPlan(1280, 720),
+        governed_frame_count=360 if sequence == 1 else 51,
+        provider_frame_count=362 if sequence == 1 else 56,
         prompt_fingerprint=f"prompt-{sequence}",
         reference_slot_fingerprint=f"refs-{sequence}",
         prompt_validation_fingerprint=f"validation-{sequence}",
@@ -246,6 +248,8 @@ def test_h3_automated_preflight_wires_all_governed_spans_to_provider_payloads(
     assert result.shot_id == "SHT-002"
     assert result.span_count == 2
     assert result.resolution == H3ResolutionPlan(1280, 720)
+    assert result.governed_frame_counts == (360, 51)
+    assert result.native_frame_counts == (362, 56)
     assert result.span_job_ids == ("H3SPAN-001", "H3SPAN-002")
     assert result.prompt_fingerprints == ("prompt-1", "prompt-2")
     assert result.reference_slot_fingerprints == ("refs-1", "refs-2")

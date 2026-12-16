@@ -94,7 +94,8 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.h3_verify_readiness_button.setObjectName("h3_verify_readiness_button")
         self.h3_verify_readiness_button.setToolTip(
             "Read-only H3 preflight: reload persisted authority, verify current references "
-            "and provider policy. Never submit a provider job or approve media."
+            "and provider policy, then query live hardware and dependencies. "
+            "Never submit a provider job or approve media."
         )
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
@@ -771,7 +772,8 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         task = self._selected_persisted_production_task()
         blocker = self.production_scheduling.task_authority_blocker(task) if task else ""
         button.setToolTip(
-            blocker or "Read-only H3 preflight: verify current persisted authority; no generation."
+            blocker
+            or "H3 preflight: verify current persisted authority and live inventory; no generation."
         )
         button.setEnabled(
             bool(
@@ -818,13 +820,31 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             )
             return
         resolution = preflight.resolution
-        self.production_task_readiness_status.setText(
-            f"H3 preflight READY: {preflight.span_count} governed span(s); "
+        frame_pairs = ", ".join(
+            f"{governed}/{native}"
+            for governed, native in zip(
+                preflight.governed_frame_counts, preflight.native_frame_counts, strict=True
+            )
+        )
+        summary = (
+            f"H3 authority READY: {preflight.span_count} governed span(s); "
             f"policy {preflight.provider_profile_id}. "
             f"Expected native {resolution.native_width}x{resolution.native_height}; "
             f"governed output {resolution.target_width}x{resolution.target_height}; "
             f"fit {resolution.fit_width}x{resolution.target_height}, "
             f"{resolution.pad_left}px side padding each. Native size unverified. "
+            f"Governed/native frames per span: {frame_pairs}. "
+        )
+        try:
+            hardware = service.hardware_readiness()
+        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
+            self.production_task_readiness_status.setText(
+                f"{summary}\nH3 hardware BLOCKED: {exc}. "
+                "No provider job submitted or media approved."
+            )
+            return
+        self.production_task_readiness_status.setText(
+            f"{summary}\n{hardware.label()} "
             "Readiness only — no provider job submitted or media approved."
         )
 

@@ -23,6 +23,7 @@ class GraphicsDevice:
     name: str
     total_bytes: int
     free_bytes: int | None
+    device_type: str = ""
 
     def label(self) -> str:
         free = (
@@ -45,15 +46,40 @@ class GraphicsInventory:
 
 
 @dataclass(frozen=True, slots=True)
+class ComfyRuntimeInventory:
+    """Reported endpoint inventory; no inferred allocation or duration limits."""
+
+    graphics: GraphicsInventory
+    ram_total_bytes: int | None = None
+    ram_free_bytes: int | None = None
+    version: str | None = None
+
+    def label(self) -> str:
+        ram = (
+            f"{self.ram_total_bytes / _GIB:.2f} GiB total"
+            if self.ram_total_bytes is not None
+            else "total unknown"
+        )
+        free = (
+            f"{self.ram_free_bytes / _GIB:.2f} GiB free"
+            if self.ram_free_bytes is not None
+            else "free unknown"
+        )
+        return f"Endpoint RAM: {ram}, {free} • ComfyUI {self.version or 'version unknown'}"
+
+
+@dataclass(frozen=True, slots=True)
 class HardwareObservation:
     endpoint: str | None
     observed_at: datetime
     local: GraphicsInventory
     comfyui: GraphicsInventory
+    runtime: ComfyRuntimeInventory | None = None
 
     def label(self) -> str:
         return (
             f"Local NVIDIA: {self.local.label()} • ComfyUI endpoint: {self.comfyui.label()}"
+            f" • {self.runtime.label() if self.runtime else 'Endpoint RAM/version unknown'}"
             f" • Observed {self.observed_at:%Y-%m-%d %H:%M:%S} UTC"
         )
 
@@ -101,24 +127,18 @@ def _valid_free(free: int | None, total: int) -> int | None:
     return free if free is not None and 0 <= free <= total else None
 
 
-def _comfy_inventory(endpoint: str | None) -> GraphicsInventory:
-    if endpoint is None:
-        return GraphicsInventory(status="Disabled or not configured")
-    try:
-        request = urllib.request.Request(
-            f"{endpoint}/system_stats",
-            method="GET",
-            headers={"Accept": "application/json"},
-        )
-        with urllib.request.urlopen(request, timeout=3) as response:
-            raw = json.loads(response.read(1024 * 1024))
-    except (OSError, ValueError):
-        return GraphicsInventory(status="Unavailable (system_stats)")
+def parse_comfy_runtime(raw: object) -> ComfyRuntimeInventory:
+    """One shared parser for Settings, Shot Planner and provider qualification."""
     if not isinstance(raw, dict) or not isinstance(raw.get("devices"), list):
-        return GraphicsInventory(status="Invalid system_stats device inventory")
+        return ComfyRuntimeInventory(
+            GraphicsInventory(status="Invalid system_stats device inventory")
+        )
     devices: list[GraphicsDevice] = []
     for item in raw["devices"]:
-        if not isinstance(item, dict) or str(item.get("type", "")).casefold() == "cpu":
+        if not isinstance(item, dict):
+            continue
+        device_type = str(item.get("type", "")).casefold()
+        if device_type == "cpu":
             continue
         total = next(
             (
@@ -132,15 +152,44 @@ def _comfy_inventory(endpoint: str | None) -> GraphicsInventory:
             continue
         name = str(item.get("name") or item.get("device_name") or "Unknown GPU")
         free = _valid_free(_bytes(item.get("vram_free")), total)
-        devices.append(GraphicsDevice(name, total, free))
-    return GraphicsInventory(tuple(devices), "No GPU VRAM reported")
+        devices.append(GraphicsDevice(name, total, free, device_type))
+    system = raw.get("system")
+    if not isinstance(system, dict):
+        system = {}
+    ram_total = _bytes(system.get("ram_total")) or None
+    ram_free = (
+        _valid_free(_bytes(system.get("ram_free")), ram_total) if ram_total is not None else None
+    )
+    version = system.get("comfyui_version")
+    return ComfyRuntimeInventory(
+        GraphicsInventory(tuple(devices), "No GPU VRAM reported"),
+        ram_total,
+        ram_free,
+        version.strip() if isinstance(version, str) and version.strip() else None,
+    )
+
+
+def _comfy_runtime(endpoint: str | None) -> ComfyRuntimeInventory:
+    if endpoint is None:
+        return ComfyRuntimeInventory(GraphicsInventory(status="Disabled or not configured"))
+    try:
+        request = urllib.request.Request(
+            f"{endpoint}/system_stats",
+            method="GET",
+            headers={"Accept": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=3) as response:
+            raw = json.loads(response.read(1024 * 1024))
+    except (OSError, ValueError):
+        return ComfyRuntimeInventory(GraphicsInventory(status="Unavailable (system_stats)"))
+    return parse_comfy_runtime(raw)
 
 
 def observe_hardware(endpoint: str | None) -> HardwareObservation:
     """Observe hardware without selecting a provider, allocating VRAM or writing files."""
     local = _local_inventory()
-    comfyui = _comfy_inventory(endpoint)
-    return HardwareObservation(endpoint, datetime.now(UTC), local, comfyui)
+    runtime = _comfy_runtime(endpoint)
+    return HardwareObservation(endpoint, datetime.now(UTC), local, runtime.graphics, runtime)
 
 
 class HardwareObservationService:

@@ -21,6 +21,8 @@ from vscs.infrastructure.production_execution.minimax_h3_automated_execution imp
 def _report(*, task_id: str = "TASK-TEST", spans: int = 1):
     return MiniMaxH3AutomatedExecutionPreflight(
         resolution=H3ResolutionPlan(1280, 720),
+        governed_frame_counts=(360,) * spans,
+        native_frame_counts=(362,) * spans,
         task_id=task_id,
         shot_id="SHT-TEST",
         package_fingerprint="package-fp",

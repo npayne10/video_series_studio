@@ -12,12 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar
 
+from vscs.infrastructure.configuration.hardware_observation import parse_comfy_runtime
 from vscs.infrastructure.rendering import (
     ComfyUIClient,
     ComfyUITransport,
     UrllibComfyUITransport,
 )
 
+from .h3_hardware import H3HardwareReadiness, validate_h3_resources
 from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_span_adapter import MiniMaxH3SpanExecution
 
@@ -383,13 +385,23 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             Callable[[MiniMaxH3SpanExecution, MiniMaxH3ComfyUICompiledJob], None] | None
         ) = None
 
-    def probe_readiness(self) -> tuple[str, ...]:
-        """Read-only ComfyUI and H3 dependency probe; never enqueue a prompt."""
+    def probe_readiness(self) -> H3HardwareReadiness:
+        """Fresh GET-only endpoint/dependency inventory; never allocate or enqueue."""
         try:
             report = self.client.health()
             if not report.healthy:
                 raise MiniMaxH3ComfyUIProviderError("ComfyUI health probe was not healthy")
+            runtime = parse_comfy_runtime(
+                {"system": report.system, "devices": list(report.devices)}
+            )
+            disk = validate_h3_resources(
+                runtime,
+                project=self.project_directory,
+                input_directory=self.compiler.comfyui_input_directory,
+                output_directory=self.comfyui_output_directory,
+            )
             raw = self.client.transport.request("GET", "/object_info")
+            queue = self.client.queue()
         except Exception as exc:
             raise MiniMaxH3ComfyUIProviderError(
                 f"H3 ComfyUI read-only readiness probe failed: {exc}"
@@ -397,26 +409,51 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         if not isinstance(raw, dict):
             raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI object_info response must be an object")
         required = set(MiniMaxH3ComfyUIWorkflowCompiler.REQUIRED_NODE_TYPES.values())
-        missing = sorted(required.difference(raw))
+        required.update(("VAEDecode", "VAEDecodeAudio"))
+        missing = sorted(node for node in required if not isinstance(raw.get(node), dict))
         if missing:
             raise MiniMaxH3ComfyUIProviderError(
                 f"H3 ComfyUI is missing required node types: {', '.join(missing)}"
             )
-        # The ComfyUI node schemas include model choice values. Verify every
-        # pinned H3 model is offered, not merely that generic loaders exist.
-        manifest = json.dumps(raw, ensure_ascii=False)
-        required_models = (
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
-            "minimax_h3_video_vae_fp16.safetensors",
-            "minimax_h3_audio_vae_fp32.safetensors",
+        # A filename mentioned anywhere in object_info is not loader availability.
+        # Verify exact pinned values in their respective loader inputs.
+        choices = (
+            (
+                "UNETLoader",
+                "unet_name",
+                r"minimax\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            ),
+            ("CLIPLoader", "clip_name", r"minimax\qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+            ("VAELoader", "vae_name", r"minimax\minimax_h3_video_vae_fp16.safetensors"),
+            ("VAELoader", "vae_name", r"minimax\minimax_h3_audio_vae_fp32.safetensors"),
         )
-        missing_models = [name for name in required_models if name not in manifest]
-        if missing_models:
-            raise MiniMaxH3ComfyUIProviderError(
-                f"H3 ComfyUI model choices are missing: {', '.join(missing_models)}"
-            )
-        return tuple(sorted(required))
+        for node, field, value in choices:
+            info = raw[node].get("input", {})
+            if not isinstance(info, dict):
+                info = {}
+            fields = info.get("required", {})
+            options = fields.get(field) if isinstance(fields, dict) else None
+            if (
+                not isinstance(options, list)
+                or not options
+                or not isinstance(options[0], list)
+                or value not in options[0]
+            ):
+                raise MiniMaxH3ComfyUIProviderError(
+                    f"H3 ComfyUI model choices are missing: {node}.{field} = {value}"
+                )
+        if not all(isinstance(queue.get(key), list) for key in ("queue_running", "queue_pending")):
+            raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI queue inventory is invalid")
+        if queue["queue_running"] or queue["queue_pending"]:
+            raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI queue is not idle; wait and reverify")
+        return H3HardwareReadiness(
+            report.endpoint,
+            report.observed_at,
+            runtime,
+            tuple(sorted(required)),
+            tuple(value for _, _, value in choices),
+            disk,
+        )
 
     def render(self, execution: MiniMaxH3SpanExecution) -> Path:
         compiled = self.compiler.compile(execution)

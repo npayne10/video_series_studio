@@ -17,6 +17,7 @@ from vscs.application.production_tasks.current_authority import current_authorit
 from vscs.application.provider_reference_capacity import project_provider_reference_capacity
 from vscs.infrastructure.production import JsonProductionTaskRepository
 
+from .h3_hardware import H3HardwareReadiness
 from .h3_persisted_authority_gate import verify_persisted_h3_reference_authority
 from .h3_reference_selection_governance import H3ReferenceGovernanceError
 from .h3_resolution import H3ResolutionPlan
@@ -113,6 +114,8 @@ class MiniMaxH3AutomatedExecutionPreflight:
     provider_profile_fingerprint: str
     execution_adapter_id: str
     resolution: H3ResolutionPlan
+    governed_frame_counts: tuple[int, ...]
+    native_frame_counts: tuple[int, ...]
     provider_id: str = "minimax-h3-ref2va"
     schema_version: str = "1.0"
 
@@ -144,11 +147,25 @@ class MiniMaxH3AutomatedExecutionPreflight:
             len(self.prompt_validation_fingerprints),
             len(self.workflow_fingerprints),
             len(self.model_config_fingerprints),
+            len(self.governed_frame_counts),
+            len(self.native_frame_counts),
         }
         if counts == {0} or len(counts) != 1:
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 automated preflight requires one complete evidence row per span"
             )
+
+        if any(
+            type(governed) is not int
+            or type(native) is not int
+            or governed <= 0
+            or native < governed
+            or native % 17 != 5
+            for governed, native in zip(
+                self.governed_frame_counts, self.native_frame_counts, strict=True
+            )
+        ):
+            raise MiniMaxH3AutomatedExecutionError("Invalid H3 preflight frame counts")
 
     @property
     def span_count(self) -> int:
@@ -289,6 +306,18 @@ class MiniMaxH3AutomatedExecutionService:
     def preflight(self, task_id: str) -> MiniMaxH3AutomatedExecutionPreflight:
         compiled = self._compiled_for_task(task_id)
         return self._preflight_compiled(compiled)
+
+    def hardware_readiness(self) -> H3HardwareReadiness:
+        """Fresh endpoint observation, separate from static task authority."""
+        provider = getattr(self.orchestrator, "provider", None)
+        if not isinstance(provider, LiveMiniMaxH3ComfyUISpanProvider):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 hardware qualification requires the configured live ComfyUI provider"
+            )
+        try:
+            return provider.probe_readiness()
+        except MiniMaxH3ComfyUIProviderError as exc:
+            raise MiniMaxH3AutomatedExecutionError(f"H3 hardware inventory blocked: {exc}") from exc
 
     def dry_run(self, task_id: str) -> MiniMaxH3AutomatedExecutionPreflight:
         """Validate live H3 compilation and authority without provider submission."""
@@ -558,6 +587,8 @@ class MiniMaxH3AutomatedExecutionService:
             provider_profile_fingerprint=self.policy_profile.fingerprint,
             execution_adapter_id=self.policy_profile.execution_adapter_id,
             resolution=resolution,
+            governed_frame_counts=tuple(span.governed_frame_count for span in plan.spans),
+            native_frame_counts=tuple(span.provider_frame_count for span in plan.spans),
             provider_id=self.policy_profile.provider_id,
         )
 

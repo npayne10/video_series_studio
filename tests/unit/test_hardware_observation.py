@@ -28,6 +28,11 @@ def test_observation_distinguishes_host_and_endpoint_devices(monkeypatch) -> Non
     monkeypatch.setattr(module.subprocess, "run", run)
     request_urls = []
     payload = {
+        "system": {
+            "ram_total": 32 * 1024**3,
+            "ram_free": 24 * 1024**3,
+            "comfyui_version": "0.48.0",
+        },
         "devices": [
             {"name": "CPU", "type": "cpu", "vram_total": 32 * 1024**3},
             {
@@ -37,7 +42,7 @@ def test_observation_distinguishes_host_and_endpoint_devices(monkeypatch) -> Non
                 "vram_free": 12 * 1024**3,
             },
             {"name": "Second GPU", "total_vram": 8 * 1024**3},
-        ]
+        ],
     }
 
     def urlopen(request, *, timeout):
@@ -55,6 +60,10 @@ def test_observation_distinguishes_host_and_endpoint_devices(monkeypatch) -> Non
     assert run.call_args.kwargs["timeout"] == 3
     assert "15.93 GiB total" in observed.label()
     assert "UTC" in observed.label()
+    assert observed.runtime is not None
+    assert observed.runtime.ram_free_bytes == 24 * 1024**3
+    assert "Endpoint RAM: 32.00 GiB total, 24.00 GiB free" in observed.label()
+    assert "ComfyUI 0.48.0" in observed.label()
 
 
 def test_unavailable_hardware_has_no_fabricated_vram(monkeypatch) -> None:
