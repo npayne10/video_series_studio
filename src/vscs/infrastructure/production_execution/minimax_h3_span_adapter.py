@@ -42,6 +42,7 @@ from .governed_shot_boundaries import (
     GovernedShotBoundaryError,
     GovernedShotBoundaryResolver,
 )
+from .h3_resolution import H3ResolutionError, H3ResolutionPlan
 from .minimax_h3_prompt_policy import MiniMaxH3PromptPolicyCompiler
 from .minimax_h3_prompt_validation import MiniMaxH3PromptMetadataValidator
 from .provider_policy_profiles import (
@@ -89,6 +90,7 @@ class MiniMaxH3SpanExecution:
     prompt_validation_id: str
     prompt_validation_fingerprint: str
     prompt_validated_rules: tuple[str, ...]
+    resolution: H3ResolutionPlan
     deferred_reference_ids: tuple[str, ...] = ()
     provider_id: str = "minimax-h3-ref2va"
     mode: str = "governed_isolated_span_ref2va"
@@ -215,6 +217,7 @@ class MiniMaxH3SpanExecution:
             "prompt_validation_fingerprint": self.prompt_validation_fingerprint,
             "prompt_validated_rules": list(self.prompt_validated_rules),
             "normalization_policy": self.normalization_policy,
+            "resolution": self.resolution.to_dict(),
             "reference_image_size": self.reference_image_size,
         }
         if self.deferred_reference_ids:
@@ -552,7 +555,12 @@ class MiniMaxH3SpanAdapterCompiler:
         negative_prompt = prompt_policy.negative_prompt
         motion_prompt = prompt_policy.motion_prompt
 
+        try:
+            resolution = H3ResolutionPlan(compiled.width, compiled.height)
+        except H3ResolutionError as exc:
+            raise MiniMaxH3SpanAdapterError(str(exc)) from exc
         return MiniMaxH3SpanExecution(
+            resolution=resolution,
             span_id=span_input.span_id,
             sequence_number=span_input.sequence_number,
             global_start_frame=global_start_frame,

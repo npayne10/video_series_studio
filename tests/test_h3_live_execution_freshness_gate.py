@@ -14,6 +14,7 @@ from vscs.infrastructure.production_execution import minimax_h3_automated_execut
 from vscs.infrastructure.production_execution.h3_reference_selection_governance import (
     H3ReferenceGovernanceError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 
 
 def _harness(*, packages=None):
@@ -57,6 +58,8 @@ def _harness(*, packages=None):
         task_id="TASK-1",
         shot_id="SHOT-1",
         package_fingerprint="PACKAGE-1",
+        width=1280,
+        height=720,
         reference_plan={
             "status": "passed",
             "references": [
@@ -106,6 +109,7 @@ def test_validated_preflight_allows_provider_payload_only_after_freshness(monkey
         sequence_number=1,
         provider_id="minimax-h3-ref2va",
         job_id="JOB-1",
+        resolution=H3ResolutionPlan(1280, 720),
         prompt_fingerprint="PROMPT-1",
         reference_slot_fingerprint="SLOTS-1",
         prompt_validation_fingerprint="VALID-1",

@@ -18,6 +18,7 @@ from vscs.infrastructure.rendering import (
     UrllibComfyUITransport,
 )
 
+from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_span_adapter import MiniMaxH3SpanExecution
 
 
@@ -88,6 +89,7 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
     def compile(self, execution: MiniMaxH3SpanExecution) -> MiniMaxH3ComfyUICompiledJob:
         workflow = self._load()
         self._require_baseline(workflow)
+        self._require_resolution_route(workflow, execution.resolution)
         if len(execution.reference_slots) > len(self.REFERENCE_LOADER_IDS):
             raise MiniMaxH3ComfyUIProviderError(
                 "H3 baseline supports at most five active canonical references"
@@ -206,6 +208,38 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
             raise MiniMaxH3ComfyUIProviderError("Unexpected H3 scheduler configuration")
         if self._node_inputs(workflow, "136").get("ref_image_size") != "match":
             raise MiniMaxH3ComfyUIProviderError("H3 ref_image_size must remain match")
+
+    def _require_resolution_route(
+        self, workflow: dict[str, object], resolution: H3ResolutionPlan
+    ) -> None:
+        """Reject an unqualified canvas or bypass of the native decode path."""
+        if self._node_inputs(workflow, "115") != resolution.selector_inputs():
+            raise MiniMaxH3ComfyUIProviderError(
+                "H3 native resolution selector differs from the qualified 0.20 MP baseline. "
+                "Qualify the changed native canvas before execution."
+            )
+        # The output dimensions must originate from the verified selector, and
+        # the saved video must descend from that same latent without a hidden
+        # resize or unrelated video source.
+        links = (
+            ("136", "width", ["115", 0]),
+            ("136", "height", ["115", 1]),
+            ("144", "latent", ["136", 1]),
+            ("144", "image", ["145", 0]),
+            ("125", "latent_image", ["136", 1]),
+            ("122", "samples", ["125", 0]),
+            ("122", "vae", ["119", 0]),
+            ("130", "images", ["122", 0]),
+            ("92", "video", ["130", 0]),
+        )
+        for node_id, field, expected in links:
+            if self._node_inputs(workflow, node_id).get(field) != expected:
+                raise MiniMaxH3ComfyUIProviderError(
+                    f"H3 native resolution route changed at node {node_id}.{field}"
+                )
+        decode = workflow.get("122")
+        if not isinstance(decode, dict) or decode.get("class_type") != "VAEDecode":
+            raise MiniMaxH3ComfyUIProviderError("H3 native video decode route changed")
 
     def _resolve_source(self, raw_path: str) -> Path:
         candidate = Path(raw_path).expanduser()
@@ -502,6 +536,7 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "prompt_fingerprint": execution.prompt_fingerprint,
             "guide_image_sha256": execution.guide_image_sha256,
             "provider_frame_count": execution.provider_frame_count,
+            "resolution_plan": execution.resolution.to_dict(),
             "governed_frame_count": execution.governed_frame_count,
             "staged_input_names": list(compiled.staged_input_names),
             "filename_prefix": compiled.filename_prefix,

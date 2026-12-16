@@ -817,9 +817,14 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 f"H3 preflight BLOCKED: {exc}. No provider request was sent."
             )
             return
+        resolution = preflight.resolution
         self.production_task_readiness_status.setText(
             f"H3 preflight READY: {preflight.span_count} governed span(s); "
             f"policy {preflight.provider_profile_id}. "
+            f"Expected native {resolution.native_width}x{resolution.native_height}; "
+            f"governed output {resolution.target_width}x{resolution.target_height}; "
+            f"fit {resolution.fit_width}x{resolution.target_height}, "
+            f"{resolution.pad_left}px side padding each. Native size unverified. "
             "Readiness only — no provider job submitted or media approved."
         )
 

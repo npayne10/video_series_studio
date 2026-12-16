@@ -12,6 +12,7 @@ from vscs.infrastructure.production_execution.h3_live_acceptance import (
     H3IsolatedAcceptanceCoordinator,
     H3IsolatedAcceptanceError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
     MiniMaxH3AutomatedExecutionPreflight,
 )
@@ -19,6 +20,7 @@ from vscs.infrastructure.production_execution.minimax_h3_automated_execution imp
 
 def _report(*, task_id: str = "TASK-TEST", spans: int = 1):
     return MiniMaxH3AutomatedExecutionPreflight(
+        resolution=H3ResolutionPlan(1280, 720),
         task_id=task_id,
         shot_id="SHT-TEST",
         package_fingerprint="package-fp",

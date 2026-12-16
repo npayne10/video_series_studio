@@ -3,11 +3,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from vscs.application.production_execution.span_scoped_provider_inputs import SpanReferenceSlot
 from vscs.infrastructure.production_execution import (
     LiveMiniMaxH3ComfyUISpanProvider,
     MiniMaxH3ComfyUIWorkflowCompiler,
     MiniMaxH3SpanExecution,
+)
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
+from vscs.infrastructure.production_execution.minimax_h3_comfyui_provider import (
+    MiniMaxH3ComfyUIProviderError,
 )
 
 
@@ -181,6 +187,7 @@ def _execution(
             _slot(4, "xorix", "CAP-PLN-002", files["xorix"]),
         )
         return MiniMaxH3SpanExecution(
+            resolution=H3ResolutionPlan(1280, 720),
             span_id="SPAN-001",
             sequence_number=1,
             global_start_frame=0,
@@ -218,6 +225,7 @@ def _execution(
         _slot(5, "ros", "CAP-CHR-005", files["ros"]),
     )
     return MiniMaxH3SpanExecution(
+        resolution=H3ResolutionPlan(1280, 720),
         span_id="SPAN-002",
         sequence_number=2,
         global_start_frame=96,
@@ -409,3 +417,19 @@ def test_live_h3_provider_submits_exact_isolated_workflow_and_persists_evidence(
     assert "Ros" not in serialized
     assert "frame_idx" in serialized
     assert ("POST", "/free", {"unload_models": True, "free_memory": True}) in transport.calls
+
+
+@pytest.mark.parametrize(
+    "node_id,field,value",
+    [("115", "megapixels", 0.35), ("136", "width", 1280), ("130", "images", ["140", 0])],
+)
+def test_h3_workflow_rejects_unqualified_resolution_route(tmp_path, node_id, field, value):
+    project, input_root, files = _write_inputs(tmp_path)
+    workflow = project / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json"
+    payload = json.loads(workflow.read_text(encoding="utf-8"))
+    payload[node_id]["inputs"][field] = value
+    workflow.write_text(json.dumps(payload), encoding="utf-8")
+    compiler = MiniMaxH3ComfyUIWorkflowCompiler(project, comfyui_input_directory=input_root)
+    with pytest.raises(MiniMaxH3ComfyUIProviderError, match="native resolution"):
+        compiler.compile(_execution(files, sequence=1))
+    assert not (input_root / "vscs_h3").exists()

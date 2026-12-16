@@ -3015,3 +3015,19 @@ readiness without generation. The old record is retained as Historical/SUPERSEDE
 create/review a new schedule revision before compiling any replacement queue. Identical
 UPD recompilation does not create duplicate tasks. Do not manually edit project JSON
 or run video generation without its own explicit authorization.
+
+
+### AP2-RES-01 — Governed H3 spatial resolution
+
+H3 no-generation readiness distinguishes the expected native generation canvas
+from the governed output. The current historical baseline is 608x352 (0.20 MP,
+16:9 selector, multiple 32); 1280x720 output is an aspect-preserving fit to
+1244x720 with 18px black side padding each. No stretch-to-fill or crop is used.
+It does not generate a video, verify native runtime size or qualify GPU memory.
+An authorized actual render must pass native and final ffprobe dimensions,
+square/default-square pixel aspect, no rotation and existing frame-count
+constraints. A different selector configuration or incompatible aspect ratio
+blocks rather than silently changing resolution. Approved reference/guide bytes,
+temporal presence and task identities are unchanged. The resolution plan is
+part of H3 execution fingerprint; older execution authorization is not reused.
+See [AP2-RES-01](../AP2_RES_01_Governed_Resolution_Qualification.md).

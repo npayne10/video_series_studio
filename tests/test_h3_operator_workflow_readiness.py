@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.presentation.widgets import production_task_readiness_workspace as ui
 
 
@@ -65,7 +66,11 @@ def test_operator_h3_preflight_ready_never_executes(monkeypatch, tmp_path):
     class Service:
         def preflight(self, task_id):
             calls.append(("preflight", task_id))
-            return SimpleNamespace(span_count=2, provider_profile_id="minimax-h3-ref2va-v1")
+            return SimpleNamespace(
+                span_count=2,
+                provider_profile_id="minimax-h3-ref2va-v1",
+                resolution=H3ResolutionPlan(1280, 720),
+            )
 
         def execute(self, *args, **kwargs):
             raise AssertionError("Read-only operator action must never execute H3")

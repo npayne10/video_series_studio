@@ -19,6 +19,7 @@ from vscs.infrastructure.production import JsonProductionTaskRepository
 
 from .h3_persisted_authority_gate import verify_persisted_h3_reference_authority
 from .h3_reference_selection_governance import H3ReferenceGovernanceError
+from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_comfyui_provider import (
     LiveMiniMaxH3ComfyUISpanProvider,
     MiniMaxH3ComfyUICompiledJob,
@@ -111,6 +112,7 @@ class MiniMaxH3AutomatedExecutionPreflight:
     provider_profile_id: str
     provider_profile_fingerprint: str
     execution_adapter_id: str
+    resolution: H3ResolutionPlan
     provider_id: str = "minimax-h3-ref2va"
     schema_version: str = "1.0"
 
@@ -527,6 +529,15 @@ class MiniMaxH3AutomatedExecutionService:
                 "H3 automated execution span provider does not match selected policy profile"
             )
 
+        resolution = plan.spans[0].resolution
+        if (resolution.target_width, resolution.target_height) != (
+            compiled.width,
+            compiled.height,
+        ) or any(execution.resolution != resolution for execution in plan.spans):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 resolution plan differs from governed output authority"
+            )
+
         return MiniMaxH3AutomatedExecutionPreflight(
             task_id=compiled.task_id,
             shot_id=compiled.shot_id,
@@ -546,6 +557,7 @@ class MiniMaxH3AutomatedExecutionService:
             provider_profile_id=self.policy_profile.profile_id,
             provider_profile_fingerprint=self.policy_profile.fingerprint,
             execution_adapter_id=self.policy_profile.execution_adapter_id,
+            resolution=resolution,
             provider_id=self.policy_profile.provider_id,
         )
 

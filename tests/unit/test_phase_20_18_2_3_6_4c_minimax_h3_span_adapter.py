@@ -28,6 +28,7 @@ from vscs.infrastructure.production_execution import (
     MiniMaxH3SpanAdapterCompiler,
     MiniMaxH3SpanAdapterError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_span_adapter import (
     MINIMAX_H3_DURATION_VALIDATION_CANDIDATES_SECONDS,
     MINIMAX_H3_MAXIMUM_DIRECT_DURATION_SECONDS,
@@ -912,6 +913,7 @@ def test_h3_span_execution_serializes_deferred_reference_ids() -> None:
         semantic_label="Sandra Crawford",
     )
     execution = MiniMaxH3SpanExecution(
+        resolution=H3ResolutionPlan(1280, 720),
         span_id="SPAN-001",
         sequence_number=1,
         global_start_frame=0,

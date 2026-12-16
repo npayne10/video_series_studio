@@ -62,3 +62,14 @@ Obsolete, actionable compile/supersede guidance, no readiness/schedule/queue or 
 preflight on old authority. Compile the current replacement, explicitly supersede the
 old task, refresh readiness, and verify only the replacement can be scheduled.
 A missing current package must also block. Do not modify persisted JSON manually.
+
+## Formal acceptance — 2026-12-16
+
+Neill Payne formally accepted AP2-TASK-01 after the exact-head CI #1755 PASS
+(3,399 tests) and Windows UI qualification. The existing package retained the
+Current READY task and Historical SUPERSEDED task, with distinct fingerprints.
+The historical selection disabled Supersede Obsolete Task and H3 readiness;
+recompilation returned one current task without duplicating either persisted row.
+H3 no-generation preflight passed one governed span with policy
+minimax-h3-ref2va-v1. No provider request or media approval occurred.
+AP2-RES-01 implementation was authorized next.

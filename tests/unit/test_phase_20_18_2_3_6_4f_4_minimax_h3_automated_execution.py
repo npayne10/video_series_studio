@@ -15,6 +15,7 @@ from vscs.infrastructure.production_execution import (
     default_provider_policy_profile_registry,
 )
 from vscs.infrastructure.production_execution import minimax_h3_automated_execution as h3
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 
 
 @pytest.fixture(autouse=True)
@@ -140,6 +141,8 @@ def _compiled() -> CompiledProductionPackage:
             task_id="PT-VIDEO-001",
             shot_id="SHT-002",
             package_fingerprint="package-fingerprint",
+            width=1280,
+            height=720,
             reference_plan={
                 "status": "passed",
                 "references": [
@@ -158,6 +161,7 @@ def _compiled() -> CompiledProductionPackage:
 def _execution(sequence: int):
     return SimpleNamespace(
         job_id=f"H3SPAN-{sequence:03d}",
+        resolution=H3ResolutionPlan(1280, 720),
         prompt_fingerprint=f"prompt-{sequence}",
         reference_slot_fingerprint=f"refs-{sequence}",
         prompt_validation_fingerprint=f"validation-{sequence}",
@@ -241,6 +245,7 @@ def test_h3_automated_preflight_wires_all_governed_spans_to_provider_payloads(
     assert result.task_id == "PT-VIDEO-001"
     assert result.shot_id == "SHT-002"
     assert result.span_count == 2
+    assert result.resolution == H3ResolutionPlan(1280, 720)
     assert result.span_job_ids == ("H3SPAN-001", "H3SPAN-002")
     assert result.prompt_fingerprints == ("prompt-1", "prompt-2")
     assert result.reference_slot_fingerprints == ("refs-1", "refs-2")

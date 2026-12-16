@@ -12,6 +12,7 @@ from vscs.infrastructure.generated_media import JsonGeneratedMediaRepository
 from vscs.infrastructure.production_execution.execution_profile_store import (
     LocalExecutionProfileStore,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.ltx25_keyframe_backend import (
     LocalComfyUIProductionExecutionBackend,
 )
@@ -146,6 +147,7 @@ def test_final_assembled_frame_count_mismatch_fails_before_manifest(tmp_path, mo
     )
     span = SimpleNamespace(
         sequence_number=1,
+        resolution=H3ResolutionPlan(1280, 720),
         provider_frame_count=240,
         governed_frame_count=240,
         to_dict=lambda: {},
@@ -161,9 +163,14 @@ def test_final_assembled_frame_count_mismatch_fails_before_manifest(tmp_path, mo
         shot_id="EP-001-SCN-001-SHT-003",
         frame_count=240,
         frames_per_second=24,
+        width=1280,
+        height=720,
         to_dict=lambda: {},
     )
     monkeypatch.setattr(FFmpegMiniMaxH3SpanNormalizer, "_frame_count", lambda self, path: 239)
+    monkeypatch.setattr(
+        FFmpegMiniMaxH3SpanNormalizer, "require_dimensions", lambda self, path, w, h: None
+    )
 
     with pytest.raises(MiniMaxH3SpanOrchestrationError, match="239 observed frames"):
         service.run(compiled)
