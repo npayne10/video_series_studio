@@ -3050,3 +3050,16 @@ actual native resolution or permission to execute; do not generate until
 separately authorized. The existing compilation stages isolated input copies;
 the GET-only hardware probe does not write files or submit jobs.
 See [AP2-HW](../AP2_HW_Centralised_Hardware_Qualification.md).
+
+### AP2-EXEC-01 — Controlled single-span H3 execution
+
+After current task authority and hardware checks, select the Current READY
+video task under **Production Tasks → Review Controlled H3 Execution…**.
+Review exact fingerprint bindings, endpoint, model, frame counts and resolution.
+For no-generation qualification click **Cancel (No Generation)**; review alone
+never submits a job. Only after separate explicit operator authorization enter
+the fresh one-use phrase and click **Authorize and Run ONE H3 GPU Qualification**.
+Keep VSCS and ComfyUI open, do not run other jobs, and do not retry if the result
+is failed or ambiguous. Successful technical execution registers a managed
+GENERATED video pending separate visual QC, approval, selection and reconciliation.
+See [AP2-EXEC-01 procedure and evidence](../AP2_EXEC_01_Controlled_Governed_H3_Video_Execution_Qualification.md).

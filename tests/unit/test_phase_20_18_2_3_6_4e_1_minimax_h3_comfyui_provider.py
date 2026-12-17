@@ -433,3 +433,48 @@ def test_h3_workflow_rejects_unqualified_resolution_route(tmp_path, node_id, fie
     with pytest.raises(MiniMaxH3ComfyUIProviderError, match="native resolution"):
         compiler.compile(_execution(files, sequence=1))
     assert not (input_root / "vscs_h3").exists()
+
+
+@pytest.mark.parametrize("failure", ["transport", "timeout", "terminal_error"])
+def test_ap2_provider_receipts_prevent_retry_after_uncertain_or_failed_job(tmp_path, failure):
+    project, input_root, files = _write_inputs(tmp_path)
+    output_root = tmp_path / "output"
+    output_root.mkdir()
+    execution = _execution(files, sequence=1)
+
+    class FailingTransport(_Transport):
+        def request(self, method, path, payload=None):
+            if path == "/prompt":
+                assert (provider.evidence_root / f"{execution.job_id}.launch.json").exists()
+                if failure == "transport":
+                    self.calls.append((method, path, payload))
+                    raise OSError("ambiguous submit")
+            if path.startswith("/history/"):
+                assert (provider.evidence_root / f"{execution.job_id}.submission.json").exists()
+                if failure == "terminal_error":
+                    return {self.prompt_id: {"status": {"status_str": "error", "completed": False}}}
+                return {}
+            return super().request(method, path, payload)
+
+    transport = FailingTransport(output_root)
+    provider = LiveMiniMaxH3ComfyUISpanProvider(
+        project,
+        endpoint="http://127.0.0.1:8188",
+        comfyui_input_directory=input_root,
+        comfyui_output_directory=output_root,
+        poll_interval_seconds=0,
+        execution_timeout_seconds=0.03,
+        transport=transport,
+    )
+    provider.submission_guard = lambda *args: None
+    with pytest.raises((OSError, MiniMaxH3ComfyUIProviderError)):
+        provider.render(execution)
+    provider.free_models_and_memory()
+    assert (provider.evidence_root / f"{execution.job_id}.launch.json").is_file()
+    assert (provider.evidence_root / f"{execution.job_id}.submission.json").exists() == (
+        failure != "transport"
+    )
+    assert any(path == "/free" for _, path, _ in transport.calls) == (failure == "terminal_error")
+    with pytest.raises(MiniMaxH3ComfyUIProviderError, match="durable evidence"):
+        provider.render(execution)
+    assert sum(path == "/prompt" for _, path, _ in transport.calls) == 1

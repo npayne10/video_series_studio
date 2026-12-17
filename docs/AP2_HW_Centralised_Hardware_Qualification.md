@@ -110,3 +110,17 @@ the real parser/provider probe, exact model choice placement, missing
 hardware evidence, missing decoder, busy/malformed queue, absent tooling,
 disk failures, and no file or provider submission side effects. Full
 regression and exact-head CI required before local update.
+
+## Owner acceptance — 2026-12-17
+
+Neill Payne formally accepted AP2-HW after supplying Windows Settings and
+current-task H3 readiness screenshots. Settings observed RTX 5060 Ti (15.93 GiB
+total, 13.44 GiB free) and endpoint 15.90 GiB total / 14.71 GiB free, endpoint
+RAM 31.10 GiB total / 17.12 GiB free, ComfyUI 0.48.0. The current-task
+preflight then reported 17 required nodes, four exact model choices, idle
+queue, FFmpeg/ffprobe and 666.1 GiB free on each reported volume; 360/362
+governed/native frames and expected 608x352 -> 1280x720. The observations
+are time-bound inventory, not peak-fit evidence. Independent Shot Planner
+screenshot and local regression transcript were not supplied with this
+acceptance; formal acceptance is the owner's decision. AP2-EXEC-01
+implementation authorized; no live video execution authorized.

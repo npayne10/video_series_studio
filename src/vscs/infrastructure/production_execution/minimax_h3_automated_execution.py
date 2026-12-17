@@ -330,6 +330,8 @@ class MiniMaxH3AutomatedExecutionService:
         output_path: Path | None = None,
         operator_authorized: bool = False,
         expected_preflight_fingerprint: str | None = None,
+        expected_preflight: MiniMaxH3AutomatedExecutionPreflight | None = None,
+        expected_hardware: H3HardwareReadiness | None = None,
     ) -> MiniMaxH3SpanOrchestrationResult:
         """Explicit operator-gated H3 execution; never accept implied authorization."""
         if not operator_authorized or not expected_preflight_fingerprint:
@@ -339,7 +341,9 @@ class MiniMaxH3AutomatedExecutionService:
             )
         compiled = self._compiled_for_task(task_id)
         first = self._preflight_compiled(compiled)
-        if first.plan_fingerprint != expected_preflight_fingerprint:
+        if first.plan_fingerprint != expected_preflight_fingerprint or (
+            expected_preflight is not None and first != expected_preflight
+        ):
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 provider execution blocked: authorized preflight plan fingerprint changed"
             )
@@ -352,6 +356,7 @@ class MiniMaxH3AutomatedExecutionService:
             or second.plan_fingerprint != first.plan_fingerprint
             or second.workflow_fingerprints != first.workflow_fingerprints
             or second.provider_profile_fingerprint != first.provider_profile_fingerprint
+            or (expected_preflight is not None and second != first)
         ):
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 provider execution blocked: authority or provider payload changed"
@@ -364,7 +369,14 @@ class MiniMaxH3AutomatedExecutionService:
                     "Live H3 execution requires the authenticated ComfyUI provider"
                 )
             try:
-                provider.probe_readiness()
+                hardware = provider.probe_readiness()
+                if (
+                    expected_hardware is not None
+                    and hardware.runtime_identity() != expected_hardware.runtime_identity()
+                ):
+                    raise MiniMaxH3AutomatedExecutionError(
+                        "H3 endpoint runtime identity changed after authorization"
+                    )
             except MiniMaxH3ComfyUIProviderError as exc:
                 raise MiniMaxH3AutomatedExecutionError(
                     f"H3 provider readiness blocked: {exc}"
@@ -411,6 +423,13 @@ class MiniMaxH3AutomatedExecutionService:
                     raise MiniMaxH3AutomatedExecutionError(
                         "H3 live submission blocked: payload or authority fingerprint changed"
                     )
+
+                if expected_hardware is not None:
+                    hardware = provider.probe_readiness()
+                    if hardware.runtime_identity() != expected_hardware.runtime_identity():
+                        raise MiniMaxH3AutomatedExecutionError(
+                            "H3 endpoint runtime identity changed immediately before submission"
+                        )
 
             provider.submission_guard = verify_payload
             cast(

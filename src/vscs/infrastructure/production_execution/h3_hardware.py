@@ -23,6 +23,20 @@ class H3HardwareReadiness:
     model_choices: tuple[str, ...]
     disk_free_bytes: tuple[tuple[str, int], ...]
 
+    def runtime_identity(self) -> tuple[object, ...]:
+        """Compare stable endpoint identity without treating free resources as a reservation."""
+        return (
+            self.endpoint,
+            tuple(
+                (gpu.name, gpu.total_bytes, gpu.device_type)
+                for gpu in self.runtime.graphics.devices
+            ),
+            self.runtime.ram_total_bytes,
+            self.runtime.version,
+            self.node_types,
+            self.model_choices,
+        )
+
     def label(self) -> str:
         disk = ", ".join(f"{name} {free / 1024**3:.1f} GiB" for name, free in self.disk_free_bytes)
         return (

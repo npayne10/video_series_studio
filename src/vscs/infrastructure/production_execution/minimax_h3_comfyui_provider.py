@@ -9,6 +9,7 @@ import shutil
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar
 
@@ -381,6 +382,7 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             seed=seed,
         )
         self.evidence_root = self.project_directory / ".vscs" / "h3_provider_jobs"
+        self._terminal_provider_job = False
         self.submission_guard: (
             Callable[[MiniMaxH3SpanExecution, MiniMaxH3ComfyUICompiledJob], None] | None
         ) = None
@@ -472,24 +474,69 @@ class LiveMiniMaxH3ComfyUISpanProvider:
                 "H3 live submission requires an authorized per-span payload guard"
             )
         self.submission_guard(execution, compiled)
+        # Persist intent before the one POST. A connection failure can leave
+        # submission ambiguous; never retry or overwrite the receipt.
+        self._terminal_provider_job = False
+        self.evidence_root.mkdir(parents=True, exist_ok=True)
+        if any(
+            (self.evidence_root / f"{execution.job_id}{suffix}").exists()
+            for suffix in (".launch.json", ".submission.json", ".json")
+        ):
+            raise MiniMaxH3ComfyUIProviderError("H3 provider job already has durable evidence")
+        receipt: dict[str, object] = {
+            "job_id": execution.job_id,
+            "workflow_fingerprint": compiled.workflow_fingerprint,
+            "model_config_fingerprint": compiled.model_config_fingerprint,
+            "endpoint": self.client.endpoint,
+            "requested_at": datetime.now(UTC).isoformat(),
+        }
+        self._write_once(self.evidence_root / f"{execution.job_id}.launch.json", receipt)
+        started = time.monotonic()
         prompt_id = self.client.submit(payload)
-        deadline = time.monotonic() + self.execution_timeout_seconds
+        self._write_once(
+            self.evidence_root / f"{execution.job_id}.submission.json",
+            {**receipt, "prompt_id": prompt_id, "submitted_at": datetime.now(UTC).isoformat()},
+        )
+        deadline = started + self.execution_timeout_seconds
         while time.monotonic() < deadline:
             history = self.client.history(prompt_id)
             if history is not None:
                 status = history.get("status")
-                if isinstance(status, dict) and bool(status.get("completed")):
+                if isinstance(status, dict):
                     status_str = str(status.get("status_str") or "").strip().lower()
-                    if status_str not in {"success", "completed"}:
+                    messages = status.get("messages")
+                    messages = messages if isinstance(messages, list) else []
+                    terminal_error = status_str in {
+                        "error",
+                        "failed",
+                        "interrupted",
+                        "cancelled",
+                    } or any(
+                        isinstance(row, (tuple, list))
+                        and row
+                        and isinstance(row[0], str)
+                        and row[0] in {"execution_error", "execution_interrupted"}
+                        for row in messages
+                    )
+                    if terminal_error or (
+                        bool(status.get("completed")) and status_str not in {"success", "completed"}
+                    ):
+                        self._terminal_provider_job = True
                         raise MiniMaxH3ComfyUIProviderError(
                             f"H3 provider execution failed: {status}"
                         )
+                    if not bool(status.get("completed")):
+                        if self.poll_interval_seconds:
+                            time.sleep(self.poll_interval_seconds)
+                        continue
+                    self._terminal_provider_job = True
                     output = self._output_path(history)
                     self._persist_evidence(
                         execution,
                         compiled,
                         prompt_id=prompt_id,
                         output_path=output,
+                        elapsed_seconds=time.monotonic() - started,
                     )
                     return output
             if self.poll_interval_seconds:
@@ -497,7 +544,11 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         raise MiniMaxH3ComfyUIProviderError(f"H3 provider execution timed out: {execution.job_id}")
 
     def free_models_and_memory(self) -> None:
-        self.client.free_models_and_memory()
+        # Do not send /free after an ambiguous timeout, failed transport, or
+        # pre-submit guard: an unrelated or still-running job may own resources.
+        if self._terminal_provider_job:
+            self.client.free_models_and_memory()
+            self._terminal_provider_job = False
 
     def execution_evidence(self, execution: MiniMaxH3SpanExecution) -> dict[str, object]:
         path = self.evidence_root / f"{execution.job_id}.json"
@@ -557,6 +608,7 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         *,
         prompt_id: str,
         output_path: Path,
+        elapsed_seconds: float,
     ) -> None:
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -566,6 +618,8 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "span_id": execution.span_id,
             "sequence_number": execution.sequence_number,
             "prompt_id": prompt_id,
+            "elapsed_seconds": elapsed_seconds,
+            "completed_at": datetime.now(UTC).isoformat(),
             "workflow_fingerprint": compiled.workflow_fingerprint,
             "model_config_fingerprint": compiled.model_config_fingerprint,
             "reference_slot_fingerprint": execution.reference_slot_fingerprint,
@@ -580,10 +634,18 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "output_path": str(output_path),
             "output_sha256": _sha256(output_path),
         }
-        (self.evidence_root / f"{execution.job_id}.json").write_text(
-            json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        self._write_once(self.evidence_root / f"{execution.job_id}.json", payload)
+
+    @staticmethod
+    def _write_once(path: Path, payload: dict[str, object]) -> None:
+        try:
+            with path.open("x", encoding="utf-8") as stream:
+                json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=False)
+                stream.write("\n")
+        except OSError as exc:
+            raise MiniMaxH3ComfyUIProviderError(
+                f"Cannot persist exclusive H3 provider evidence: {path}: {exc}"
+            ) from exc
 
 
 def _safe_filename(value: str) -> str:
