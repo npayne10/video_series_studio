@@ -125,6 +125,7 @@ class WorkspaceSettings(BaseModel):
     default_workspace: str = "Dashboard"
     restore_last_project: bool = True
     confirm_before_exit: bool = False
+    comfyui_feedback_enabled: bool = False
     media_output_directory: str = "Media Output"
 
     @field_validator("media_output_directory")

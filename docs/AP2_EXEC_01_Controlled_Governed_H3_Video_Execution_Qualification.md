@@ -101,3 +101,49 @@ available hardware samples. Explicit human visual QC, Generated Media approval
 and selection, then governed task reconciliation are separate decisions.
 If memory fit or visual fidelity fails, report the evidence and seek approval
 for a distinct corrective path rather than silently changing the shot.
+
+## First controlled live run — 2026-12-17
+
+Owner separately authorized one actual GPU attempt and supplied the successful
+VSCS result, ComfyUI console, assembled MP4 and persisted outcome.json.
+Current task, workflow, prompt/reference/model fingerprints were preserved.
+
+| Evidence | Observed |
+|---|---|
+| ComfyUI installation | D:\ComfyUI\ComfyUI_windows_portable\ComfyUI |
+| Provider prompt ID | f9d2de61-70df-4303-ae7f-3891c9df7df3 |
+| Span job ID | H3SPAN-001-3314E88E9538 |
+| Native decoded media (persisted operator evidence) | 608x352, 362 frames at 24 fps |
+| Governed final (independently FFprobed) | 1280x720, 360 frames at 24 fps, 15.000 seconds |
+| Final SHA-256 (independently matched) | d8e66b61b27509928bfeaf929e46bc24d0336ac091d57eeb8028c10cbfb78c9c |
+| Raw SHA-256 (operator evidence only) | 676502dbe04c14605f327221f87bffa49059a1be9f44702676f65127eb009704 |
+| Provider elapsed | 705.453 seconds |
+| Total execution elapsed | 713.824 seconds |
+| Hardware samples | 337; complete, no sampling error |
+| Endpoint sampled peak used VRAM | 16,771,096,138 bytes (15.62 GiB, about 98.2% of reported 15.90 GiB) |
+| Local sampled peak used VRAM | 16,640,901,120 bytes (15.50 GiB) |
+| Endpoint sampled peak used RAM | 30,677,807,104 bytes (28.57 GiB, about 91.9% of reported 31.10 GiB) |
+| Generated Media ID | GM-H3-D6B0245AD98F9F98AEC1D762 |
+| Media disposition | generated_pending_visual_qc; approved=false |
+
+Technical execution PASS: current 0.20 MP, 362-native-frame workflow completed
+on this RTX 5060 Ti 16 GB system and delivered the governed exact file. The raw
+input/output itself was not independently supplied for probing; its metrics are
+from the persisted technical evidence. Sampled peaks are total system/device
+usage, not an exact GPU allocator peak, capacity guarantee or proof that a
+higher resolution/longer workload will fit. The remaining sampled margin is
+small; do not raise the pixel budget on this evidence.
+
+Visual qualification FAIL: frame zero matches the approved reference-anchored
+viewpoint; at ~4 seconds the enclosure is cropped, at ~8 seconds an invented
+gold circular component appears on its faceplate, at ~11.71 seconds an abrupt
+transition occurs, and at 12 seconds the connector is visibly exposed in a
+side view. The full enclosure and single continuous front-left push-in are not
+preserved. No approval/selection/completion; retain video, authority and
+exclusive claim. AP2-EXEC-01 is not formally accepted as a complete visual
+production qualification. Root-cause investigation and a separately authorized
+corrective execution path remain outstanding; no automatic retry.
+
+Operator noted the absence of useful progress during execution and formally
+approved **AP2-PROG-01** implementation on 2026-12-17. See
+[centralised provider feedback](AP2_PROG_01_Centralised_Provider_Execution_Progress_Monitoring.md).

@@ -119,6 +119,17 @@ class SettingsDialog(QDialog):
         renderer_form = QFormLayout()
         renderer_form.addRow("ComfyUI output folder", comfyui_output_row)
         renderer_form.addRow("", renderer_note)
+        self.comfyui_feedback_enabled = QCheckBox("Automatically show live feedback")
+        self.comfyui_feedback_enabled.setObjectName("comfyuiFeedbackEnabled")
+        self.comfyui_feedback_enabled.setChecked(
+            configuration.settings.workspace.comfyui_feedback_enabled
+        )
+        self.comfyui_feedback_enabled.setToolTip(
+            "Observe configured ComfyUI endpoints and show their actual terminal output "
+            "when a job is detected. Server logs may include other jobs and local paths. "
+            "Read-only; disabled stops all feedback requests."
+        )
+        renderer_form.addRow("ComfyUI feedback window", self.comfyui_feedback_enabled)
         renderer_group = QGroupBox("Production Renderer")
         renderer_group.setLayout(renderer_form)
 
@@ -422,6 +433,9 @@ class SettingsDialog(QDialog):
             workspace_payload = settings.workspace.model_dump()
             workspace_payload["restore_last_project"] = self.restore_last_project.isChecked()
             workspace_payload["confirm_before_exit"] = self.confirm_before_exit.isChecked()
+            workspace_payload["comfyui_feedback_enabled"] = (
+                self.comfyui_feedback_enabled.isChecked()
+            )
             workspace_payload["media_output_directory"] = self.media_output_directory.text().strip()
             settings.workspace = type(settings.workspace).model_validate(workspace_payload)
         except ValueError as exc:

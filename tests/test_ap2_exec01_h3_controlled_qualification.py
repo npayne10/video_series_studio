@@ -234,3 +234,65 @@ def test_failure_preserves_claim_and_prohibits_retry(scope):
     with pytest.raises(ProductionExecutionError, match="claim"):
         service.prepare(task.task_id)
     assert len(state.calls) == 1
+
+
+def test_ap2_progress_observer_is_non_authoritative(scope):
+    service, state, task, _ = scope
+    prepared = service.prepare(task.task_id)
+    phases = []
+
+    def observe(phase):
+        phases.append(phase)
+        # A failed display update cannot cancel or re-authorize production.
+        raise RuntimeError("simulated feedback display failure")
+
+    result = service.execute(prepared, prepared.phrase, on_phase=observe)
+    assert result.media_id
+    assert len(state.calls) == 1
+    assert phases == [
+        "Revalidating current task, exact workflow and hardware inventory",
+        "Persisting exclusive launch claim and authorized evidence",
+        "Provider execution and governed normalization — observe actual ComfyUI output",
+        "Verifying provider receipt, native and final media",
+        "Registering GENERATED media, pending human visual QC",
+        "Finalizing sampled hardware and durable execution evidence",
+    ]
+
+
+def test_ap2_progress_dialog_updates_without_fake_percentage(scope, qtbot, monkeypatch, tmp_path):
+    import threading
+
+    service, state, task, _ = scope
+    prepared = service.prepare(task.task_id)
+    released = threading.Event()
+
+    def simulated_execute(prepared_arg, phrase, *, on_phase):
+        assert prepared_arg == prepared and phrase == prepared.phrase
+        on_phase("Simulated provider execution")
+        assert released.wait(5)
+        return qualification.H3QualificationResult(
+            "MEDIA", tmp_path / "final.mp4", tmp_path / "outcome.json", 1, 1
+        )
+
+    monkeypatch.setattr(service, "execute", simulated_execute)
+    dialog = H3ControlledQualificationDialog(service, prepared)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert not dialog.progress.isVisible()
+    dialog.phrase_input.setText(prepared.phrase)
+    try:
+        dialog.run_button.click()
+        qtbot.waitUntil(
+            lambda: "Simulated provider execution" in dialog.status.text(), timeout=3000
+        )
+        assert dialog.progress.isVisible()
+        assert dialog.progress.minimum() == dialog.progress.maximum() == 0
+        assert "elapsed" in dialog.status.text()
+        assert not dialog.cancel_button.isEnabled()
+    finally:
+        released.set()
+        qtbot.waitUntil(lambda: not dialog._running, timeout=5000)
+    assert not dialog.progress.isVisible()
+    assert dialog.cancel_button.isEnabled()
+    assert "GENERATED, pending visual QC" in dialog.status.text()
+    assert state.calls == []

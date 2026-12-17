@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -69,6 +69,7 @@ from vscs.presentation.widgets.cap_readiness_widget import install_cap_readiness
 from vscs.presentation.widgets.cap_visual_identity_preparation import (
     install_visual_identity_preparation,
 )
+from vscs.presentation.widgets.comfyui_feedback_window import ComfyUIFeedbackWindow
 from vscs.presentation.widgets.dashboard import DashboardWidget
 from vscs.presentation.widgets.episode_assembly_workspace import EpisodeAssemblyWorkspace
 from vscs.presentation.widgets.generated_media_workspace import GeneratedMediaWorkspaceWidget
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self.resize(1440, 900)
         self.setMinimumSize(1024, 680)
 
+        self.comfyui_feedback_window = ComfyUIFeedbackWindow(self)
         self._create_actions()
         self._create_menu_bar()
         self._create_toolbar()
@@ -118,6 +120,10 @@ class MainWindow(QMainWindow):
         self._connect_signals()
         self._restore_default_workspace()
         self._update_project_state()
+        self._configure_comfyui_feedback()
+        app = QCoreApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.comfyui_feedback_window.stop)
         self.logger.info("Main window initialized")
 
     def _create_actions(self) -> None:
@@ -135,6 +141,11 @@ class MainWindow(QMainWindow):
         self.settings_action = QAction("Settings", self)
         self.settings_action.setStatusTip("Edit application preferences")
         self.settings_action.triggered.connect(self._show_settings_dialog)
+        self.comfyui_feedback_action = QAction("ComfyUI Live Feedback", self)
+        self.comfyui_feedback_action.setStatusTip(
+            "Open the optional read-only provider feedback window"
+        )
+        self.comfyui_feedback_action.triggered.connect(self._show_comfyui_feedback)
         self.plugin_manager_action = QAction("Plugin Manager", self)
         self.plugin_manager_action.setStatusTip("Manage VSCS extensions and capabilities")
         self.plugin_manager_action.triggered.connect(self._show_plugin_manager)
@@ -165,6 +176,7 @@ class MainWindow(QMainWindow):
         view_menu.addAction("Provider Validation", lambda: self._select_navigation_item(9))
         tools_menu = self.menuBar().addMenu("&Tools")
         tools_menu.addAction(self.settings_action)
+        tools_menu.addAction(self.comfyui_feedback_action)
         tools_menu.addAction(self.plugin_manager_action)
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction(self.about_action)
@@ -468,6 +480,15 @@ class MainWindow(QMainWindow):
         self._production_execution_project = None
         self._production_execution_ui = None
 
+    def _configure_comfyui_feedback(self) -> None:
+        self.comfyui_feedback_window.configure(self.configuration)
+        self.comfyui_feedback_action.setEnabled(bool(self.comfyui_feedback_window.panels))
+
+    def _show_comfyui_feedback(self) -> None:
+        if self.comfyui_feedback_window.panels:
+            self.comfyui_feedback_window.show()
+            self.comfyui_feedback_window.raise_()
+
     def _show_settings_dialog(self) -> None:
         dialog = SettingsDialog(
             self.configuration,
@@ -475,6 +496,7 @@ class MainWindow(QMainWindow):
             hardware_observation=self.services.get(HardwareObservationService),
         )
         if dialog.exec():
+            self._configure_comfyui_feedback()
             self._reset_production_execution()
             self.production_execution_workspace.refresh()
 

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import time
 from typing import override
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
@@ -25,6 +27,7 @@ from vscs.infrastructure.production_execution.h3_controlled_qualification import
 
 class _QualificationWorker(QObject):
     finished = Signal(str)
+    phase_changed = Signal(str)
 
     def __init__(
         self,
@@ -40,7 +43,9 @@ class _QualificationWorker(QObject):
     @Slot()
     def run(self) -> None:
         try:
-            result = self.service.execute(self.prepared, self.phrase)
+            result = self.service.execute(
+                self.prepared, self.phrase, on_phase=self.phase_changed.emit
+            )
             message = (
                 f"H3 technical qualification completed — GENERATED, pending visual QC.\n"
                 f"Media: {result.media_id}\nFile: {result.final_path}\n"
@@ -72,6 +77,11 @@ class H3ControlledQualificationDialog(QDialog):
         self._attempted = False
         self._thread: QThread | None = None
         self._worker: _QualificationWorker | None = None
+        self._start_time: float | None = None
+        self._phase = ""
+        self._progress_timer = QTimer(self)
+        self._progress_timer.setInterval(1000)
+        self._progress_timer.timeout.connect(self._update_progress)
         self.setWindowTitle("AP2-EXEC-01 — Controlled H3 Video Execution Qualification")
         self.resize(920, 620)
         layout = QVBoxLayout(self)
@@ -94,6 +104,12 @@ class H3ControlledQualificationDialog(QDialog):
         self.status = QLabel("No generation has occurred.", self)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.progress = QProgressBar(self)
+        self.progress.setObjectName("h3ExecutionActivity")
+        self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        layout.addWidget(self.progress)
         row = QHBoxLayout()
         self.run_button = QPushButton("Authorize and Run ONE H3 GPU Qualification", self)
         self.run_button.setObjectName("h3_authorize_one_gpu_run")
@@ -123,19 +139,39 @@ class H3ControlledQualificationDialog(QDialog):
         self.run_button.setEnabled(False)
         self.phrase_input.setEnabled(False)
         self.cancel_button.setEnabled(False)
-        self.status.setText(
-            "Running fresh validation and at most one GPU attempt. Keep VSCS and ComfyUI open; monitor ComfyUI. No automatic retry or cancellation."
-        )
+        self._start_time = time.monotonic()
+        self._phase = "Revalidating governed authority"
+        self.progress.show()
+        self._update_progress()
+        self._progress_timer.start()
         thread = QThread(self)
         worker = _QualificationWorker(self.service, self.prepared, self.phrase_input.text())
         self._thread, self._worker = thread, worker
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
+        worker.phase_changed.connect(self._show_phase)
         worker.finished.connect(self._store_result)
         worker.finished.connect(thread.quit)
         thread.finished.connect(worker.deleteLater)
         thread.finished.connect(self._finish)
         thread.start()
+
+    @Slot(str)
+    def _show_phase(self, phase: str) -> None:
+        if self._running:
+            self._phase = phase
+            self._update_progress()
+
+    @Slot()
+    def _update_progress(self) -> None:
+        if self._start_time is None or not self._running:
+            return
+        seconds = int(time.monotonic() - self._start_time)
+        self.status.setText(
+            f"{self._phase} — elapsed {seconds // 60}m {seconds % 60:02d}s.\n"
+            "Activity indicator only; total percentage and ETA unknown. "
+            "Keep VSCS and ComfyUI open. Optional live ComfyUI feedback in Settings."
+        )
 
     @Slot(str)
     def _store_result(self, result: str) -> None:
@@ -144,6 +180,8 @@ class H3ControlledQualificationDialog(QDialog):
     @Slot()
     def _finish(self) -> None:
         self._running = False
+        self._progress_timer.stop()
+        self.progress.hide()
         self.status.setText(self.result_message)
         self.cancel_button.setText("Close")
         self.cancel_button.setEnabled(True)

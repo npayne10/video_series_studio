@@ -6,6 +6,8 @@ import hashlib
 import json
 import threading
 import time
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -231,7 +233,20 @@ class H3ControlledQualificationService:
         self._pending = prepared
         return prepared
 
-    def execute(self, prepared: H3QualificationPreparation, phrase: str) -> H3QualificationResult:
+    def execute(
+        self,
+        prepared: H3QualificationPreparation,
+        phrase: str,
+        *,
+        on_phase: Callable[[str], None] | None = None,
+    ) -> H3QualificationResult:
+        def phase(message: str) -> None:
+            # Presentation must never affect governed execution authority.
+            if on_phase is not None:
+                with suppress(Exception):
+                    on_phase(message)
+
+        phase("Revalidating current task, exact workflow and hardware inventory")
         pending, self._pending = self._pending, None
         if pending is None or pending != prepared or phrase != pending.phrase:
             raise ProductionExecutionError("Exact one-use H3 execution authorization required")
@@ -269,6 +284,7 @@ class H3ControlledQualificationService:
         )
         # Shared claim prevents the legacy/normal execution route from duplicating
         # this attempt. It survives crashes and failures; never delete on error.
+        phase("Persisting exclusive launch claim and authorized evidence")
         claim = self.backend._claim_h3_direct_execution(task, readiness)
         root = claim.parent.parent / "ap2_h3_qualification" / claim.stem
         root.mkdir(parents=True, exist_ok=False)
@@ -300,6 +316,7 @@ class H3ControlledQualificationService:
                 profile="production",
                 provider_profile_id=report.provider_profile_id,
             )
+            phase("Provider execution and governed normalization — observe actual ComfyUI output")
             result = self.service.execute(
                 task.task_id,
                 operator_authorized=True,
@@ -307,6 +324,7 @@ class H3ControlledQualificationService:
                 expected_preflight=report,
                 expected_hardware=fresh.hardware,
             )
+            phase("Verifying provider receipt, native and final media")
             if (
                 result.task_id != task.task_id
                 or result.shot_id != report.shot_id
@@ -377,6 +395,7 @@ class H3ControlledQualificationService:
                 raise ProductionExecutionError(
                     "H3 authority changed during execution; preserve output for review"
                 )
+            phase("Registering GENERATED media, pending human visual QC")
             record = self.backend._register_h3_monolithic_generated_media(
                 task,
                 readiness=readiness,
@@ -402,6 +421,7 @@ class H3ControlledQualificationService:
                 f"H3 qualification stopped: {exc}. Launch claim retained; inspect {root}. Do not rerun."
             ) from exc
         finally:
+            phase("Finalizing sampled hardware and durable execution evidence")
             samples = sampler.finish()
             elapsed = time.monotonic() - start
             outcome.update(elapsed_seconds=elapsed, hardware_sampling=samples)

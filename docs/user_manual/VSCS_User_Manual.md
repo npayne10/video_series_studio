@@ -3063,3 +3063,22 @@ Keep VSCS and ComfyUI open, do not run other jobs, and do not retry if the resul
 is failed or ambiguous. Successful technical execution registers a managed
 GENERATED video pending separate visual QC, approval, selection and reconciliation.
 See [AP2-EXEC-01 procedure and evidence](../AP2_EXEC_01_Controlled_Governed_H3_Video_Execution_Qualification.md).
+
+### AP2-PROG-01 — Live ComfyUI feedback
+
+Open **Tools → Settings → Production Renderer**, check **Automatically show
+live feedback** beside **ComfyUI feedback window**, and Save. The optional
+window opens automatically when a configured endpoint reports a newly observed
+job. Open it manually through **Tools → ComfyUI Live Feedback**. It shows
+actual server terminal buffer (if supported), running/pending prompt IDs,
+observed elapsed time, provider history, and current endpoint GPU/RAM.
+The optional internal log buffer refreshes approximately once per second;
+the genuine ComfyUI console remains a fallback. Server-wide logs may include
+other jobs and local paths; no logs are persisted by this monitor.
+
+Close the window to hide it until a newly observed job; uncheck the Settings
+option and Save to stop all feedback requests. The controlled H3 execution
+dialog always provides elapsed time and an indeterminate activity indicator
+with actual execution phases, regardless of this setting. No artificial
+overall progress, queue/job control, render or media approval is implied.
+See [AP2-PROG-01](../AP2_PROG_01_Centralised_Provider_Execution_Progress_Monitoring.md).
