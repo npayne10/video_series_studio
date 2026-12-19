@@ -5,6 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
+from .current_authority import (
+    HISTORICAL_TASK_STATES,
+    CurrentPackageLookup,
+    current_authority_blocker,
+)
 from .graph import ProductionTaskGraphIntegrationService, ProductionTaskGraphRefreshResult
 from .lifecycle import ProductionTaskLifecycleService
 from .models import (
@@ -59,9 +64,12 @@ class ProductionSchedulingUiService:
         self,
         task_repository_factory: TaskRepositoryFactory,
         schedule_repository_factory: ScheduleRepositoryFactory,
+        *,
+        current_package: CurrentPackageLookup | None = None,
     ) -> None:
         self._task_repository_factory = task_repository_factory
         self._schedule_repository_factory = schedule_repository_factory
+        self._current_package = current_package
         self._resources: dict[str, ProductionResource] = {}
         self._workers: dict[str, ProductionWorker] = {}
         self._worker_registry = ProductionWorkerRegistry()
@@ -90,6 +98,21 @@ class ProductionSchedulingUiService:
         return self._task_repository().list_for_production(
             self._require_production_id(production_id)
         )
+
+    def task_authority_blocker(self, task: ProductionTask) -> str:
+        """Operational freshness; history remains unchanged."""
+        if self._current_package is None:
+            return ""
+        return current_authority_blocker(task, self._current_package)
+
+    def _require_current_task(self, task: ProductionTask) -> None:
+        if blocker := self.task_authority_blocker(task):
+            raise ProductionSchedulingUiError(blocker)
+
+    def _require_current_active_tasks(self, production_id: str) -> None:
+        for task in self.tasks(production_id):
+            if task.state not in HISTORICAL_TASK_STATES:
+                self._require_current_task(task)
 
     def resolve_previous_shot_dependency(
         self,
@@ -130,6 +153,7 @@ class ProductionSchedulingUiService:
                 f"VIDEO_GENERATION ProductionTasks exist for {previous}: {identities}. "
                 "Supersede obsolete predecessor tasks before compiling the successor."
             )
+        self._require_current_task(candidates[0])
         return (candidates[0].task_id,)
 
     def update_task_priority(
@@ -162,6 +186,7 @@ class ProductionSchedulingUiService:
                 f"{task.task_id} in {task.state.value} state"
             )
 
+        self._require_current_task(task)
         normalized_priority = ProductionTaskPriority(priority)
         if task.priority is normalized_priority:
             return task
@@ -228,6 +253,7 @@ class ProductionSchedulingUiService:
             raise ProductionSchedulingUiError(
                 f"Replacement ProductionTask is not active authority: {replacement.state.value}"
             )
+        self._require_current_task(replacement)
         if not reason.strip():
             raise ProductionSchedulingUiError("Supersession requires a governed reason")
 
@@ -264,6 +290,7 @@ class ProductionSchedulingUiService:
 
     def refresh_readiness(self, production_id: str) -> ProductionTaskGraphRefreshResult:
         normalized = self._require_production_id(production_id)
+        self._require_current_active_tasks(normalized)
         repository = self._task_repository()
         return ProductionTaskGraphIntegrationService(
             repository,
@@ -273,6 +300,7 @@ class ProductionSchedulingUiService:
     def production_readiness(self, production_id: str) -> ProductionReadinessAssessment:
         """Return the integrated read-only readiness assessment for one production."""
         normalized = self._require_production_id(production_id)
+        self._require_current_active_tasks(normalized)
         return ProductionReadinessIntegrationService(
             self._task_repository(),
             self._schedule_repository(),
@@ -285,6 +313,7 @@ class ProductionSchedulingUiService:
 
     def create_schedule_revision(self, production_id: str) -> ProductionScheduleSnapshot:
         normalized = self._require_production_id(production_id)
+        self._require_current_active_tasks(normalized)
         scheduling = ProductionSchedulingService(
             self._task_repository(),
             ProductionResourceCatalog(self.resources()),
@@ -316,6 +345,8 @@ class ProductionSchedulingUiService:
         reviewed_by: str,
         notes: str,
     ) -> ProductionScheduleReviewRecord:
+        if decision is ProductionScheduleReviewDecision.APPROVED:
+            self._require_current_active_tasks(production_id)
         snapshot = self.latest_schedule(production_id)
         if snapshot is None:
             raise ProductionSchedulingUiError("No ProductionSchedule exists for review")
@@ -329,6 +360,7 @@ class ProductionSchedulingUiService:
 
     def compile_queue(self, production_id: str) -> ProductionQueue:
         normalized = self._require_production_id(production_id)
+        self._require_current_active_tasks(normalized)
         queue = ProductionQueueCompilerService(
             self._schedule_repository(),
             self._task_repository(),

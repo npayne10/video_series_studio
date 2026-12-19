@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +11,7 @@ from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionStatus,
 )
 
+from .current_authority import upd_authority_fingerprint
 from .governance import ProductionTaskGovernanceService
 from .models import (
     ProductionAuthorityType,
@@ -107,7 +106,7 @@ class ProductionTaskCompilerService:
                 f"{shot} is not cross-authority consistent"
             )
 
-        authority_fingerprint = self._fingerprint(package.universal_description)
+        authority_fingerprint = upd_authority_fingerprint(package.universal_description)
         authority = ProductionTaskAuthority(
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id=f"UPD-{shot}",
@@ -144,11 +143,6 @@ class ProductionTaskCompilerService:
         self.governance.require_valid(task)
         return (task,)
 
-    @staticmethod
-    def _fingerprint(value: dict[str, Any]) -> str:
-        canonical = json.dumps(value, sort_keys=True, default=str, separators=(",", ":"))
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
     @classmethod
     def _task_id(
         cls,
@@ -167,7 +161,7 @@ class ProductionTaskCompilerService:
         }
         if dependencies:
             payload["dependencies"] = list(dependencies)
-        digest = cls._fingerprint(payload)[:16].upper()
+        digest = upd_authority_fingerprint(payload)[:16].upper()
         return f"PT-{task_type.value.upper().replace('_', '-')}-{digest}"
 
     @classmethod

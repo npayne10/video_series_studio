@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -27,6 +27,7 @@ from vscs.application.production_tasks import (
     ProductionTaskCompilationError,
     ProductionTaskCompilerService,
 )
+from vscs.application.production_tasks.current_authority import HISTORICAL_TASK_STATES
 from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionStatus,
 )
@@ -121,7 +122,7 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         self.production_task_actions_layout.addStretch(1)
         group_layout.addLayout(self.production_task_actions_layout)
 
-        self.production_task_table = QTableWidget(0, 10, group)
+        self.production_task_table = QTableWidget(0, 11, group)
         self.production_task_table.setObjectName("production_task_table")
         self.production_task_table.setHorizontalHeaderLabels(
             (
@@ -135,6 +136,7 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
                 "Expected Outputs",
                 "Authority Fingerprint",
                 "Priority",
+                "Authority Freshness",
             )
         )
         self.production_task_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -321,12 +323,12 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
                 "ProductionTasks; no execution will be submitted."
             )
 
-    def _compile_production_tasks(self: Any) -> None:
+    def _compile_production_tasks(self: Any) -> tuple[ProductionTask, ...] | None:
         self._refresh_production_task_context()
         blocker = self._production_task_blocker()
         if blocker:
             self.production_task_status.setText(blocker)
-            return
+            return None
         shot_id = self._production_task_shot_id()
         try:
             tasks = self.production_task_compiler.compile_shot(
@@ -336,14 +338,28 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         except (ProductionTaskCompilationError, ValueError) as exc:
             self.production_task_status.setText(str(exc))
             QMessageBox.warning(self, "ProductionTask Compilation", str(exc))
-            return
+            return None
         self._compiled_production_tasks[shot_id] = tasks
         self._render_production_tasks(tasks)
         self._refresh_production_task_eligibility()
+        return cast(tuple[ProductionTask, ...], tasks)
 
     def _render_production_tasks(self: Any, tasks: tuple[ProductionTask, ...]) -> None:
         self.production_task_table.setRowCount(len(tasks))
         for row, task in enumerate(tasks):
+            scheduling = getattr(self, "production_scheduling", None)
+            blocker = scheduling.task_authority_blocker(task) if scheduling is not None else ""
+            freshness = (
+                "Historical"
+                if task.state in HISTORICAL_TASK_STATES
+                else "Obsolete"
+                if blocker.startswith("Obsolete UPD")
+                else "Unavailable"
+                if blocker
+                else "Current"
+                if scheduling is not None
+                else "Not verified"
+            )
             values = (
                 task.task_id,
                 task.task_type.value,
@@ -355,9 +371,13 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
                 "\n".join(task.expected_outputs),
                 task.authority.fingerprint,
                 task.priority.name,
+                freshness,
             )
             for column, value in enumerate(values):
-                self.production_task_table.setItem(row, column, QTableWidgetItem(value))
+                item = QTableWidgetItem(value)
+                if column in (2, 10):
+                    item.setToolTip(blocker or f"Authority freshness: {freshness}")
+                self.production_task_table.setItem(row, column, item)
         self.production_task_table.resizeColumnsToContents()
 
     def _apply_production_planning_refresh_policy(self: Any) -> None:

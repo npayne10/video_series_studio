@@ -13,11 +13,15 @@ from vscs.application.production_execution.provider_policy_profiles import (
 )
 from vscs.application.production_package import ProductionPackageService
 from vscs.application.production_tasks import ProductionTask
+from vscs.application.production_tasks.current_authority import current_authority_blocker
 from vscs.application.provider_reference_capacity import project_provider_reference_capacity
 from vscs.infrastructure.production import JsonProductionTaskRepository
 
+from .h3_hardware import H3HardwareReadiness
+from .h3_motion_contract import MOTION_RULE
 from .h3_persisted_authority_gate import verify_persisted_h3_reference_authority
 from .h3_reference_selection_governance import H3ReferenceGovernanceError
+from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_comfyui_provider import (
     LiveMiniMaxH3ComfyUISpanProvider,
     MiniMaxH3ComfyUICompiledJob,
@@ -92,6 +96,51 @@ class _H3Orchestrator(Protocol):
     ) -> MiniMaxH3SpanOrchestrationResult: ...
 
 
+def _motion_review_text(
+    compiled: CompiledProductionPackage,
+    plan: MiniMaxH3SpanExecutionPlan,
+    jobs: list[MiniMaxH3ComfyUICompiledJob],
+) -> str:
+    if len(plan.spans) == 1 and MOTION_RULE in plan.spans[0].prompt_validated_rules:
+        resolution = plan.spans[0].resolution
+        execution, job = plan.spans[0], jobs[0]
+        node = job.workflow.get("138")
+        inputs = node.get("inputs") if isinstance(node, dict) else None
+        actual_prompt = inputs.get("value") if isinstance(inputs, dict) else None
+        expected_prompt = MiniMaxH3ComfyUIWorkflowCompiler._provider_prompt(execution)
+        video_node = job.workflow.get("136")
+        video_inputs = video_node.get("inputs") if isinstance(video_node, dict) else None
+        if (
+            actual_prompt != expected_prompt
+            or not isinstance(video_inputs, dict)
+            or video_inputs.get("prompt") != ["138", 0]
+        ):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 governed motion review does not match actual workflow prompt"
+            )
+        refs = "\n".join(
+            f"{slot.picture_tag} | {slot.reference_id} | {slot.asset_id} | {slot.source_path}"
+            for slot in execution.reference_slots
+        )
+        return (
+            f"AP2-MOTION-01 — compiled conditioning, NOT visual qualification\n"
+            f"Task: {compiled.task_id} | Shot: {compiled.shot_id}\n"
+            f"Plan: {plan.fingerprint}\nWorkflow: {job.workflow_fingerprint}\n"
+            f"Prompt: {execution.prompt_fingerprint}\n"
+            f"Model: {job.model_config_fingerprint}\n"
+            f"Opening guide (frame 0): {execution.guide_image_path}\n"
+            f"Opening SHA-256: {execution.guide_image_sha256}\n"
+            f"Direct references (retained in governed order):\n{refs}\n"
+            f"Reference slot fingerprint: {execution.reference_slot_fingerprint}\n"
+            f"Editorial/native frames: {execution.governed_frame_count}/{execution.provider_frame_count} at 24 fps\n"
+            f"Native: {resolution.native_width}x{resolution.native_height}; delivery: {resolution.target_width}x{resolution.target_height}\n\n"
+            f"EXACT COMFYUI TEXT INPUT (node 138)\n\n{actual_prompt}\n\n"
+            "Review only: no provider job submitted, previous launch claims and media untouched. "
+            "Prompt authority does not prove visual compliance."
+        )
+    return ""
+
+
 @dataclass(frozen=True, slots=True)
 class MiniMaxH3AutomatedExecutionPreflight:
     """Fail-closed evidence that every H3 span is ready for provider submission."""
@@ -110,8 +159,13 @@ class MiniMaxH3AutomatedExecutionPreflight:
     provider_profile_id: str
     provider_profile_fingerprint: str
     execution_adapter_id: str
+    resolution: H3ResolutionPlan
+    governed_frame_counts: tuple[int, ...]
+    native_frame_counts: tuple[int, ...]
     provider_id: str = "minimax-h3-ref2va"
     schema_version: str = "1.0"
+    motion_review: str = ""
+    guide_image_sha256s: tuple[str | None, ...] = ()
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -141,11 +195,25 @@ class MiniMaxH3AutomatedExecutionPreflight:
             len(self.prompt_validation_fingerprints),
             len(self.workflow_fingerprints),
             len(self.model_config_fingerprints),
+            len(self.governed_frame_counts),
+            len(self.native_frame_counts),
         }
         if counts == {0} or len(counts) != 1:
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 automated preflight requires one complete evidence row per span"
             )
+
+        if any(
+            type(governed) is not int
+            or type(native) is not int
+            or governed <= 0
+            or native < governed
+            or native % 17 != 5
+            for governed, native in zip(
+                self.governed_frame_counts, self.native_frame_counts, strict=True
+            )
+        ):
+            raise MiniMaxH3AutomatedExecutionError("Invalid H3 preflight frame counts")
 
     @property
     def span_count(self) -> int:
@@ -287,6 +355,18 @@ class MiniMaxH3AutomatedExecutionService:
         compiled = self._compiled_for_task(task_id)
         return self._preflight_compiled(compiled)
 
+    def hardware_readiness(self) -> H3HardwareReadiness:
+        """Fresh endpoint observation, separate from static task authority."""
+        provider = getattr(self.orchestrator, "provider", None)
+        if not isinstance(provider, LiveMiniMaxH3ComfyUISpanProvider):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 hardware qualification requires the configured live ComfyUI provider"
+            )
+        try:
+            return provider.probe_readiness()
+        except MiniMaxH3ComfyUIProviderError as exc:
+            raise MiniMaxH3AutomatedExecutionError(f"H3 hardware inventory blocked: {exc}") from exc
+
     def dry_run(self, task_id: str) -> MiniMaxH3AutomatedExecutionPreflight:
         """Validate live H3 compilation and authority without provider submission."""
         return self.preflight(task_id)
@@ -298,6 +378,8 @@ class MiniMaxH3AutomatedExecutionService:
         output_path: Path | None = None,
         operator_authorized: bool = False,
         expected_preflight_fingerprint: str | None = None,
+        expected_preflight: MiniMaxH3AutomatedExecutionPreflight | None = None,
+        expected_hardware: H3HardwareReadiness | None = None,
     ) -> MiniMaxH3SpanOrchestrationResult:
         """Explicit operator-gated H3 execution; never accept implied authorization."""
         if not operator_authorized or not expected_preflight_fingerprint:
@@ -307,7 +389,9 @@ class MiniMaxH3AutomatedExecutionService:
             )
         compiled = self._compiled_for_task(task_id)
         first = self._preflight_compiled(compiled)
-        if first.plan_fingerprint != expected_preflight_fingerprint:
+        if first.plan_fingerprint != expected_preflight_fingerprint or (
+            expected_preflight is not None and first != expected_preflight
+        ):
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 provider execution blocked: authorized preflight plan fingerprint changed"
             )
@@ -320,6 +404,7 @@ class MiniMaxH3AutomatedExecutionService:
             or second.plan_fingerprint != first.plan_fingerprint
             or second.workflow_fingerprints != first.workflow_fingerprints
             or second.provider_profile_fingerprint != first.provider_profile_fingerprint
+            or (expected_preflight is not None and second != first)
         ):
             raise MiniMaxH3AutomatedExecutionError(
                 "H3 provider execution blocked: authority or provider payload changed"
@@ -332,7 +417,14 @@ class MiniMaxH3AutomatedExecutionService:
                     "Live H3 execution requires the authenticated ComfyUI provider"
                 )
             try:
-                provider.probe_readiness()
+                hardware = provider.probe_readiness()
+                if (
+                    expected_hardware is not None
+                    and hardware.runtime_identity() != expected_hardware.runtime_identity()
+                ):
+                    raise MiniMaxH3AutomatedExecutionError(
+                        "H3 endpoint runtime identity changed after authorization"
+                    )
             except MiniMaxH3ComfyUIProviderError as exc:
                 raise MiniMaxH3AutomatedExecutionError(
                     f"H3 provider readiness blocked: {exc}"
@@ -380,6 +472,13 @@ class MiniMaxH3AutomatedExecutionService:
                         "H3 live submission blocked: payload or authority fingerprint changed"
                     )
 
+                if expected_hardware is not None:
+                    hardware = provider.probe_readiness()
+                    if hardware.runtime_identity() != expected_hardware.runtime_identity():
+                        raise MiniMaxH3AutomatedExecutionError(
+                            "H3 endpoint runtime identity changed immediately before submission"
+                        )
+
             provider.submission_guard = verify_payload
             cast(
                 GovernedMiniMaxH3SpanOrchestrationService, self.orchestrator
@@ -408,6 +507,13 @@ class MiniMaxH3AutomatedExecutionService:
             raise MiniMaxH3AutomatedExecutionError(
                 f"H3 automated execution cannot find ProductionTask {normalized}"
             )
+        if self.authority_packages is None:
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 execution requires an authenticated current planning/package authority service"
+            )
+        blocker = current_authority_blocker(task, self.authority_packages.current_package)
+        if blocker:
+            raise MiniMaxH3AutomatedExecutionError(blocker)
         try:
             compiled = self.package_compiler.compile_current(
                 task,
@@ -519,6 +625,17 @@ class MiniMaxH3AutomatedExecutionService:
                 "H3 automated execution span provider does not match selected policy profile"
             )
 
+        resolution = plan.spans[0].resolution
+        if (resolution.target_width, resolution.target_height) != (
+            compiled.width,
+            compiled.height,
+        ) or any(execution.resolution != resolution for execution in plan.spans):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 resolution plan differs from governed output authority"
+            )
+
+        motion_review = _motion_review_text(compiled, plan, jobs)
+
         return MiniMaxH3AutomatedExecutionPreflight(
             task_id=compiled.task_id,
             shot_id=compiled.shot_id,
@@ -538,7 +655,12 @@ class MiniMaxH3AutomatedExecutionService:
             provider_profile_id=self.policy_profile.profile_id,
             provider_profile_fingerprint=self.policy_profile.fingerprint,
             execution_adapter_id=self.policy_profile.execution_adapter_id,
+            resolution=resolution,
+            governed_frame_counts=tuple(span.governed_frame_count for span in plan.spans),
+            native_frame_counts=tuple(span.provider_frame_count for span in plan.spans),
             provider_id=self.policy_profile.provider_id,
+            motion_review=motion_review,
+            guide_image_sha256s=tuple(span.guide_image_sha256 for span in plan.spans),
         )
 
     @staticmethod

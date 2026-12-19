@@ -425,3 +425,31 @@ def test_reference_plan_round_trips_without_breaking_legacy_packages() -> None:
     restored = serializer.loads(serializer.dumps(planned))
     assert restored.reference_plan == planned.reference_plan
     assert restored == planned
+
+
+def test_h3_independent_reference_aspect_selection_prefers_usable_coverage() -> None:
+    full = _reference(
+        "REF-SQUARE",
+        asset_id="CAP-PRP-001",
+        role=ReferenceRole.PROP_REFERENCE,
+        width=1024,
+        height=1024,
+    )
+    cropped = _reference(
+        "REF-WIDESCREEN",
+        asset_id="CAP-PRP-001",
+        role=ReferenceRole.PROP_REFERENCE,
+        full_required_asset_visible=False,
+    )
+    result = ProviderReadyReferenceResolver(_Catalog({"CAP-PRP-001": (cropped, full)})).resolve(
+        target=replace(_target(), provider_id="minimax-h3-ref2va"),
+        requests=(
+            ReferenceRoleRequest(
+                role=ReferenceRole.PROP_REFERENCE,
+                priority=ReferencePriority.REQUIRED,
+                asset_id="CAP-PRP-001",
+            ),
+        ),
+    )
+    assert result.passed
+    assert result.plan.references == (full,)

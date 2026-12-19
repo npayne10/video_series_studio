@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vscs.application.acpp.reference_roles import (
     ProviderReadyReferenceResolver,
@@ -28,6 +28,12 @@ from vscs.application.governed_reference_plan_source import (
 )
 from vscs.application.production_package import ProductionPackage
 from vscs.application.projects import ProjectNotOpenError, ProjectService
+from vscs.application.provider_reference_capacity import project_provider_reference_capacity
+
+if TYPE_CHECKING:
+    from vscs.application.production_execution.provider_policy_profiles import (
+        ProviderPolicyProfileRegistry,
+    )
 
 
 class GovernedReferenceSuitabilityError(RuntimeError):
@@ -56,10 +62,15 @@ class GovernedReferenceSuitabilityService:
         self,
         projects: ProjectService,
         store: PersistedGovernedReferencePlanSource | None = None,
+        *,
+        provider_policies: ProviderPolicyProfileRegistry | None = None,
     ) -> None:
         self.projects = projects
+        self.provider_policies = provider_policies
         self.store = store or PersistedGovernedReferencePlanSource(projects)
-        resolver = ProviderReadyReferenceResolver(_EmptyReferenceCatalog())
+        resolver = ProviderReadyReferenceResolver(
+            _EmptyReferenceCatalog(), provider_policies=provider_policies
+        )
         self.persistence = GovernedReferencePlanPersistenceService(resolver, self.store)
 
     @property
@@ -92,6 +103,18 @@ class GovernedReferenceSuitabilityService:
             raise GovernedReferenceSuitabilityError(str(exc)) from exc
         if persisted is not None:
             self._require_passing_plan(persisted, shot_id)
+            from vscs.application.production_execution.shot_opening_approval import (
+                is_generated_opening_path,
+            )
+
+            if any(
+                is_generated_opening_path(str(item.get("source_path") or ""))
+                for item in persisted.get("references", [])
+                if isinstance(item, dict)
+            ):
+                raise GovernedReferenceSuitabilityError(
+                    "Generated opening requires current explicit suitability review"
+                )
             return persisted
 
         if package.references:
@@ -102,6 +125,103 @@ class GovernedReferenceSuitabilityService:
                 "Universal Production Description compilation."
             )
         return None
+
+    def verify_generated_openings_for_execution(self, package: ProductionPackage) -> None:
+        """Read-only revalidation of generated opening provenance before H3 readiness/execution."""
+        from vscs.application.governed_reference_suitability_authoring import (
+            GovernedReferenceSuitabilityAuthoringService,
+            SuitabilityReviewTarget,
+        )
+        from vscs.application.production_execution.shot_opening_approval import (
+            is_generated_opening_path,
+            validate_generated_opening,
+        )
+
+        production = package.universal_description.get("production", {})
+        embedded = production.get("reference_plan", {})
+        if not isinstance(embedded, dict):
+            return
+        openings = [
+            row
+            for row in embedded.get("references", [])
+            if isinstance(row, dict)
+            and is_generated_opening_path(str(row.get("source_path") or ""))
+        ]
+        if not openings:
+            return
+        authoring = GovernedReferenceSuitabilityAuthoringService(self.projects, self)
+        review = authoring.load_review(package.shot_id)
+        if not isinstance(review, dict) or review.get("target") != embedded.get("target"):
+            raise GovernedReferenceSuitabilityError("Generated opening review is missing or stale")
+        saved_plan = self.store.reference_plan_for_shot(package.shot_id)
+        if not isinstance(saved_plan, dict) or saved_plan.get("status") != "passed":
+            raise GovernedReferenceSuitabilityError(
+                "Generated opening ReferencePlan is missing or stale"
+            )
+        target = self._target(review["target"], self.suitability_file(package.shot_id))
+        for opening in openings:
+            persisted = [
+                row
+                for row in saved_plan.get("references", [])
+                if isinstance(row, dict) and row.get("reference_id") == opening.get("reference_id")
+            ]
+            matching = [
+                row
+                for row in review.get("references", [])
+                if isinstance(row, dict) and row.get("reference_id") == opening.get("reference_id")
+            ]
+            if len(persisted) != 1 or len(matching) != 1 or persisted[0] != opening:
+                raise GovernedReferenceSuitabilityError(
+                    "Generated opening authority changed after UPD"
+                )
+            row = matching[0]
+            if any(
+                row.get(key) != opening.get(key)
+                for key in (
+                    "source_path",
+                    "file_checksum",
+                    "width",
+                    "height",
+                    "role",
+                    "reference_class",
+                    "priority",
+                    "asset_id",
+                    "canonical_source_id",
+                    "provider_ready",
+                    "provider_profiles",
+                    "coverage",
+                    "contains_subjects",
+                    "contains_props",
+                    "contains_environments",
+                )
+            ):
+                raise GovernedReferenceSuitabilityError(
+                    "Generated opening review changed after UPD"
+                )
+            reference = self._reference(
+                row,
+                index=1,
+                path=self.suitability_file(package.shot_id),
+                allowed_asset_ids=self._package_asset_ids(package),
+            )
+            try:
+                validate_generated_opening(
+                    package,
+                    SuitabilityReviewTarget(
+                        target.width,
+                        target.height,
+                        target.profile_id,
+                        target.provider_id,
+                        target.aspect_tolerance,
+                    ),
+                    reference,
+                    str(row.get("reviewed_by") or ""),
+                    str(row.get("review_note") or ""),
+                    authoring,
+                    self.store,
+                )
+            except (ValueError, OSError) as exc:
+                raise GovernedReferenceSuitabilityError(str(exc)) from exc
 
     def _resolve_explicit(
         self,
@@ -157,6 +277,32 @@ class GovernedReferenceSuitabilityService:
                 path=path,
                 allowed_asset_ids=allowed_asset_ids,
             )
+            from vscs.application.governed_reference_suitability_authoring import (
+                GovernedReferenceSuitabilityAuthoringService,
+                SuitabilityReviewTarget,
+            )
+            from vscs.application.production_execution.shot_opening_approval import (
+                validate_generated_opening,
+            )
+
+            try:
+                validate_generated_opening(
+                    package,
+                    SuitabilityReviewTarget(
+                        target.width,
+                        target.height,
+                        target.profile_id,
+                        target.provider_id,
+                        target.aspect_tolerance,
+                    ),
+                    reference,
+                    str(item.get("reviewed_by") or ""),
+                    str(item.get("review_note") or ""),
+                    GovernedReferenceSuitabilityAuthoringService(self.projects, self),
+                    self.store,
+                )
+            except (ValueError, OSError) as exc:
+                raise GovernedReferenceSuitabilityError(str(exc)) from exc
             supplied.append(reference)
             requests.append(
                 ReferenceRoleRequest(
@@ -166,6 +312,25 @@ class GovernedReferenceSuitabilityService:
                     preferred_reference_id=reference.reference_id,
                 )
             )
+
+        if isinstance(capacity_projection, dict):
+            registry = self.provider_policies
+            if registry is None:
+                from vscs.infrastructure.production_execution.provider_policy_profiles import (
+                    default_provider_policy_profile_registry,
+                )
+
+                registry = default_provider_policy_profile_registry()
+            profiles = registry.for_provider(target.provider_id or "")
+            if (
+                len(profiles) != 1
+                or capacity_projection
+                != project_provider_reference_capacity(profiles[0], supplied).to_dict()
+            ):
+                raise GovernedReferenceSuitabilityError(
+                    "Explicit suitability provider-capacity projection is stale or targets "
+                    "a different provider; review suitability again"
+                )
 
         provenance = {
             "source": "live-explicit-suitability",

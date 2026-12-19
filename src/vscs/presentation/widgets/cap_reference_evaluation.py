@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QMessageBox, QPushButton
 from vscs.application.ciee import CanonicalImageEvaluationEngine, CIEEError
 from vscs.domain.caps import CanonicalReferenceType
 from vscs.presentation.widgets import cap_manager
+from vscs.presentation.widgets.cap_evaluation_report_dialog import EvaluationReportDialog
 
 
 def _absolute_path(dialog: Any, relative_or_absolute: Path) -> Path:
@@ -79,21 +80,15 @@ def _evaluate_selected(dialog: Any) -> None:
         QMessageBox.critical(dialog, "Canonical Image Evaluation", str(exc))
         return
 
-    box = QMessageBox(dialog)
-    box.setWindowTitle("Canonical Image Evaluation")
-    box.setIcon(
-        QMessageBox.Icon.Information
-        if report.decision.value == "pass"
-        else QMessageBox.Icon.Warning
-    )
-    box.setText(f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100)")
-    box.setDetailedText(_format_report(report, report_path.relative_to(dialog.project_directory)))
-    box.setInformativeText(
+    EvaluationReportDialog(
+        "Canonical Image Evaluation",
+        f"{reference.title}: {report.decision.value.upper()} ({report.overall_score}/100)",
         "CIEE v1.0 completed deterministic local technical checks. "
         "Prompt adherence, visible text, canon consistency and engineering plausibility "
-        "still require the listed visual review."
-    )
-    box.exec()
+        "still require the listed visual review.",
+        _format_report(report, report_path.relative_to(dialog.project_directory)),
+        dialog,
+    ).exec()
 
 
 def _update_button(dialog: Any) -> None:

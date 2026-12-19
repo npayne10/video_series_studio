@@ -17,6 +17,7 @@ class WorkflowPurpose(StrEnum):
     """Stable production purpose for a managed workflow."""
 
     DERIVED_REFERENCE = "derived_reference"
+    SHOT_OPENING = "shot_opening"
     VIDEO_GENERATION = "video_generation"
     AUDIO_GENERATION = "audio_generation"
     LIPSYNC = "lipsync"
@@ -87,6 +88,19 @@ def default_workflow_registry() -> ManagedWorkflowRegistry:
                 "view",
                 "seed",
             ),
+        )
+    )
+    registry.register(
+        ManagedWorkflow(
+            workflow_id="qwen.shot-opening.v1",
+            purpose=WorkflowPurpose.SHOT_OPENING,
+            engine=WorkflowEngine.COMFYUI,
+            model_family="qwen_image_edit_2511",
+            template_path=(
+                package_root / "workflows" / "image" / "VSCS_Qwen_Shot_Opening_Workflow_API_v1.json"
+            ),
+            production_capable=False,
+            requires=("opening_request", "canonical_references", "exact_canvas", "seed"),
         )
     )
     return registry

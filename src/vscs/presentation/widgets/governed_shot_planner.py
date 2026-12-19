@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -280,6 +280,18 @@ class GovernedShotPlannerDialog(QDialog):
         self.table.itemSelectionChanged.connect(self._update_actions)
         self.table.itemDoubleClicked.connect(lambda _item: self._edit())
         self.refresh()
+        self._hardware_timer = QTimer(self)
+        self._hardware_timer.timeout.connect(self._refresh_hardware_label)
+        self._hardware_timer.start(1000)
+        self.finished.connect(self._hardware_timer.stop)
+
+    def _refresh_hardware_label(self) -> None:
+        limit = self.service.governed_shot_limit_seconds()
+        self.hardware_label.setText(
+            f"Cinematic Shot planning: maximum governed Shot {limit}s • provider-neutral. "
+            f"{self.service.observed_hardware_label()}. "
+            "Provider direct-generation limits are enforced during Production Execution."
+        )
 
     def refresh(self) -> None:
         """Reload governed and legacy-inactive shots for this Scene."""
@@ -296,18 +308,7 @@ class GovernedShotPlannerDialog(QDialog):
             if current_ready
             else "Upstream Scene is not production-ready. Existing Shot Plans remain visible but cannot advance."
         )
-        capability = self.service.hardware_capability()
-        limit = self.service.governed_shot_limit_seconds()
-        gpu_name = str(capability.get("gpu_name") or "Unknown GPU")
-        vram_class = capability.get("vram_class_gb")
-        status = str(capability.get("validation_status") or "unknown")
-        self.hardware_label.setText(
-            f"Cinematic Shot planning: maximum governed Shot {limit}s • provider-neutral. "
-            f"Observed local hardware: {gpu_name}"
-            + (f" • {vram_class} GB class" if vram_class is not None else "")
-            + f" • {status}. Provider direct-generation limits are enforced during "
-            "Production Execution."
-        )
+        self._refresh_hardware_label()
 
         allocated = self.service.allocated_runtime_seconds(self.scene_id)
         remaining = self.service.remaining_runtime_seconds(self.scene_id)

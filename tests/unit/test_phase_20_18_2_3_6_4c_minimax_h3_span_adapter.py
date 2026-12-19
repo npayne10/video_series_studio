@@ -28,6 +28,7 @@ from vscs.infrastructure.production_execution import (
     MiniMaxH3SpanAdapterCompiler,
     MiniMaxH3SpanAdapterError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_span_adapter import (
     MINIMAX_H3_DURATION_VALIDATION_CANDIDATES_SECONDS,
     MINIMAX_H3_MAXIMUM_DIRECT_DURATION_SECONDS,
@@ -912,6 +913,7 @@ def test_h3_span_execution_serializes_deferred_reference_ids() -> None:
         semantic_label="Sandra Crawford",
     )
     execution = MiniMaxH3SpanExecution(
+        resolution=H3ResolutionPlan(1280, 720),
         span_id="SPAN-001",
         sequence_number=1,
         global_start_frame=0,
@@ -938,3 +940,472 @@ def test_h3_span_execution_serializes_deferred_reference_ids() -> None:
 
     assert payload["deferred_reference_ids"] == ["REF-SHIP"]
     assert "REF-SHIP" not in {item["reference_id"] for item in payload["reference_slots"]}
+
+
+def _new_composition_with_opening(
+    project: Path,
+    *,
+    updates: dict[str, object] | None = None,
+    omit: bool = False,
+    duplicate: bool = False,
+    boundary: dict[str, str] | None = None,
+) -> tuple[CompiledProductionPackage, Path]:
+    from PIL import Image
+
+    compiled = _compiled(project)
+    timed = _timed()
+    spans = GovernedInternalRenderSpanCompiler().compile(timed)
+    image = project / "opening.png"
+    Image.new("RGB", (1280, 720), "gray").save(image)
+    opening = {
+        "reference_id": "REF-OPENING",
+        "role": "start_frame_reference",
+        "reference_class": "shot_composite",
+        "priority": "required",
+        "source_path": image.name,
+        "width": 1280,
+        "height": 720,
+        "provider_ready": True,
+        "provider_profiles": ["production-video-16x9"],
+        "file_checksum": _sha(image),
+        "coverage": {
+            "required_features_visible": True,
+            "identity_visible": True,
+            "full_required_asset_visible": True,
+        },
+        "contains_subjects": ["CAP-CHR-001", "CAP-CHR-003"],
+        "contains_props": [],
+        "contains_environments": ["CAP-LOC-021", "CAP-PLN-002"],
+        **(updates or {}),
+    }
+    plan = _reference_plan()
+    plan["target"] = {
+        "width": 1280,
+        "height": 720,
+        "profile_id": "production-video-16x9",
+        "provider_id": "minimax-h3-ref2va",
+    }
+    references = plan["references"]
+    assert isinstance(references, list)
+    if not omit:
+        references.append(opening)
+    if duplicate:
+        references.append({**opening, "reference_id": "REF-OTHER-OPENING"})
+    activation = TimedCanonicalReferenceActivationCompiler().compile(timed, spans, plan)
+    requirements = GovernedIntroductionKeyframeRequirementCompiler().compile(spans, activation)
+    return replace(
+        compiled,
+        previous_approved_final_frame=None,
+        reference_plan=plan,
+        timed_reference_activation=activation.to_dict(),
+        introduction_keyframe_requirements=requirements.to_dict(),
+        production_authority={
+            **compiled.production_authority,
+            "continuity": boundary
+            or {
+                "shot_boundary_mode": "new_composition",
+                "inheritance_mode": "series-entry",
+            },
+        },
+    ), image
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        {"shot_boundary_mode": "new_composition", "inheritance_mode": "series-entry"},
+        {"inheritance_mode": "series-entry"},
+        {
+            "shot_boundary_mode": "new_composition",
+            "inheritance_mode": "previous-shot-closing-state",
+            "previous_shot_id": "EP-001-SCN-001-SHT-001",
+        },
+    ],
+)
+def test_new_composition_uses_reviewed_opening_not_picture_slot(tmp_path: Path, boundary) -> None:
+    compiled, image = _new_composition_with_opening(tmp_path, boundary=boundary)
+    _approve_intro(tmp_path, compiled)
+    adapter = MiniMaxH3SpanAdapterCompiler(tmp_path)
+    first = adapter.compile_execution(compiled, sequence_number=1)
+    full = adapter.compile(compiled)
+    assert full.spans[0] == first
+    assert Path(first.guide_image_path) == image
+    assert first.guide_image_sha256 == _sha(image)
+    assert first.guide_frame_idx == 0
+    assert first.guide_source_kind == "shot_opening_authority"
+    assert "REF-OPENING" not in {
+        slot.reference_id for span in full.spans for slot in span.reference_slots
+    }
+    assert "REF-JAMES" in {slot.reference_id for slot in first.reference_slots}
+    assert full.spans[1].guide_source_kind == "governed_introduction_keyframe"
+
+
+@pytest.mark.parametrize(
+    "updates,reason",
+    [
+        ({"provider_ready": False}, "provider-ready required Shot composite"),
+        ({"priority": "preferred"}, "provider-ready required Shot composite"),
+        ({"reference_class": "canonical_master"}, "provider-ready required Shot composite"),
+        ({"asset_id": "CAP-CHR-001"}, "provider-ready required Shot composite"),
+        ({"provider_profiles": ["other"]}, "not reviewed for the target profile"),
+        ({"width": 1024, "height": 1024}, "exact target dimensions"),
+        ({"coverage": {}}, "explicit reviewed coverage"),
+        ({"contains_subjects": ["CAP-CHR-001"]}, "required frame-zero assets"),
+        (
+            {"contains_subjects": ["CAP-CHR-001", "CAP-CHR-003", "CAP-CHR-005"]},
+            "future or inactive assets",
+        ),
+        ({"file_checksum": "0" * 64}, "SHA-256 differs"),
+        ({"source_path": "missing.png"}, "existing image inside"),
+    ],
+)
+def test_invalid_opening_frame_fails_closed(tmp_path: Path, updates, reason) -> None:
+    compiled, _ = _new_composition_with_opening(tmp_path, updates=updates)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match=reason):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+@pytest.mark.parametrize("omit,duplicate", [(True, False), (False, True)])
+def test_new_composition_requires_exactly_one_start_frame_even_with_legacy_path(
+    tmp_path: Path, omit: bool, duplicate: bool
+) -> None:
+    compiled, _ = _new_composition_with_opening(tmp_path, omit=omit, duplicate=duplicate)
+    compiled = replace(compiled, previous_approved_final_frame="boundaries/shot-opening.png")
+    with pytest.raises(
+        MiniMaxH3SpanAdapterError, match="exactly one approved start_frame_reference"
+    ):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+def test_continuous_shot_does_not_substitute_new_opening_reference(tmp_path: Path) -> None:
+    compiled, _ = _new_composition_with_opening(
+        tmp_path,
+        boundary={
+            "shot_boundary_mode": "continuous",
+            "previous_shot_id": "EP-001-SCN-001-SHT-001",
+        },
+    )
+    governed = _write_governed_boundary_registry(tmp_path)
+    first = MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+    assert Path(first.guide_image_path) == governed
+    governed.unlink()
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="governed Shot opening image authority"):
+        MiniMaxH3SpanAdapterCompiler(tmp_path).compile_execution(compiled, sequence_number=1)
+
+
+def test_opening_image_actual_dimensions_and_changed_bytes_are_checked(tmp_path: Path) -> None:
+    from PIL import Image
+
+    compiled, image = _new_composition_with_opening(tmp_path)
+    Image.new("RGB", (1024, 1024), "gray").save(image)
+    adapter = MiniMaxH3SpanAdapterCompiler(tmp_path)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="single 1280x720 image"):
+        adapter.compile_execution(compiled, sequence_number=1)
+    Image.new("RGB", (1280, 720), "blue").save(image)
+    with pytest.raises(MiniMaxH3SpanAdapterError, match="SHA-256 differs"):
+        adapter.compile_execution(compiled, sequence_number=1)
+
+
+@pytest.mark.parametrize("explicit_motion", [False, True])
+def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_references(
+    tmp_path: Path,
+    explicit_motion: bool,
+) -> None:
+    from PIL import Image
+
+    from vscs.application.production_execution.governed_reference_compilation import (
+        GovernedReferenceCompiler,
+    )
+    from vscs.application.provider_reference_capacity import project_provider_reference_capacity
+    from vscs.infrastructure.production_execution import (
+        MiniMaxH3ComfyUIWorkflowCompiler,
+        default_provider_policy_profile_registry,
+    )
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        MINIMAX_H3_POLICY_PROFILE_ID,
+    )
+
+    shot = "EP-001-SCN-001-SHT-001"
+    prop = "CAP-PRP-001"
+    records = []
+    for index, (size, role, ref_class) in enumerate(
+        (
+            ((1024, 1024), "prop_reference", "canonical_master"),
+            ((1024, 1024), "prop_reference", "provider_ready_derivative"),
+            ((1280, 720), "start_frame_reference", "shot_composite"),
+        )
+    ):
+        path = tmp_path / f"ref-{index}.png"
+        Image.new("RGB", size, (index * 50, 40, 40)).save(path)
+        records.append(
+            {
+                "reference_id": f"REF-{index}",
+                "role": role,
+                "reference_class": ref_class,
+                "asset_id": prop if index < 2 else None,
+                "canonical_source_id": prop if index < 2 else None,
+                "subject_type": "prop" if index < 2 else "multi_subject_scene",
+                "priority": "required",
+                "label": "Instrument inspection",
+                "provider_ready": True,
+                "provider_profiles": ["production-video-16x9"],
+                "source_path": str(path),
+                "file_checksum": _sha(path),
+                "width": size[0],
+                "height": size[1],
+                "coverage": {
+                    "required_features_visible": True,
+                    "identity_visible": True,
+                    "full_required_asset_visible": True,
+                },
+                "contains_subjects": [],
+                "contains_props": [prop] if index == 2 else [],
+                "contains_environments": [],
+            }
+        )
+    resolved = GovernedReferenceCompiler(tmp_path).compile(
+        {
+            "status": "passed",
+            "target": {
+                "width": 1280,
+                "height": 720,
+                "profile_id": "production-video-16x9",
+                "provider_id": "minimax-h3-ref2va",
+            },
+            "references": records,
+        },
+        width=1280,
+        height=720,
+        profile="production",
+    )
+    assert resolved is not None and resolved.passed
+    plan = resolved.to_dict()
+    policy = default_provider_policy_profile_registry().require(MINIMAX_H3_POLICY_PROFILE_ID)
+    plan["provider_capacity_projection"] = project_provider_reference_capacity(
+        policy, resolved.plan.references
+    ).to_dict()
+    timed = TimedAssetPresencePlan(
+        shot_id=shot,
+        frames_per_second=24,
+        frame_count=360,
+        presences=(
+            TimedAssetPresence(
+                asset_id=prop,
+                asset_kind=TimedAssetKind.PROP,
+                from_frame=0,
+                through_frame=359,
+                canonical_reference_ids=("REF-0", "REF-1"),
+            ),
+        ),
+    )
+    spans = GovernedInternalRenderSpanCompiler().compile(timed)
+    activation = TimedCanonicalReferenceActivationCompiler().compile(timed, spans, plan)
+    requirements = GovernedIntroductionKeyframeRequirementCompiler().compile(spans, activation)
+    assets = [{"asset_id": prop, "name": "Portable Diagnostic Instrument", "category": "prop"}]
+    authority = {
+        "assets": assets,
+        "continuity": {"shot_boundary_mode": "new_composition", "inheritance_mode": "series-entry"},
+    }
+    if explicit_motion:
+        # Governed source based on the operator-reviewed AP2 instrument shot.
+        authority.update(
+            {
+                "shot": {
+                    "production_objective": "Show the enclosure and front-face details during the prescribed slow approach.",
+                    "required_action": "The instrument remains stationary on the neutral grey inspection surface throughout the approach.",
+                    "shot_constraints": [
+                        "Maintain the prescribed slow advance from a three-quarter front-left viewpoint, focusing on the instrument's physical design.",
+                        "The rounded rectangular enclosure measures 220 mm high, 120 mm wide and 45 mm deep, with matte dark-grey polymer housing and a brushed aluminium front faceplate.",
+                        "Preserve the recessed rectangular screen in the upper half of the faceplate, three circular black buttons horizontally below it, and a single amber stripe across the lower front housing.",
+                        "Preserve one recessed data connector on the right-hand side; do not alter the approach solely to reveal it.",
+                    ],
+                },
+                "camera": {
+                    "movement": "push_in",
+                    "shot_size": "close_up",
+                    "angle": "high",
+                    "focal_length_mm": 65,
+                    "camera_height_m": 0.16,
+                    "composition": "Frame the complete upright instrument from a slightly elevated three-quarter front-left viewpoint matching the approved supplementary reference. Show the front face and the lateral enclosure surface on the left of the image. The right-side data connector remains naturally occluded. At frame zero, the instrument should occupy approximately 70\u201375% of the image height, with sufficient surrounding margin for the subsequent camera push-in.",
+                    "movement_notes": "Advance slowly and continuously along the initial viewing axis over approximately 15 seconds. Maintain the established front-left viewpoint without orbiting. Limit the approach distance so that the complete instrument remains visible throughout the shot, including at the closing frame.",
+                    "camera_constraints": [
+                        "Preserve the three-quarter front-left viewpoint matching the approved supplementary reference.",
+                        "Maintain the front face as the dominant visible surface.",
+                        "Keep the right-side data connector naturally occluded.",
+                        "Maintain approximately 70\u201375% subject height at frame zero.",
+                        "Keep the complete enclosure visible throughout the approach.",
+                        "Do not orbit, mirror, rotate or reorient the instrument to achieve the camera viewpoint.",
+                    ],
+                    "focus_strategy": "Maintain focus on the faceplate and enclosure; use sufficient depth of field to keep the screen recess, buttons and amber stripe legible.",
+                    "continuity_notes": "The instrument stands upright on its base on the neutral grey inspection surface and remains stationary throughout. Preserve its physical orientation. Only the camera moves. Camera height is relative to the inspection surface.",
+                },
+                "action_performance": {
+                    "opening_state": "The Portable Diagnostic Instrument stands upright on its base on the neutral grey inspection surface, with its front face vertical. It is stationary and maintains its canonical physical orientation.",
+                    "closing_state": "The camera approach concludes with the instrument still standing upright on its base, stationary on the neutral grey inspection surface, with its original physical orientation unchanged.",
+                    "temporal_narrative": "Over approximately 15 seconds, the camera slowly approaches the stationary Portable Diagnostic Instrument, which stands upright on its base on the neutral grey inspection surface. The inspection emphasizes the enclosure and front-face details. The camera approach is not altered solely to reveal the right-side connector.",
+                    "performance_direction": "Maintain an unhurried, consistent inspection pace. The instrument remains upright, stationary and supported on its base throughout. Only the camera moves.",
+                },
+                "lighting": {
+                    "lighting_intent": "naturalistic",
+                    "color_temperature_k": 5000,
+                    "key_direction": "front_side",
+                    "key_quality": "soft",
+                    "fill_level_percent": 40,
+                    "lighting_constraints": [
+                        "Do not introduce visible light sources or environmental details.",
+                        "Avoid specular glare over the screen and faceplate details.",
+                        "Preserve the matte dark-grey housing and brushed aluminium appearance.",
+                    ],
+                },
+                "environment": {
+                    "surface_state": "Neutral grey inspection surface",
+                    "environmental_motion": "No environmental motion is specified.",
+                    "environment_constraints": [
+                        "Keep the inspection surface neutral grey.",
+                        "Preserve the instrument's stationary position on the surface throughout the inspection.",
+                    ],
+                },
+            }
+        )
+    from vscs.application.production_execution.provider_prompt import (
+        ProductionProviderPromptCompiler,
+    )
+
+    source_prompt = (
+        ProductionProviderPromptCompiler().compile(authority) if explicit_motion else None
+    )
+    compiled = replace(
+        _compiled(tmp_path),
+        shot_id=shot,
+        frame_count=360,
+        previous_approved_final_frame=None,
+        production_authority=authority,
+        composition_plan=authority,
+        positive_prompt=source_prompt.positive_prompt
+        if source_prompt
+        else "Show the stationary instrument from slightly elevated front-left.",
+        negative_prompt=source_prompt.negative_prompt
+        if source_prompt
+        else "Do not redesign or crop the instrument.",
+        motion_prompt=source_prompt.motion_prompt
+        if source_prompt
+        else "Slow push-in, instrument stationary.",
+        reference_plan=plan,
+        timed_asset_presence=timed.to_dict(),
+        internal_render_spans=spans.to_dict(),
+        timed_reference_activation=activation.to_dict(),
+        introduction_keyframe_requirements=requirements.to_dict(),
+    )
+    result = MiniMaxH3SpanAdapterCompiler(tmp_path).compile(compiled)
+    assert len(result.spans) == 1
+    execution = result.spans[0]
+    assert (execution.governed_frame_count, execution.provider_frame_count) == (360, 362)
+    assert [slot.reference_id for slot in execution.reference_slots] == ["REF-0", "REF-1"]
+    assert execution.guide_image_sha256 == records[2]["file_checksum"]
+    job = MiniMaxH3ComfyUIWorkflowCompiler(
+        tmp_path,
+        comfyui_input_directory=tmp_path / "input",
+        workflow_path=Path(__file__).resolve().parents[2]
+        / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json",
+    ).compile(execution)
+    assert len(job.staged_input_names) == 3
+    if explicit_motion:
+        from vscs.infrastructure.production_execution.h3_motion_contract import MOTION_RULE
+
+        actual_prompt = job.workflow["138"]["inputs"]["value"]
+        assert MOTION_RULE in execution.prompt_validated_rules
+        assert "One continuous uninterrupted shot" in actual_prompt
+        assert "Keep the complete enclosure visible throughout the approach" in actual_prompt
+        assert "Keep the right-side data connector naturally occluded" in actual_prompt
+        assert "Advance slowly and continuously along the initial viewing axis" in actual_prompt
+        assert "70\u201375% subject height at frame zero" in actual_prompt
+        assert "220 mm high, 120 mm wide and 45 mm deep" in actual_prompt
+        assert "fixed 65 mm focal length" in actual_prompt
+        assert "Opening camera height is 0.16 m" in actual_prompt
+        assert "Use camera travel, not a zoom" in actual_prompt
+        assert "not alternative shots or target viewpoints" in actual_prompt
+        assert "original physical orientation unchanged" in actual_prompt
+        assert "No cuts" in actual_prompt or "no cuts" in actual_prompt
+        assert "close up high" not in actual_prompt
+        assert job.workflow["136"]["inputs"]["length"] == 362
+        assert job.workflow["144"]["inputs"]["frame_idx"] == 0
+        assert result == MiniMaxH3SpanAdapterCompiler(tmp_path).compile(compiled)
+        from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
+            MiniMaxH3AutomatedExecutionError,
+            _motion_review_text,
+        )
+
+        review = _motion_review_text(compiled, result, [job])
+        assert actual_prompt in review
+        assert execution.guide_image_sha256 in review
+        assert execution.reference_slot_fingerprint in review
+        assert "360/362" in review
+        tampered = replace(
+            job, workflow={**job.workflow, "138": {"inputs": {"value": "wrong viewpoint"}}}
+        )
+        with pytest.raises(MiniMaxH3AutomatedExecutionError, match="actual workflow prompt"):
+            _motion_review_text(compiled, result, [tampered])
+        wrong_route = replace(
+            job, workflow={**job.workflow, "136": {"inputs": {"prompt": ["999", 0]}}}
+        )
+        with pytest.raises(MiniMaxH3AutomatedExecutionError, match="actual workflow prompt"):
+            _motion_review_text(compiled, result, [wrong_route])
+
+        from vscs.application.production_execution.provider_prompt_validation import (
+            ProviderPromptValidationError,
+        )
+        from vscs.application.production_execution.provider_span_governance import (
+            ProviderSpanGovernanceCompiler,
+        )
+        from vscs.infrastructure.production_execution.h3_motion_contract import (
+            compile_h3_motion_contract,
+        )
+        from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+            MiniMaxH3PromptMetadataValidator,
+        )
+
+        governance = ProviderSpanGovernanceCompiler().compile(compiled).spans[0]
+        contract = compile_h3_motion_contract(compiled, governance, execution.reference_slots)
+        assert contract is not None
+        with pytest.raises(ProviderPromptValidationError, match="H3-009"):
+            MiniMaxH3PromptMetadataValidator().validate(
+                governance=governance,
+                policy=replace(contract, motion_prompt="Different trajectory."),
+                reference_slots=execution.reference_slots,
+                provider_frame_count=362,
+                guide_frame_idx=0,
+                guide_semantics="frame_state_anchor",
+                temporal_asset_gate=False,
+                expected_motion_contract=contract,
+            )
+        assert (
+            compile_h3_motion_contract(
+                replace(
+                    compiled,
+                    production_authority={
+                        **authority,
+                        "assets": [*assets, {"asset_id": "CAP-CHR-UNAVAILABLE"}],
+                    },
+                ),
+                governance,
+                execution.reference_slots,
+            )
+            is None
+        )
+        # Missing movement notes must block, not silently fallback to vague prose.
+        changed = {**authority, "camera": {**authority["camera"], "movement_notes": ""}}
+        with pytest.raises(
+            MiniMaxH3SpanAdapterError, match="reviewed camera composition and movement notes"
+        ):
+            MiniMaxH3SpanAdapterCompiler(tmp_path).compile(
+                replace(compiled, production_authority=changed)
+            )
+        changed["camera"]["movement_notes"] = "The camera remains locked in place."
+        with pytest.raises(MiniMaxH3SpanAdapterError, match="conflicts"):
+            MiniMaxH3SpanAdapterCompiler(tmp_path).compile(
+                replace(compiled, production_authority=changed)
+            )
+
+    assert job.workflow["145"]["inputs"]["image"] == job.staged_input_names[2]
+    assert job.workflow["144"]["inputs"]["frame_idx"] == 0
+    assert job.workflow["136"]["inputs"]["ref_image_size"] == "match"

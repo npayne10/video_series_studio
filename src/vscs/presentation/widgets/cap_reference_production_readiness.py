@@ -7,11 +7,79 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QLabel,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from vscs.application.pre import PREError, ProductionReadinessEngine
 from vscs.domain.caps import CanonicalReferenceType
 from vscs.presentation.widgets import cap_manager
+
+
+class ProductionReadinessReportDialog(QDialog):
+    """Resizable, copyable PRE report with all evaluation evidence visible."""
+
+    def __init__(
+        self,
+        reference_title: str,
+        decision: str,
+        score: int,
+        canon_risk: str,
+        readiness_state: str,
+        details: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("productionReadinessReportDialog")
+        self.setWindowTitle("Production Readiness Evaluation")
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.setMinimumSize(560, 400)
+        self.setSizeGripEnabled(True)
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            self.resize(min(900, available.width()), min(650, available.height()))
+        else:
+            self.resize(900, 650)
+
+        summary = QLabel(
+            f"{reference_title}: {decision.upper()} ({score}/100 production readiness)"
+        )
+        summary.setObjectName("productionReadinessReportSummary")
+        summary.setWordWrap(True)
+        risk = QLabel(f"Canon risk: {canon_risk.upper()} · State: {readiness_state}")
+        risk.setWordWrap(True)
+        self.report_text = QPlainTextEdit()
+        self.report_text.setObjectName("productionReadinessReportText")
+        self.report_text.setReadOnly(True)
+        self.report_text.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.report_text.setPlainText(details)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.copy_button = buttons.addButton("Copy Report", QDialogButtonBox.ButtonRole.ActionRole)
+        self.copy_button.setObjectName("copyProductionReadinessReport")
+        self.copy_button.clicked.connect(self.copy_report)
+        buttons.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(summary)
+        layout.addWidget(risk)
+        layout.addWidget(self.report_text, 1)
+        layout.addWidget(buttons)
+
+    def copy_report(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self.report_text.toPlainText())
 
 
 def _evaluate_production_readiness(dialog: Any) -> None:
@@ -98,23 +166,15 @@ def _evaluate_production_readiness(dialog: Any) -> None:
         f"History report\n{history_path.relative_to(project_root)}"
     )
 
-    box = QMessageBox(dialog)
-    box.setWindowTitle("Production Readiness Evaluation")
-    box.setIcon(
-        QMessageBox.Icon.Information
-        if report.decision.value == "pass"
-        else QMessageBox.Icon.Warning
-    )
-    box.setText(
-        f"{reference.title}: {report.decision.value.upper()} "
-        f"({report.overall_score}/100 production readiness)"
-    )
-    box.setInformativeText(
-        f"Canon risk: {report.canon_risk.value.upper()} · "
-        f"State: {report.readiness_state.value.replace('_', ' ').title()}"
-    )
-    box.setDetailedText(details)
-    box.exec()
+    ProductionReadinessReportDialog(
+        reference_title=reference.title,
+        decision=report.decision.value,
+        score=report.overall_score,
+        canon_risk=report.canon_risk.value,
+        readiness_state=report.readiness_state.value.replace("_", " ").title(),
+        details=details,
+        parent=dialog,
+    ).exec()
 
 
 def _update_button(dialog: Any) -> None:

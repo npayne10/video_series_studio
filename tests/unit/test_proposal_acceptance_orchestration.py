@@ -12,6 +12,7 @@ from vscs.application.automation import (
     ProposalAcceptanceService,
     ProposalAutoCompilationOrchestrator,
 )
+from vscs.application.automation.accepted_proposal_integration import accepted_current_proposal
 from vscs.application.projects import ProjectService
 from vscs.application.shots import ShotPlanningService
 from vscs.application.story import (
@@ -222,3 +223,42 @@ def test_auto_compilation_blocks_sixty_second_shot_without_ready_promotion(
     assert episodes.plan("EP-001").status is EpisodePlanStatus.READY
     assert scenes.plan("EP-001-SCN-001").status is ScenePlanStatus.READY
     assert shots.plan("EP-001-SCN-001-SHT-001").status is ShotPlanStatus.DRAFT
+
+
+def test_compilation_map_resolves_all_accepted_specialist_proposals(tmp_path: Path) -> None:
+    store, acceptance, orchestrator, _episodes, _scenes, _shots = _services(tmp_path)
+    _save_structure(store)
+    source_target = "EP-001-SC-001-SHT-001"
+    governed_target = "EP-001-SCN-001-SHT-001"
+    specialist_types = (
+        AutomationProposalType.ACTION_PERFORMANCE,
+        AutomationProposalType.CAMERA,
+        AutomationProposalType.LIGHTING,
+        AutomationProposalType.ENVIRONMENT,
+        AutomationProposalType.CONTINUITY,
+    )
+    for kind in specialist_types:
+        store.save(
+            AutomationProposal(
+                proposal_id=f"AUT-{kind.value.upper()}-1",
+                proposal_type=kind,
+                target_id=source_target,
+                payload={},
+                provenance=_provenance(),
+            )
+        )
+    acceptance.accept_eligible_current(
+        story_id="STORY-001", source_revision="rev-1", reviewed_by="Neill"
+    )
+    report = orchestrator.compile_current(
+        story_id="STORY-001", source_revision="rev-1", compiled_by="Neill"
+    )
+    assert report.authority_map[source_target] == governed_target
+    assert report.blocked_proposals == 0
+    assert report.deferred_proposals == 5
+    for kind in specialist_types:
+        selected = accepted_current_proposal(kind, governed_target)
+        assert selected is not None
+        assert selected.proposal_id == f"AUT-{kind.value.upper()}-1"
+        assert selected.target_id == source_target
+        assert accepted_current_proposal(kind, source_target) is None

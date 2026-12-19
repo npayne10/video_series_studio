@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -44,6 +45,7 @@ from vscs.application.governed_reference_suitability_authoring import (
     SuitabilityReferenceReview,
     SuitabilityReviewTarget,
 )
+from vscs.application.production_execution.shot_opening_approval import is_generated_opening_path
 from vscs.application.production_package import ProductionPackage
 
 
@@ -76,6 +78,7 @@ class _ReferenceState:
     contains_environments: str
     review_note: str
     custom: bool = False
+    reviewed_by: str = ""
 
 
 class GovernedReferenceSuitabilityReviewDialog(QDialog):
@@ -110,14 +113,14 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             self,
         )
         root.addWidget(heading)
-        notice = QLabel(
+        self.notice = QLabel(
             "Review provider suitability explicitly. Canonical approval alone does not make a "
             "reference provider-ready. This workspace authors suitability authority only; it "
             "does not submit provider execution.",
             self,
         )
-        notice.setWordWrap(True)
-        root.addWidget(notice)
+        self.notice.setWordWrap(True)
+        root.addWidget(self.notice)
 
         target_group = QGroupBox("Target profile", self)
         target_layout = QHBoxLayout(target_group)
@@ -134,6 +137,11 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self.aspect_tolerance.setRange(0.001, 0.200)
         self.aspect_tolerance.setSingleStep(0.005)
         self.aspect_tolerance.setValue(0.03)
+        self.aspect_tolerance.setToolTip(
+            "Applies where the selected provider requires matching aspect ratios. "
+            "MiniMax H3 permits independently sized supporting canonical pictures; "
+            "frame anchors always require exact target dimensions."
+        )
         for label, widget in (
             ("Width", self.target_width),
             ("Height", self.target_height),
@@ -171,8 +179,14 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         list_layout.addWidget(self.table, 1)
         candidate_actions = QHBoxLayout()
         self.add_helper_button = QPushButton("Add Composition / Helper Reference…", list_panel)
+        self.add_opening_frame_button = QPushButton("Add Opening Frame…", list_panel)
+        self.add_opening_frame_button.setToolTip(
+            "Select a Shot-specific frame-zero image for a new composition. "
+            "Review it explicitly; canonical supporting pictures remain separate."
+        )
         self.remove_helper_button = QPushButton("Remove Added Reference", list_panel)
         candidate_actions.addWidget(self.add_helper_button)
+        candidate_actions.addWidget(self.add_opening_frame_button)
         candidate_actions.addWidget(self.remove_helper_button)
         candidate_actions.addStretch(1)
         list_layout.addLayout(candidate_actions)
@@ -260,6 +274,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self.table.currentCellChanged.connect(self._selection_changed)
         self.table.itemChanged.connect(self._table_item_changed)
         self.add_helper_button.clicked.connect(self._add_helper)
+        self.add_opening_frame_button.clicked.connect(self._add_opening_frame)
         self.remove_helper_button.clicked.connect(self._remove_helper)
         self.save_button.clicked.connect(self._save_review)
         self.approve_button.clicked.connect(self._approve)
@@ -363,6 +378,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     asset_id=candidate.asset_id,
                     source_path=candidate.source_path,
                     role=role,
+                    supplementary=candidate.supplementary,
                 ),
                 label=candidate.label,
                 role=role,
@@ -398,6 +414,12 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         source_path = str(value.get("source_path") or "")
         actual_width, actual_height = self._image_dimensions(source_path)
         role = self._enum_value(ReferenceRole, value.get("role"), ReferenceRole.BACKGROUND_IDENTITY)
+        checksum = self._file_checksum_display(source_path, "")
+        stale_opening = role is ReferenceRole.START_FRAME_REFERENCE and (
+            not checksum
+            or checksum != value.get("file_checksum")
+            or (actual_width, actual_height) != (value.get("width"), value.get("height"))
+        )
         return _ReferenceState(
             included=True,
             asset_id=(str(value.get("asset_id") or "").strip().upper() or None),
@@ -425,21 +447,22 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             ),
             width=actual_width or self._positive_int(value.get("width"), 0),
             height=actual_height or self._positive_int(value.get("height"), 0),
-            checksum=self._file_checksum_display(
-                source_path, str(value.get("file_checksum") or "")
-            ),
-            provider_ready=value.get("provider_ready") is True,
+            checksum=checksum or str(value.get("file_checksum") or ""),
+            provider_ready=value.get("provider_ready") is True and not stale_opening,
             provider_profiles=self._join_values(value.get("provider_profiles")),
             framing_type=str(coverage.get("framing_type") or "unknown"),
             coverage=str(coverage.get("coverage") or "unknown"),
-            required_features_visible=coverage.get("required_features_visible") is True,
-            identity_visible=coverage.get("identity_visible") is True,
-            full_required_asset_visible=coverage.get("full_required_asset_visible") is True,
+            required_features_visible=coverage.get("required_features_visible") is True
+            and not stale_opening,
+            identity_visible=coverage.get("identity_visible") is True and not stale_opening,
+            full_required_asset_visible=coverage.get("full_required_asset_visible") is True
+            and not stale_opening,
             contains_subjects=self._join_values(value.get("contains_subjects")),
             contains_props=self._join_values(value.get("contains_props")),
             contains_environments=self._join_values(value.get("contains_environments")),
             review_note=str(value.get("review_note") or ""),
             custom=custom,
+            reviewed_by=str(value.get("reviewed_by") or "") if not stale_opening else "",
         )
 
     def _populate_table(self) -> None:
@@ -551,20 +574,40 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             self.table.blockSignals(False)
 
     def _add_helper(self) -> None:
+        self._add_custom_reference(ReferenceRole.SCENE_COMPOSITION_ANCHOR)
+
+    def _add_opening_frame(self) -> None:
+        self._add_custom_reference(ReferenceRole.START_FRAME_REFERENCE)
+
+    def _add_custom_reference(self, role: ReferenceRole) -> None:
+        is_opening = role is ReferenceRole.START_FRAME_REFERENCE
         path_text, _filter = QFileDialog.getOpenFileName(
             self,
-            "Select reviewed composition/helper reference",
+            "Select Shot opening frame"
+            if is_opening
+            else "Select reviewed composition/helper reference",
             str(self.authoring.project_directory),
             "Images (*.png *.jpg *.jpeg *.webp);;All files (*)",
         )
         if not path_text:
             return
+        self._add_custom_reference_path(role, path_text)
+
+    def _add_custom_reference_path(self, role: ReferenceRole, path_text: str) -> None:
+        is_opening = role is ReferenceRole.START_FRAME_REFERENCE
+        for row, state in enumerate(self._states):
+            if (
+                Path(state.source_path).resolve() == Path(path_text).resolve()
+                and state.role is role
+            ):
+                self.table.selectRow(row)
+                self._load_editor(row)
+                return
         width, height = self._image_dimensions(path_text)
-        role = ReferenceRole.SCENE_COMPOSITION_ANCHOR
         state = _ReferenceState(
             included=True,
             asset_id=None,
-            semantic_role="Composition / helper",
+            semantic_role="Shot opening frame" if is_opening else "Composition / helper",
             category="multi_subject_scene",
             source_path=str(Path(path_text).resolve(strict=False)),
             canonical_source_id=None,
@@ -573,7 +616,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                 source_path=path_text,
                 role=role,
             ),
-            label=f"Shot composition — {self.package.shot_id}",
+            label=f"{'Shot opening frame' if is_opening else 'Shot composition'} — {self.package.shot_id}",
             role=role,
             reference_class=ReferenceClass.SHOT_COMPOSITE,
             subject_type=ReferenceSubjectType.MULTI_SUBJECT_SCENE,
@@ -619,6 +662,9 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         self._update_action_state()
 
     def _save_review(self) -> None:
+        for state in self._states:
+            if is_generated_opening_path(state.source_path):
+                state.reviewed_by = ""
         try:
             path = self.authoring.save_review(
                 self.package,
@@ -635,6 +681,22 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
         )
 
     def _approve(self) -> None:
+        generated = [
+            state
+            for state in self._states
+            if state.included and is_generated_opening_path(state.source_path)
+        ]
+        if generated:
+            reviewer, confirmed = QInputDialog.getText(
+                self,
+                "Approve generated opening frame",
+                "Enter your name to approve the exact reviewed opening composition. "
+                "Confirm its visual identity, frame-zero assets, composition and coverage.",
+            )
+            if not confirmed or not reviewer.strip():
+                return
+            for state in generated:
+                state.reviewed_by = reviewer.strip()
         try:
             plan = self.authoring.approve_and_resolve(
                 self.package,
@@ -657,7 +719,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
             "Governed Reference Suitability Review",
             "Provider-ready suitability authority passed and the governed ReferencePlan was "
             f"persisted for {self.package.shot_id}.\n\nStatus: {plan.get('status', 'passed')}\n"
-            "No provider execution occurred.",
+            "No provider execution occurred during this approval.",
         )
         self.accept()
 
@@ -699,6 +761,10 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     contains_props=self._split_values(state.contains_props),
                     contains_environments=self._split_values(state.contains_environments),
                     review_note=state.review_note,
+                    reviewed_by=state.reviewed_by,
+                    expected_file_checksum=state.checksum
+                    if state.role is ReferenceRole.START_FRAME_REFERENCE
+                    else None,
                 )
             )
         return tuple(reviews)

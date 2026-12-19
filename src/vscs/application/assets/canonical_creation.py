@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from vscs.application.assets.service import AssetError, AssetService
 from vscs.application.caps.reference_library import ReferenceLibraryError, ReferenceLibraryService
@@ -18,7 +21,9 @@ from vscs.domain.caps import (
     CanonicalReferenceCreate,
     CanonicalReferenceFamily,
     CanonicalReferenceLifecycle,
+    CanonicalReferenceOrigin,
     CanonicalReferenceRole,
+    CanonicalReferenceStatus,
     CanonicalReferenceType,
     CAPCreate,
     CAPStatus,
@@ -54,6 +59,26 @@ class CanonicalAssetCreationService:
         self.caps = caps
         self.references = references
         self.library = library
+
+    def active_master_lifecycle(self, asset_id: str) -> CanonicalReferenceLifecycle | None:
+        """An Asset file path alone is never proof of MASTER governance."""
+        for entry in self.library.list_for_cap(asset_id):
+            if (
+                entry.family is not CanonicalReferenceFamily.MASTER
+                or entry.lifecycle is CanonicalReferenceLifecycle.ARCHIVED
+            ):
+                continue
+            reference = self.references.get(entry.reference_record_id)
+            if entry.lifecycle is CanonicalReferenceLifecycle.LOCKED and (
+                reference.status is not CanonicalReferenceStatus.APPROVED
+                or not reference.locked
+                or reference.role is not CanonicalReferenceRole.PRIMARY
+            ):
+                # Historical gallery actions could unlock the legacy row without
+                # changing the production library. Do not claim a verified lock.
+                return None
+            return entry.lifecycle
+        return None
 
     def create(
         self,
@@ -181,6 +206,159 @@ class CanonicalAssetCreationService:
             ValueError,
         ) as exc:
             raise CanonicalAssetCreationError(str(exc)) from exc
+
+    def register_requalified_local_master(
+        self, asset_id: str, candidate_path: Path, *, reviewer: str, rationale: str
+    ) -> CanonicalAssetCreationResult:
+        """Register an independently accepted requalified image with honest provenance."""
+        reviewer, rationale = reviewer.strip(), rationale.strip()
+        if not reviewer or len(rationale) < 15:
+            raise CanonicalAssetCreationError(
+                "Reviewer and specific acceptance rationale (15+ characters) required"
+            )
+        relative = self._validate_master(candidate_path)
+        project = self.assets.projects.project_directory
+        assert project is not None
+        absolute = (project / relative).resolve(strict=True)
+        cap = self.caps.get(asset_id)
+        if cap.status is not CAPStatus.DRAFT:
+            raise CanonicalAssetCreationError(
+                "Only a Draft CAP may register a requalified local MASTER"
+            )
+        if self.active_master_lifecycle(asset_id) is not None:
+            raise CanonicalAssetCreationError(
+                "An active MASTER exists; use the governed revision workflow"
+            )
+        expected = Path("Canonical Assets") / asset_id / "Images" / "Visual Candidates"
+        if relative.parent != expected or relative.suffix.lower() != ".png":
+            raise CanonicalAssetCreationError("Select a managed requalified Visual Candidate PNG")
+        candidates = [
+            ref
+            for ref in self.references.list_for_cap(asset_id)
+            if ref.file_path == relative
+            and ref.role is CanonicalReferenceRole.SUPPLEMENTARY
+            and ref.status is CanonicalReferenceStatus.CANDIDATE
+            and not ref.locked
+        ]
+        if len(candidates) != 1:
+            raise CanonicalAssetCreationError("Selected image is not an active governed Candidate")
+        candidate = candidates[0]
+        digest = hashlib.sha256(absolute.read_bytes()).hexdigest()
+        manifest_path = (
+            project
+            / "Canonical Assets"
+            / asset_id
+            / ".metadata"
+            / "visual"
+            / f"{relative.stem}.json"
+        )
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise CanonicalAssetCreationError(
+                "Requalification manifest is missing or invalid"
+            ) from exc
+        lineage = manifest.get("requalification")
+        if (
+            manifest.get("asset_id") != asset_id
+            or manifest.get("governance") != "non-authoritative_candidate_not_MASTER"
+            or manifest.get("image_sha256") != digest
+            or manifest.get("prompt") != candidate.description
+            or not isinstance(lineage, dict)
+            or lineage.get("no_image_generation") is not True
+            or lineage.get("not_canonical_approval") is not True
+            or lineage.get("source_image_sha256") != digest
+        ):
+            raise CanonicalAssetCreationError(
+                "Candidate provenance is not a valid offline requalification"
+            )
+        from vscs.application.caps.visual_identity_preparation import prepare_visual_identity
+
+        current = prepare_visual_identity(cap, ())
+        if (
+            not current.ready_for_master_candidate
+            or manifest.get("specification_fingerprint") != current.specification_fingerprint
+            or manifest.get("review_fingerprint") != current.review_fingerprint
+        ):
+            raise CanonicalAssetCreationError("Reviewed CAP changed; requalify and evaluate again")
+        evaluation_dir = project / "Canonical Assets" / asset_id / ".metadata" / "evaluation"
+        reports = list(evaluation_dir.glob(f"{relative.stem}.*.candidate_quality.json"))
+        valid_reports = []
+        for report_path in reports:
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if (
+                report.get("reference_id") == candidate.id
+                and report.get("image_sha256") == digest
+                and report.get("specification_fingerprint") == current.specification_fingerprint
+                and report.get("review_fingerprint") == current.review_fingerprint
+                and report.get("evaluation_type") == "vscs_cap_visual_candidate_quality"
+            ):
+                valid_reports.append(report_path)
+        if not valid_reports:
+            raise CanonicalAssetCreationError(
+                "Run fresh Visual Candidate Quality Review before MASTER acceptance"
+            )
+        asset = self.assets.get(asset_id)
+        evidence = sorted(valid_reports)[-1].relative_to(project)
+        master_directory = project / "Canonical Assets" / asset_id / "Images" / "MASTER"
+        master_relative = (
+            Path("Canonical Assets")
+            / asset_id
+            / "Images"
+            / "MASTER"
+            / f"{asset_id}_local_master_{uuid4().hex}.png"
+        )
+        master_path = project / master_relative
+        note = (
+            f"Human-approved local MASTER; reviewer: {reviewer}; rationale: {rationale}; "
+            f"requalified candidate #{candidate.id}; image SHA256 {digest}; "
+            f"manifest {manifest_path.relative_to(project)}; quality evidence {evidence}; "
+            "no new image generation; not ChatGPT-authored."
+        )
+        reference_id: int | None = None
+        try:
+            master_directory.mkdir(parents=True, exist_ok=True)
+            master_path.write_bytes(absolute.read_bytes())
+            if hashlib.sha256(master_path.read_bytes()).hexdigest() != digest:
+                raise CanonicalAssetCreationError("MASTER copy verification failed")
+            reference = self.references.create(
+                asset_id,
+                CanonicalReferenceCreate(
+                    cap_id=cap.id,
+                    reference_type=CanonicalReferenceType.IMAGE,
+                    role=CanonicalReferenceRole.PRIMARY,
+                    title=f"{asset.name} — human-approved local MASTER",
+                    file_path=master_relative,
+                    description="Human-approved local MASTER from requalified Candidate (not ChatGPT-authored)",
+                    notes=note,
+                    version="1.0",
+                ),
+            )
+            reference_id = reference.id
+            self.library.register_master(
+                asset_id,
+                reference_id,
+                actor=reviewer,
+                note=note,
+                origin=CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER,
+            )
+            self.library.approve(reference_id, reviewer, note=note)
+            entry = self.library.lock(reference_id, actor=reviewer, note=note)
+            updated = self.assets.update(asset_id, AssetUpdate(file_path=master_relative))
+        except Exception as exc:
+            if reference_id is not None:
+                with suppress(Exception):
+                    self.references.unlock(reference_id)
+                with suppress(Exception):
+                    self.references.delete(reference_id)
+            master_path.unlink(missing_ok=True)
+            raise CanonicalAssetCreationError(str(exc)) from exc
+        return CanonicalAssetCreationResult(
+            updated, asset_id, reference_id, entry.reference_id, entry.lifecycle
+        )
 
     def _register_locked_master(
         self,

@@ -31,7 +31,7 @@ def test_master_entry_requires_chatgpt_origin_and_no_parent() -> None:
     assert master.parent_reference_id is None
     assert master.lifecycle is CanonicalReferenceLifecycle.CANDIDATE
 
-    with pytest.raises(ValidationError, match="originate from ChatGPT"):
+    with pytest.raises(ValidationError, match="approved ChatGPT or local provenance"):
         ReferenceLibraryEntry(
             reference_record_id=2,
             asset_id="CAP-SHP-004",
@@ -41,6 +41,15 @@ def test_master_entry_requires_chatgpt_origin_and_no_parent() -> None:
             origin=CanonicalReferenceOrigin.VSCS_DERIVED,
             parent_reference_id="CAP-SHP-004-REF-0001",
         )
+
+
+def test_master_entry_accepts_explicit_human_approved_local_origin() -> None:
+    local = _master().model_copy(
+        update={"origin": CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER}
+    )
+    assert ReferenceLibraryEntry.model_validate(local.model_dump()).origin is (
+        CanonicalReferenceOrigin.HUMAN_APPROVED_LOCAL_MASTER
+    )
 
 
 def test_vscs_derived_entry_requires_parent_master_identity() -> None:

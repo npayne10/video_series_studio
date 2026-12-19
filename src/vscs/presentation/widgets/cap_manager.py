@@ -536,6 +536,19 @@ class CAPManagerWidget(QWidget):
         item = self.table.item(row, 0)
         return None if item is None else str(item.data(Qt.ItemDataRole.UserRole))
 
+    def open_profile(self, asset_id: str) -> bool:
+        """Select and open the requested CAP, independent of filters or prior selection."""
+        self.search_input.clear()
+        self.status_filter.setCurrentIndex(0)
+        self.refresh()
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                self.table.selectRow(row)
+                self._edit()
+                return True
+        return False
+
     def _generate(self) -> None:
         if self.generator is None:
             QMessageBox.information(self, "CAP Generator", "No CAP generator is configured.")

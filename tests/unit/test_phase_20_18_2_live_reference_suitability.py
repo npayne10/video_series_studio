@@ -275,3 +275,140 @@ def test_live_upd_create_persists_and_embeds_passing_reference_plan(
     plan = draft.description_value()["reference_plan"]
     assert plan["status"] == "passed"
     assert plan["references"][0]["role"] == "primary_identity"
+
+
+def test_ap2_h3_square_master_and_supplementary_persist_and_compile(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from PIL import Image
+
+    from vscs.application.acpp.reference_roles import (
+        ReferenceClass,
+        ReferencePriority,
+        ReferenceRole,
+        ReferenceSubjectType,
+    )
+    from vscs.application.governed_reference_suitability_authoring import (
+        SuitabilityReferenceReview,
+        SuitabilityReviewTarget,
+    )
+    from vscs.application.governed_reference_suitability_review import (
+        GovernedReferenceSuitabilityReviewService,
+    )
+    from vscs.application.production_execution.governed_reference_compilation import (
+        GovernedReferenceCompilationError,
+        GovernedReferenceCompiler,
+    )
+    from vscs.application.production_execution.package_compilation import (
+        ProductionPackageCompilationError,
+        ProductionPackageCompilerService,
+    )
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        default_provider_policy_profile_registry,
+    )
+
+    master = tmp_path / "master.png"
+    supplementary = tmp_path / "front-left.png"
+    Image.new("RGB", (1024, 1024), "grey").save(master)
+    Image.new("RGB", (1024, 1024), "blue").save(supplementary)
+    package = replace(
+        _package(),
+        assets=(
+            {
+                "production": {
+                    "asset_id": "CAP-PRP-001",
+                    "category": "prop",
+                    "canonical_reference": str(master),
+                    "role": "Required prop",
+                }
+            },
+        ),
+        references=({"asset_id": "CAP-PRP-001", "canonical_reference": str(master)},),
+    )
+    first = SuitabilityReferenceReview(
+        reference_id="LIVE-MASTER-CAP-PRP-001",
+        asset_id="CAP-PRP-001",
+        role=ReferenceRole.PROP_REFERENCE,
+        reference_class=ReferenceClass.CANONICAL_MASTER,
+        subject_type=ReferenceSubjectType.PROP,
+        priority=ReferencePriority.REQUIRED,
+        source_path=str(master),
+        canonical_source_id="CAP-PRP-001",
+        label="Diagnostic instrument",
+        width=1024,
+        height=1024,
+        provider_ready=True,
+        provider_profiles=("production-video-16x9",),
+        framing_type="full_asset",
+        coverage="full_required_asset",
+        required_features_visible=True,
+        identity_visible=True,
+        full_required_asset_visible=True,
+    )
+    second = replace(
+        first,
+        reference_id="LIVE-SUPPLEMENTARY-CAP-PRP-001",
+        reference_class=ReferenceClass.PROVIDER_READY_DERIVATIVE,
+        source_path=str(supplementary),
+        priority=ReferencePriority.PREFERRED,
+    )
+    projects = _Projects(tmp_path)
+    registry = default_provider_policy_profile_registry()
+    review = GovernedReferenceSuitabilityReviewService(
+        projects,
+        provider_policies=registry,  # type: ignore[arg-type]
+    )
+    before = master.read_bytes(), supplementary.read_bytes()
+    plan = review.approve_and_resolve(
+        package,
+        target=SuitabilityReviewTarget(provider_id="minimax-h3-ref2va"),
+        references=(first, second),
+    )
+    service = GovernedReferenceSuitabilityService(projects)  # type: ignore[arg-type]
+    assert plan["status"] == "passed"
+    assert plan["target"]["provider_id"] == "minimax-h3-ref2va"
+    assert len(plan["references"]) == 2
+    assert plan["provider_capacity_projection"]["selected_reference_ids"] == [
+        first.reference_id,
+        second.reference_id,
+    ]
+    assert service.store.reference_plan_for_shot(package.shot_id) == plan
+    assert service.ensure_for_package(package) == plan
+    compiler = GovernedReferenceCompiler(tmp_path)
+    result = compiler.compile(plan, width=1280, height=720, profile="production")
+    assert result is not None and result.passed
+    assert [(ref.width, ref.height) for ref in result.plan.references] == [(1024, 1024)] * 2
+    compiled = result.to_dict()
+    ProductionPackageCompilerService._preserve_reviewed_provider_capacity(
+        plan, result.plan.references, compiled
+    )
+    assert compiled["provider_capacity_projection"] == plan["provider_capacity_projection"]
+    assert (master.read_bytes(), supplementary.read_bytes()) == before
+
+    # Switching provider does not inherit H3's permission or capacity projection.
+    ltx_plan = dict(plan, target=dict(plan["target"], provider_id="ltx-2.5"))
+    with pytest.raises(GovernedReferenceCompilationError, match="REFERENCE_ASPECT_MISMATCH"):
+        compiler.compile(ltx_plan, width=1280, height=720, profile="production")
+    with pytest.raises(ProductionPackageCompilationError, match="different provider"):
+        ProductionPackageCompilerService._preserve_reviewed_provider_capacity(
+            ltx_plan, result.plan.references, {}
+        )
+
+    path = service.suitability_file(package.shot_id)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["provider_capacity_projection"]["provider_profile_fingerprint"] = "stale"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(GovernedReferenceSuitabilityError, match="projection is stale"):
+        service.ensure_for_package(package)
+    review.save_review(
+        package,
+        target=SuitabilityReviewTarget(provider_id="minimax-h3-ref2va"),
+        references=(first, second),
+    )
+
+    # Changed reference bytes must not be silently refreshed under the new capability.
+    Image.new("RGB", (1024, 1024), "green").save(master)
+    with pytest.raises(GovernedReferenceCompilationError, match="REFERENCE_REVIEW_STALE"):
+        compiler.compile(plan, width=1280, height=720, profile="production")
+    with pytest.raises(GovernedReferenceSuitabilityError, match="file checksum"):
+        service.ensure_for_package(package)
