@@ -57,6 +57,7 @@ def _ready_service(tmp_path: Path):
         job_id="ISOLATED-READY-SPAN",
         prompt_fingerprint="isolated-prompt",
         reference_slot_fingerprint="isolated-refs",
+        guide_image_sha256="test-governed-guide-sha",
         prompt_validation_fingerprint="isolated-prompt-validation",
         prompt_validated_rules=("H3-007-camera-instructions-consistent",),
     )

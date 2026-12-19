@@ -46,6 +46,7 @@ class H3QualificationPreparation:
     input_directory: Path
     output_directory: Path
     phrase: str
+    predecessor: str = ""
 
     def label(self) -> str:
         report = self.report
@@ -67,9 +68,10 @@ class H3QualificationPreparation:
             f"Input: {self.input_directory}\nOutput: {self.output_directory}\n"
             f"{self.hardware.label()}\n\n"
             "One controlled real GPU attempt only. Duration, native workload, reference "
-            "authority, prompt, models and opening are unchanged. Memory fit is unverified; "
+            "authority, models and opening are unchanged. Memory fit is unverified; "
             "failure may leave an active or ambiguous provider job. No automatic retry, "
             "media approval, selection or task completion."
+            + (f"\n\nCorrective predecessor:\n{self.predecessor}" if self.predecessor else "")
             + (f"\n\n{report.motion_review}" if report.motion_review else "")
         )
 
@@ -175,7 +177,7 @@ class H3ControlledQualificationService:
         self.backend = backend
         self._pending: H3QualificationPreparation | None = None
 
-    def _task(self, task_id: str) -> ProductionTask:
+    def _ready_task(self, task_id: str) -> ProductionTask:
         task = self.backend.tasks.get(task_id)
         if (
             task is None
@@ -183,6 +185,10 @@ class H3ControlledQualificationService:
             or task.task_type is not ProductionTaskType.VIDEO_GENERATION
         ):
             raise ProductionExecutionError("Select a current READY video ProductionTask")
+        return task
+
+    def _task(self, task_id: str) -> ProductionTask:
+        task = self._ready_task(task_id)
         if self.backend._h3_claim_path(task_id, "production").exists():
             raise ProductionExecutionError(
                 "H3 launch claim already exists; review evidence, never retry"
@@ -234,6 +240,25 @@ class H3ControlledQualificationService:
         self._pending = prepared
         return prepared
 
+    def _claim(self, task: ProductionTask, readiness: ProviderExecutionReadiness) -> Path:
+        return self.backend._claim_h3_direct_execution(task, readiness)
+
+    def _before_provider(self, task: ProductionTask, readiness: ProviderExecutionReadiness) -> None:
+        self.backend.provider_production_adoptions.save_readiness(readiness)
+        self.backend.select_provider_policy_profile_for_profile(
+            task.task_id, profile="production", provider_profile_id=readiness.provider_profile_id
+        )
+
+    def _record_generated(
+        self, readiness: ProviderExecutionReadiness, final_path: Path, frames: int
+    ) -> None:
+        self.backend.provider_production_adoptions.record_generated(
+            readiness,
+            final_path=str(final_path),
+            final_frame_count=frames,
+            state="generated_pending_visual_qc",
+        )
+
     def execute(
         self,
         prepared: H3QualificationPreparation,
@@ -255,6 +280,7 @@ class H3ControlledQualificationService:
         if (
             fresh.report != prepared.report
             or fresh.task_authority != prepared.task_authority
+            or fresh.predecessor != prepared.predecessor
             or fresh.project != prepared.project
             or fresh.input_directory != prepared.input_directory
             or fresh.output_directory != prepared.output_directory
@@ -286,8 +312,12 @@ class H3ControlledQualificationService:
         # Shared claim prevents the legacy/normal execution route from duplicating
         # this attempt. It survives crashes and failures; never delete on error.
         phase("Persisting exclusive launch claim and authorized evidence")
-        claim = self.backend._claim_h3_direct_execution(task, readiness)
-        root = claim.parent.parent / "ap2_h3_qualification" / claim.stem
+        claim = self._claim(task, readiness)
+        root = (
+            claim.parent.parent
+            / ("ap2_h3_corrective_qualification" if fresh.predecessor else "ap2_h3_qualification")
+            / claim.stem
+        )
         root.mkdir(parents=True, exist_ok=False)
         _write_once(
             root / "authorized.json",
@@ -304,6 +334,7 @@ class H3ControlledQualificationService:
                 "execution_profile": "production",
                 "claim": str(claim),
                 "approved_media": False,
+                "predecessor": json.loads(fresh.predecessor) if fresh.predecessor else None,
             },
         )
         start = time.monotonic()
@@ -311,12 +342,7 @@ class H3ControlledQualificationService:
         sampler.thread.start()
         outcome: dict[str, object] = {"state": "failed_or_unresolved", "approved": False}
         try:
-            self.backend.provider_production_adoptions.save_readiness(readiness)
-            self.backend.select_provider_policy_profile_for_profile(
-                task.task_id,
-                profile="production",
-                provider_profile_id=report.provider_profile_id,
-            )
+            self._before_provider(task, readiness)
             phase("Provider execution and governed normalization — observe actual ComfyUI output")
             result = self.service.execute(
                 task.task_id,
@@ -354,6 +380,15 @@ class H3ControlledQualificationService:
                 evidence.get("job_id") != report.span_job_ids[0]
                 or evidence.get("workflow_fingerprint") != report.workflow_fingerprints[0]
                 or evidence.get("model_config_fingerprint") != report.model_config_fingerprints[0]
+                or (
+                    fresh.predecessor
+                    and (
+                        evidence.get("prompt_fingerprint") != report.prompt_fingerprints[0]
+                        or evidence.get("reference_slot_fingerprint")
+                        != report.reference_slot_fingerprints[0]
+                        or report.guide_image_sha256s != (evidence.get("guide_image_sha256"),)
+                    )
+                )
                 or evidence.get("resolution_plan") != resolution.to_dict()
                 or evidence.get("governed_frame_count") != report.governed_frame_counts[0]
                 or evidence.get("provider_frame_count") != report.native_frame_counts[0]
@@ -402,17 +437,13 @@ class H3ControlledQualificationService:
                 readiness=readiness,
                 final_path=result.final_path,
                 frame_count=final_info.frame_count,
+                recovery_kind="ap2_motion_02_corrective" if fresh.predecessor else None,
             )
             if record.file.checksum_sha256 != final_info.sha256:
                 raise ProductionExecutionError(
                     "Managed media checksum differs from independently verified final"
                 )
-            self.backend.provider_production_adoptions.record_generated(
-                readiness,
-                final_path=str(result.final_path),
-                final_frame_count=final_info.frame_count,
-                state="generated_pending_visual_qc",
-            )
+            self._record_generated(readiness, result.final_path, final_info.frame_count)
             outcome.update(
                 state="generated_pending_visual_qc", media_id=record.media_id, technical=verified
             )

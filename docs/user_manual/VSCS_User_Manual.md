@@ -3099,3 +3099,22 @@ shot authority or unlock any prior launch claim. Other motion/temporal topologie
 retain their existing policy and are not AP2-MOTION-01 qualified. A text review
 is not proof of visual compliance; a corrective live qualification is separate.
 See [AP2-MOTION-01](../AP2_MOTION_01_Governed_Camera_Motion_and_Temporal_Consistency_Qualification.md).
+
+
+### AP2-MOTION-02 — Corrective H3 execution and temporal visual QC
+
+For a current READY single-span H3 task with a completed first AP2 technical
+qualification, use **Review H3 Temporal Visual QC...** in Production Tasks.
+Open the exact managed video, inspect full playback and all required criteria,
+identify the reviewer and document observations. Record a FAIL only if visually
+noncompliant; the original candidate is rejected, never deleted. Next use
+**Review Corrective H3 Execution...** to inspect the changed motion conditioning
+and unchanged workload/reference/model authority. Cancel for no-generation
+qualification. Only a separate owner authorization permits entering the fresh
+one-use corrective GPU phrase. Existing first-run claims cannot be reused.
+
+After technical completion, reopen temporal QC to review the distinct generated
+candidate. PASS is required before normal Generated Media approval; FAIL
+rejects it without retry. Neither review automatically approves, selects or
+completes media/tasks. See
+[AP2-MOTION-02](../AP2_MOTION_02_Governed_Corrective_H3_Execution_and_Temporal_Visual_QC.md).

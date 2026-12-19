@@ -165,6 +165,7 @@ class MiniMaxH3AutomatedExecutionPreflight:
     provider_id: str = "minimax-h3-ref2va"
     schema_version: str = "1.0"
     motion_review: str = ""
+    guide_image_sha256s: tuple[str | None, ...] = ()
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -659,6 +660,7 @@ class MiniMaxH3AutomatedExecutionService:
             native_frame_counts=tuple(span.provider_frame_count for span in plan.spans),
             provider_id=self.policy_profile.provider_id,
             motion_review=motion_review,
+            guide_image_sha256s=tuple(span.guide_image_sha256 for span in plan.spans),
         )
 
     @staticmethod

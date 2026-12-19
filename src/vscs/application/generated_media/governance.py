@@ -156,6 +156,13 @@ class GeneratedMediaGovernanceService:
         occurred_at: datetime | None = None,
     ) -> GeneratedMedia:
         """Approve media only through explicit human review authority."""
+        if (
+            dict(media.provenance.attributes).get("recovery_kind") == "ap2_motion_02_corrective"
+            and dict(media.technical_metadata).get("h3_temporal_qc") != "pass"
+        ):
+            raise GeneratedMediaGovernanceError(
+                "AP2-MOTION-02 corrective media requires passed human temporal visual QC before approval."
+            )
         return self._transition(
             media,
             GeneratedMediaState.APPROVED,

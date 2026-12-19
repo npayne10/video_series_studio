@@ -114,6 +114,7 @@ def test_validated_preflight_allows_provider_payload_only_after_freshness(monkey
         provider_frame_count=362,
         prompt_fingerprint="PROMPT-1",
         reference_slot_fingerprint="SLOTS-1",
+        guide_image_sha256="test-governed-guide-sha",
         prompt_validation_fingerprint="VALID-1",
         prompt_validated_rules=("H3-007-camera-instructions-consistent",),
         reference_slots=(SimpleNamespace(reference_id="REF-1"),),

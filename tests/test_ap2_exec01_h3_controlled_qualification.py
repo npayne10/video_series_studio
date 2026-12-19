@@ -85,15 +85,16 @@ def scope(tmp_path, monkeypatch):
             endpoint, datetime.now(UTC), runtime.graphics, runtime.graphics, runtime
         ),
     )
-    raw = output / "native.mp4"
-    final = tmp_path / "final.mp4"
 
     def execute(task_id, **kwargs):
         state.calls.append(kwargs)
         if state.fail:
             raise RuntimeError("simulated OOM")
-        raw.write_bytes(b"fake-raw")
-        final.write_bytes(b"fake-final")
+        report = state.report
+        raw = output / f"{report.span_job_ids[0]}-native.mp4"
+        final = tmp_path / f"{report.plan_id}-final.mp4"
+        raw.write_bytes(f"fake-raw-{report.plan_id}".encode())
+        final.write_bytes(f"fake-final-{report.plan_id}".encode())
         provider.evidence_root.mkdir(parents=True, exist_ok=True)
         receipt = {
             "job_id": report.span_job_ids[0],
@@ -101,9 +102,14 @@ def scope(tmp_path, monkeypatch):
             "workflow_fingerprint": report.workflow_fingerprints[0],
             "model_config_fingerprint": report.model_config_fingerprints[0],
             "endpoint": endpoint,
+            "prompt_fingerprint": report.prompt_fingerprints[0],
+            "reference_slot_fingerprint": report.reference_slot_fingerprints[0],
+            "guide_image_sha256": "guide-sha",
         }
-        (provider.evidence_root / "JOB-0.submission.json").write_text(json.dumps(receipt))
-        (provider.evidence_root / "JOB-0.json").write_text(
+        (provider.evidence_root / f"{report.span_job_ids[0]}.submission.json").write_text(
+            json.dumps(receipt)
+        )
+        (provider.evidence_root / f"{report.span_job_ids[0]}.json").write_text(
             json.dumps(
                 {
                     **receipt,
@@ -133,12 +139,21 @@ def scope(tmp_path, monkeypatch):
     class Verified:
         frame_count: int
         sha256: str
+        relative_path: str
+        frames_per_second: int
+        width: int
+        height: int
 
     monkeypatch.setattr(
         qualification,
         "validate_h3_acceptance_output",
         lambda path, **kwargs: Verified(
-            kwargs["expected_frames"], hashlib.sha256(path.read_bytes()).hexdigest()
+            kwargs["expected_frames"],
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+            path.relative_to(kwargs["allowed_root"]).as_posix(),
+            24,
+            608 if kwargs["expected_frames"] == 362 else 1280,
+            352 if kwargs["expected_frames"] == 362 else 720,
         ),
     )
     monkeypatch.setattr(
@@ -296,3 +311,156 @@ def test_ap2_progress_dialog_updates_without_fake_percentage(scope, qtbot, monke
     assert dialog.cancel_button.isEnabled()
     assert "GENERATED, pending visual QC" in dialog.status.text()
     assert state.calls == []
+
+
+@pytest.fixture
+def corrective_scope(scope, monkeypatch):
+    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
+    from vscs.infrastructure.production_execution.provider_production_adoption_store import (
+        ProviderProductionAdoptionStore,
+    )
+
+    first, state, task, _ = scope
+    first.backend.provider_production_adoptions = ProviderProductionAdoptionStore(
+        first.backend.project_directory
+    )
+    monkeypatch.setattr(
+        correction, "validate_h3_acceptance_output", qualification.validate_h3_acceptance_output
+    )
+    prepared = first.prepare(task.task_id)
+    initial = first.execute(prepared, prepared.phrase)
+    state.report = replace(
+        state.report,
+        plan_id="CORRECTIVE-PLAN",
+        plan_fingerprint="corrective-plan-fp",
+        prompt_fingerprints=("corrected-prompt",),
+        workflow_fingerprints=("corrected-workflow",),
+        span_job_ids=("CORRECTIVE-JOB",),
+        motion_review="AP2-MOTION-01 reviewed exact conditioning",
+        guide_image_sha256s=("guide-sha",),
+    )
+    return (
+        correction.H3CorrectiveQualificationService(first.service, first.backend),
+        first,
+        state,
+        task,
+        initial,
+    )
+
+
+def _review(service, task, *, passed):
+    from vscs.infrastructure.production_execution.h3_corrective_qualification import (
+        TEMPORAL_CRITERIA,
+    )
+
+    media, _, _ = service.review_target(task.task_id)
+    checks = {key: passed or key != "motion" for key, _ in TEMPORAL_CRITERIA}
+    return service.record_visual_qc(
+        task.task_id,
+        media_id=media.media_id,
+        checksum=media.file.checksum_sha256,
+        reviewer="Human reviewer",
+        checks=checks,
+        notes="Full clip inspected; motion failure at 11.7s"
+        if not passed
+        else "Full clip compliant",
+        watched_full_clip=True,
+    )
+
+
+def test_corrective_requires_rejection_and_separate_consent(corrective_scope):
+    corrective, first, state, task, initial = corrective_scope
+    old_claim = first.backend._h3_claim_path(task.task_id, "production")
+    original_claim = old_claim.read_bytes()
+    initial_bytes = initial.final_path.read_bytes()
+    with pytest.raises(ProductionExecutionError):
+        corrective.prepare(task.task_id)
+    assert len(state.calls) == 1
+    assert not _review(corrective, task, passed=False)
+    assert first.backend.media.get(initial.media_id).state is GeneratedMediaState.REJECTED
+    prepared = corrective.prepare(task.task_id)
+    assert prepared.phrase.startswith("AUTHORIZE ONE H3 CORRECTIVE GPU RUN ")
+    assert not corrective._correction_claim(task.task_id).exists()
+    assert len(state.calls) == 1
+    with pytest.raises(ProductionExecutionError, match="one-use"):
+        corrective.execute(prepared, "AUTHORIZE ONE H3 GPU RUN wrong")
+    assert not corrective._correction_claim(task.task_id).exists()
+    prepared = corrective.prepare(task.task_id)
+    outcome = corrective.execute(prepared, prepared.phrase)
+    assert len(state.calls) == 2
+    assert old_claim.read_bytes() == original_claim
+    assert initial.final_path.read_bytes() == initial_bytes
+    assert outcome.media_id != initial.media_id
+    assert first.backend.media.get(outcome.media_id).state is GeneratedMediaState.GENERATED
+    assert task.state is ProductionTaskState.READY
+    with pytest.raises(ProductionExecutionError, match="claim"):
+        corrective.prepare(task.task_id)
+    authorized = json.loads((outcome.evidence_path.parent / "authorized.json").read_text())
+    assert authorized["predecessor"]["media_id"] == initial.media_id
+    assert authorized["predecessor"]["previous_adoption"]["final_path"] == str(initial.final_path)
+    current = first.backend.provider_production_adoptions.adoption_for(task.task_id, "production")
+    assert current.final_path == str(outcome.final_path)
+    # An ordinary governance approval cannot bypass pending temporal QC.
+    media = first.backend.media.get(outcome.media_id)
+    reviewing = first.backend.media.governance.submit_for_review(media, submitted_by="Human")
+    with pytest.raises(ValueError, match="temporal visual QC"):
+        first.backend.media.governance.approve(reviewing, reviewed_by="Human", reason="Test")
+    assert _review(corrective, task, passed=True)
+    media = first.backend.media.get(outcome.media_id)
+    assert media.state is GeneratedMediaState.GENERATED
+    assert dict(media.technical_metadata)["h3_temporal_qc"] == "pass"
+    assert task.state is ProductionTaskState.READY
+    reviewing = first.backend.media.governance.submit_for_review(media, submitted_by="Human")
+    assert (
+        first.backend.media.governance.approve(reviewing, reviewed_by="Human", reason="Test").state
+        is GeneratedMediaState.APPROVED
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("model_config_fingerprints", ("changed",)),
+        ("guide_image_sha256s", ("changed",)),
+        ("reference_slot_fingerprints", ("changed",)),
+        ("governed_frame_counts", (100,)),
+        ("workflow_fingerprints", ("workflow-0",)),
+        ("package_fingerprint", "different"),
+    ],
+)
+def test_corrective_blocks_changed_non_motion_authority(corrective_scope, field, value):
+    corrective, _, state, task, _ = corrective_scope
+    _review(corrective, task, passed=False)
+    state.report = replace(state.report, **{field: value})
+    with pytest.raises(ProductionExecutionError):
+        corrective.prepare(task.task_id)
+    assert len(state.calls) == 1
+
+
+def test_corrective_failure_is_not_retryable(corrective_scope):
+    corrective, first, state, task, initial = corrective_scope
+    _review(corrective, task, passed=False)
+    prepared = corrective.prepare(task.task_id)
+    state.fail = True
+    with pytest.raises(ProductionExecutionError, match="simulated OOM"):
+        corrective.execute(prepared, prepared.phrase)
+    assert corrective._correction_claim(task.task_id).exists()
+    with pytest.raises(ProductionExecutionError, match="claim"):
+        corrective.prepare(task.task_id)
+    assert first.backend.media.get(initial.media_id).state is GeneratedMediaState.REJECTED
+    assert len(state.calls) == 2
+
+
+def test_corrective_qc_rejects_incomplete_or_tampered_candidate(corrective_scope, qtbot):
+    from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
+
+    corrective, _, state, task, initial = corrective_scope
+    dialog = H3TemporalQCDialog(corrective, task.task_id)
+    qtbot.addWidget(dialog)
+    dialog._save()
+    assert "Review every criterion" in dialog.status.text()
+    dialog.reject()
+    initial.final_path.write_bytes(b"tampered")
+    with pytest.raises(ProductionExecutionError, match="assembled"):
+        corrective.review_target(task.task_id)
+    assert len(state.calls) == 1

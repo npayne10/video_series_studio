@@ -108,6 +108,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.h3_qualify_execution_button = QPushButton("Review Controlled H3 Execution…", group)
         self.h3_qualify_execution_button.setObjectName("h3_qualify_execution_button")
         self.h3_qualify_execution_button.setEnabled(False)
+        self.h3_corrective_execution_button = QPushButton("Review Corrective H3 Execution…", group)
+        self.h3_corrective_execution_button.setObjectName("h3_corrective_execution_button")
+        self.h3_corrective_execution_button.setEnabled(False)
+        self.h3_temporal_qc_button = QPushButton("Review H3 Temporal Visual QC…", group)
+        self.h3_temporal_qc_button.setObjectName("h3_temporal_qc_button")
+        self.h3_temporal_qc_button.setEnabled(False)
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
         self.production_task_supersede_button.setMinimumWidth(210)
@@ -152,6 +158,10 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         priority_layout.addStretch(1)
         priority_layout.addWidget(self.h3_motion_review_button)
         priority_layout.addWidget(self.h3_qualify_execution_button)
+        correction_layout = QHBoxLayout()
+        correction_layout.addStretch(1)
+        correction_layout.addWidget(self.h3_temporal_qc_button)
+        correction_layout.addWidget(self.h3_corrective_execution_button)
 
         # Anchor readiness/supersession actions in the compiler's existing visible
         # action row rather than injecting another child container around the table.
@@ -179,6 +189,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         table_index = layout.indexOf(self.production_task_table)
         layout.insertWidget(table_index, self.production_task_readiness_status)
         layout.insertLayout(table_index + 1, priority_layout)
+        layout.insertLayout(table_index + 2, correction_layout)
         self.production_task_refresh_readiness_button.clicked.connect(
             self._production_task_refresh_readiness
         )
@@ -193,6 +204,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             lambda: self._verify_h3_operator_readiness(inspect_motion=True)
         )
         self.h3_qualify_execution_button.clicked.connect(self._open_h3_controlled_qualification)
+        self.h3_corrective_execution_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(corrective=True)
+        )
+        self.h3_temporal_qc_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(corrective=True, temporal_qc=True)
+        )
         self.production_task_supersede_button.clicked.connect(
             self._production_task_supersede_obsolete
         )
@@ -814,9 +831,19 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 or "Review exact one-span H3 authority; separate one-use confirmation is required before any GPU submission."
             )
 
-    def _open_h3_controlled_qualification(self: Any) -> None:
+        for name in ("h3_corrective_execution_button", "h3_temporal_qc_button"):
+            control = getattr(self, name, None)
+            if control is not None:
+                control.setEnabled(button.isEnabled())
+
+    def _open_h3_controlled_qualification(
+        self: Any, *, corrective: bool = False, temporal_qc: bool = False
+    ) -> None:
         from vscs.infrastructure.production_execution.h3_controlled_qualification import (
             H3ControlledQualificationService,
+        )
+        from vscs.infrastructure.production_execution.h3_corrective_qualification import (
+            H3CorrectiveQualificationService,
         )
         from vscs.infrastructure.production_execution.ltx25_keyframe_backend import (
             LocalComfyUIProductionExecutionBackend,
@@ -824,6 +851,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
             H3ControlledQualificationDialog,
         )
+        from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
 
         task = self._selected_persisted_production_task()
         if task is None or self.production_scheduling.task_authority_blocker(task):
@@ -851,7 +879,18 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 comfyui_output_directory=service.comfyui_output_directory,
                 managed_media_directory=self.projects.configuration.settings.workspace.media_output_directory,
             )
-            qualification = H3ControlledQualificationService(service, backend)
+            if temporal_qc:
+                qc = H3TemporalQCDialog(
+                    H3CorrectiveQualificationService(service, backend), task.task_id, self
+                )
+                qc.exec()
+                self.production_task_readiness_status.setText(qc.result_message)
+                return
+            qualification = (
+                H3CorrectiveQualificationService(service, backend)
+                if corrective
+                else H3ControlledQualificationService(service, backend)
+            )
             prepared = qualification.prepare(task.task_id)
         except (OSError, ValueError, RuntimeError) as exc:
             self.production_task_readiness_status.setText(

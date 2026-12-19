@@ -115,3 +115,7 @@ and no cuts or jitter. No automated pass from frame checks alone. Verify native
 and final FFprobe metrics, actual hardware samples, and AP2-PROG-01 live monitor
 behavior during that independently authorized execution. If H3 still fails,
 review a controlled alternative rather than blind retries or raising resolution.
+
+Windows no-generation review evidence supplied 2026-12-19 shows the exact corrected
+conditioning; implementation of AP2-MOTION-02 was authorized. The live result
+remains unqualified. See [AP2-MOTION-02](AP2_MOTION_02_Governed_Corrective_H3_Execution_and_Temporal_Visual_QC.md).

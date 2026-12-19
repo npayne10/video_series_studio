@@ -166,6 +166,7 @@ def _execution(sequence: int):
         provider_frame_count=362 if sequence == 1 else 56,
         prompt_fingerprint=f"prompt-{sequence}",
         reference_slot_fingerprint=f"refs-{sequence}",
+        guide_image_sha256="test-governed-guide-sha",
         prompt_validation_fingerprint=f"validation-{sequence}",
         provider_id="minimax-h3-ref2va",
         reference_slots=(SimpleNamespace(reference_id="REF-1"),),
