@@ -9,10 +9,12 @@ from typing import Any, cast
 
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QTextEdit,
     QVBoxLayout,
 )
 
@@ -97,6 +99,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "and provider policy, then query live hardware and dependencies. "
             "Never submit a provider job or approve media."
         )
+        self.h3_motion_review_button = QPushButton("Review H3 Motion (No Generation)", group)
+        self.h3_motion_review_button.setObjectName("h3_motion_review_button")
+        self.h3_motion_review_button.setEnabled(False)
+        self.h3_motion_review_button.setToolTip(
+            "Inspect exact compiled H3 conditioning, reference order, opening guide and workload. No generation."
+        )
         self.h3_qualify_execution_button = QPushButton("Review Controlled H3 Execution…", group)
         self.h3_qualify_execution_button.setObjectName("h3_qualify_execution_button")
         self.h3_qualify_execution_button.setEnabled(False)
@@ -142,6 +150,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         priority_layout.addWidget(self.production_task_priority_combo)
         priority_layout.addWidget(self.production_task_priority_apply_button)
         priority_layout.addStretch(1)
+        priority_layout.addWidget(self.h3_motion_review_button)
         priority_layout.addWidget(self.h3_qualify_execution_button)
 
         # Anchor readiness/supersession actions in the compiler's existing visible
@@ -180,6 +189,9 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             self._production_task_reconcile_accepted_provider
         )
         self.h3_verify_readiness_button.clicked.connect(self._verify_h3_operator_readiness)
+        self.h3_motion_review_button.clicked.connect(
+            lambda: self._verify_h3_operator_readiness(inspect_motion=True)
+        )
         self.h3_qualify_execution_button.clicked.connect(self._open_h3_controlled_qualification)
         self.production_task_supersede_button.clicked.connect(
             self._production_task_supersede_obsolete
@@ -791,6 +803,9 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             )
         )
 
+        motion = getattr(self, "h3_motion_review_button", None)
+        if motion is not None:
+            motion.setEnabled(button.isEnabled())
         qualify = getattr(self, "h3_qualify_execution_button", None)
         if qualify is not None:
             qualify.setEnabled(button.isEnabled())
@@ -847,7 +862,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         dialog.exec()
         self.production_task_readiness_status.setText(dialog.result_message)
 
-    def _verify_h3_operator_readiness(self: Any) -> None:
+    def _verify_h3_operator_readiness(self: Any, *, inspect_motion: bool = False) -> None:
         """Operator-only read-only preflight. No execute() or provider submission."""
         task = self._selected_persisted_production_task()
         if task is None or task.task_type.value != "video_generation":
@@ -878,6 +893,30 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
             self.production_task_readiness_status.setText(
                 f"H3 preflight BLOCKED: {exc}. No provider request was sent."
+            )
+            return
+        if inspect_motion:
+            if not preflight.motion_review:
+                self.production_task_readiness_status.setText(
+                    "AP2-MOTION-01 applies only to a full-shot single-span governed push-in. "
+                    "No provider job submitted."
+                )
+                return
+            dialog = QDialog(self)
+            dialog.setWindowTitle("AP2-MOTION-01 — Governed H3 Motion Review (No Generation)")
+            dialog.resize(960, 720)
+            layout = QVBoxLayout(dialog)
+            details = QTextEdit(dialog)
+            details.setObjectName("h3_motion_review_details")
+            details.setReadOnly(True)
+            details.setPlainText(preflight.motion_review)
+            layout.addWidget(details)
+            close = QPushButton("Close (No Generation)", dialog)
+            close.clicked.connect(dialog.accept)
+            layout.addWidget(close)
+            dialog.exec()
+            self.production_task_readiness_status.setText(
+                "H3 governed motion conditioning displayed; no provider job submitted or visual approval recorded."
             )
             return
         resolution = preflight.resolution

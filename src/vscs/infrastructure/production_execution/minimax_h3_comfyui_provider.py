@@ -225,6 +225,7 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
         # the saved video must descend from that same latent without a hidden
         # resize or unrelated video source.
         links = (
+            ("136", "prompt", ["138", 0]),
             ("136", "width", ["115", 0]),
             ("136", "height", ["115", 1]),
             ("144", "latent", ["136", 1]),

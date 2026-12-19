@@ -1106,8 +1106,10 @@ def test_opening_image_actual_dimensions_and_changed_bytes_are_checked(tmp_path:
         adapter.compile_execution(compiled, sequence_number=1)
 
 
+@pytest.mark.parametrize("explicit_motion", [False, True])
 def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_references(
     tmp_path: Path,
+    explicit_motion: bool,
 ) -> None:
     from PIL import Image
 
@@ -1204,6 +1206,74 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
         "assets": assets,
         "continuity": {"shot_boundary_mode": "new_composition", "inheritance_mode": "series-entry"},
     }
+    if explicit_motion:
+        # Governed source based on the operator-reviewed AP2 instrument shot.
+        authority.update(
+            {
+                "shot": {
+                    "production_objective": "Show the enclosure and front-face details during the prescribed slow approach.",
+                    "required_action": "The instrument remains stationary on the neutral grey inspection surface throughout the approach.",
+                    "shot_constraints": [
+                        "Maintain the prescribed slow advance from a three-quarter front-left viewpoint, focusing on the instrument's physical design.",
+                        "The rounded rectangular enclosure measures 220 mm high, 120 mm wide and 45 mm deep, with matte dark-grey polymer housing and a brushed aluminium front faceplate.",
+                        "Preserve the recessed rectangular screen in the upper half of the faceplate, three circular black buttons horizontally below it, and a single amber stripe across the lower front housing.",
+                        "Preserve one recessed data connector on the right-hand side; do not alter the approach solely to reveal it.",
+                    ],
+                },
+                "camera": {
+                    "movement": "push_in",
+                    "shot_size": "close_up",
+                    "angle": "high",
+                    "focal_length_mm": 65,
+                    "camera_height_m": 0.16,
+                    "composition": "Frame the complete upright instrument from a slightly elevated three-quarter front-left viewpoint matching the approved supplementary reference. Show the front face and the lateral enclosure surface on the left of the image. The right-side data connector remains naturally occluded. At frame zero, the instrument should occupy approximately 70\u201375% of the image height, with sufficient surrounding margin for the subsequent camera push-in.",
+                    "movement_notes": "Advance slowly and continuously along the initial viewing axis over approximately 15 seconds. Maintain the established front-left viewpoint without orbiting. Limit the approach distance so that the complete instrument remains visible throughout the shot, including at the closing frame.",
+                    "camera_constraints": [
+                        "Preserve the three-quarter front-left viewpoint matching the approved supplementary reference.",
+                        "Maintain the front face as the dominant visible surface.",
+                        "Keep the right-side data connector naturally occluded.",
+                        "Maintain approximately 70\u201375% subject height at frame zero.",
+                        "Keep the complete enclosure visible throughout the approach.",
+                        "Do not orbit, mirror, rotate or reorient the instrument to achieve the camera viewpoint.",
+                    ],
+                    "focus_strategy": "Maintain focus on the faceplate and enclosure; use sufficient depth of field to keep the screen recess, buttons and amber stripe legible.",
+                    "continuity_notes": "The instrument stands upright on its base on the neutral grey inspection surface and remains stationary throughout. Preserve its physical orientation. Only the camera moves. Camera height is relative to the inspection surface.",
+                },
+                "action_performance": {
+                    "opening_state": "The Portable Diagnostic Instrument stands upright on its base on the neutral grey inspection surface, with its front face vertical. It is stationary and maintains its canonical physical orientation.",
+                    "closing_state": "The camera approach concludes with the instrument still standing upright on its base, stationary on the neutral grey inspection surface, with its original physical orientation unchanged.",
+                    "temporal_narrative": "Over approximately 15 seconds, the camera slowly approaches the stationary Portable Diagnostic Instrument, which stands upright on its base on the neutral grey inspection surface. The inspection emphasizes the enclosure and front-face details. The camera approach is not altered solely to reveal the right-side connector.",
+                    "performance_direction": "Maintain an unhurried, consistent inspection pace. The instrument remains upright, stationary and supported on its base throughout. Only the camera moves.",
+                },
+                "lighting": {
+                    "lighting_intent": "naturalistic",
+                    "color_temperature_k": 5000,
+                    "key_direction": "front_side",
+                    "key_quality": "soft",
+                    "fill_level_percent": 40,
+                    "lighting_constraints": [
+                        "Do not introduce visible light sources or environmental details.",
+                        "Avoid specular glare over the screen and faceplate details.",
+                        "Preserve the matte dark-grey housing and brushed aluminium appearance.",
+                    ],
+                },
+                "environment": {
+                    "surface_state": "Neutral grey inspection surface",
+                    "environmental_motion": "No environmental motion is specified.",
+                    "environment_constraints": [
+                        "Keep the inspection surface neutral grey.",
+                        "Preserve the instrument's stationary position on the surface throughout the inspection.",
+                    ],
+                },
+            }
+        )
+    from vscs.application.production_execution.provider_prompt import (
+        ProductionProviderPromptCompiler,
+    )
+
+    source_prompt = (
+        ProductionProviderPromptCompiler().compile(authority) if explicit_motion else None
+    )
     compiled = replace(
         _compiled(tmp_path),
         shot_id=shot,
@@ -1211,9 +1281,15 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
         previous_approved_final_frame=None,
         production_authority=authority,
         composition_plan=authority,
-        positive_prompt="Show the stationary instrument from slightly elevated front-left.",
-        negative_prompt="Do not redesign or crop the instrument.",
-        motion_prompt="Slow push-in, instrument stationary.",
+        positive_prompt=source_prompt.positive_prompt
+        if source_prompt
+        else "Show the stationary instrument from slightly elevated front-left.",
+        negative_prompt=source_prompt.negative_prompt
+        if source_prompt
+        else "Do not redesign or crop the instrument.",
+        motion_prompt=source_prompt.motion_prompt
+        if source_prompt
+        else "Slow push-in, instrument stationary.",
         reference_plan=plan,
         timed_asset_presence=timed.to_dict(),
         internal_render_spans=spans.to_dict(),
@@ -1233,6 +1309,103 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
         / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json",
     ).compile(execution)
     assert len(job.staged_input_names) == 3
+    if explicit_motion:
+        from vscs.infrastructure.production_execution.h3_motion_contract import MOTION_RULE
+
+        actual_prompt = job.workflow["138"]["inputs"]["value"]
+        assert MOTION_RULE in execution.prompt_validated_rules
+        assert "One continuous uninterrupted shot" in actual_prompt
+        assert "Keep the complete enclosure visible throughout the approach" in actual_prompt
+        assert "Keep the right-side data connector naturally occluded" in actual_prompt
+        assert "Advance slowly and continuously along the initial viewing axis" in actual_prompt
+        assert "70\u201375% subject height at frame zero" in actual_prompt
+        assert "220 mm high, 120 mm wide and 45 mm deep" in actual_prompt
+        assert "fixed 65 mm focal length" in actual_prompt
+        assert "Opening camera height is 0.16 m" in actual_prompt
+        assert "Use camera travel, not a zoom" in actual_prompt
+        assert "not alternative shots or target viewpoints" in actual_prompt
+        assert "original physical orientation unchanged" in actual_prompt
+        assert "No cuts" in actual_prompt or "no cuts" in actual_prompt
+        assert "close up high" not in actual_prompt
+        assert job.workflow["136"]["inputs"]["length"] == 362
+        assert job.workflow["144"]["inputs"]["frame_idx"] == 0
+        assert result == MiniMaxH3SpanAdapterCompiler(tmp_path).compile(compiled)
+        from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
+            MiniMaxH3AutomatedExecutionError,
+            _motion_review_text,
+        )
+
+        review = _motion_review_text(compiled, result, [job])
+        assert actual_prompt in review
+        assert execution.guide_image_sha256 in review
+        assert execution.reference_slot_fingerprint in review
+        assert "360/362" in review
+        tampered = replace(
+            job, workflow={**job.workflow, "138": {"inputs": {"value": "wrong viewpoint"}}}
+        )
+        with pytest.raises(MiniMaxH3AutomatedExecutionError, match="actual workflow prompt"):
+            _motion_review_text(compiled, result, [tampered])
+        wrong_route = replace(
+            job, workflow={**job.workflow, "136": {"inputs": {"prompt": ["999", 0]}}}
+        )
+        with pytest.raises(MiniMaxH3AutomatedExecutionError, match="actual workflow prompt"):
+            _motion_review_text(compiled, result, [wrong_route])
+
+        from vscs.application.production_execution.provider_prompt_validation import (
+            ProviderPromptValidationError,
+        )
+        from vscs.application.production_execution.provider_span_governance import (
+            ProviderSpanGovernanceCompiler,
+        )
+        from vscs.infrastructure.production_execution.h3_motion_contract import (
+            compile_h3_motion_contract,
+        )
+        from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+            MiniMaxH3PromptMetadataValidator,
+        )
+
+        governance = ProviderSpanGovernanceCompiler().compile(compiled).spans[0]
+        contract = compile_h3_motion_contract(compiled, governance, execution.reference_slots)
+        assert contract is not None
+        with pytest.raises(ProviderPromptValidationError, match="H3-009"):
+            MiniMaxH3PromptMetadataValidator().validate(
+                governance=governance,
+                policy=replace(contract, motion_prompt="Different trajectory."),
+                reference_slots=execution.reference_slots,
+                provider_frame_count=362,
+                guide_frame_idx=0,
+                guide_semantics="frame_state_anchor",
+                temporal_asset_gate=False,
+                expected_motion_contract=contract,
+            )
+        assert (
+            compile_h3_motion_contract(
+                replace(
+                    compiled,
+                    production_authority={
+                        **authority,
+                        "assets": [*assets, {"asset_id": "CAP-CHR-UNAVAILABLE"}],
+                    },
+                ),
+                governance,
+                execution.reference_slots,
+            )
+            is None
+        )
+        # Missing movement notes must block, not silently fallback to vague prose.
+        changed = {**authority, "camera": {**authority["camera"], "movement_notes": ""}}
+        with pytest.raises(
+            MiniMaxH3SpanAdapterError, match="reviewed camera composition and movement notes"
+        ):
+            MiniMaxH3SpanAdapterCompiler(tmp_path).compile(
+                replace(compiled, production_authority=changed)
+            )
+        changed["camera"]["movement_notes"] = "The camera remains locked in place."
+        with pytest.raises(MiniMaxH3SpanAdapterError, match="conflicts"):
+            MiniMaxH3SpanAdapterCompiler(tmp_path).compile(
+                replace(compiled, production_authority=changed)
+            )
+
     assert job.workflow["145"]["inputs"]["image"] == job.staged_input_names[2]
     assert job.workflow["144"]["inputs"]["frame_idx"] == 0
     assert job.workflow["136"]["inputs"]["ref_image_size"] == "match"

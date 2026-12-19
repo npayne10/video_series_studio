@@ -42,6 +42,7 @@ from .governed_shot_boundaries import (
     GovernedShotBoundaryError,
     GovernedShotBoundaryResolver,
 )
+from .h3_motion_contract import compile_h3_motion_contract
 from .h3_resolution import H3ResolutionError, H3ResolutionPlan
 from .minimax_h3_prompt_policy import MiniMaxH3PromptPolicyCompiler
 from .minimax_h3_prompt_validation import MiniMaxH3PromptMetadataValidator
@@ -526,13 +527,23 @@ class MiniMaxH3SpanAdapterCompiler:
             raise MiniMaxH3SpanAdapterError(
                 f"No provider-span governance exists for H3 span {span_input.span_id}"
             )
-        prompt_policy = MiniMaxH3PromptPolicyCompiler().compile(
-            governance=governance,
-            reference_slots=reference_slots,
-            base_positive_prompt=positive_prompt,
-            base_negative_prompt=span_input.negative_prompt,
-            base_motion_prompt=span_input.motion_prompt,
-        )
+        try:
+            motion_contract = compile_h3_motion_contract(
+                compiled,
+                governance,
+                reference_slots,
+            )
+            prompt_policy = motion_contract or MiniMaxH3PromptPolicyCompiler().compile(
+                governance=governance,
+                reference_slots=reference_slots,
+                base_positive_prompt=positive_prompt,
+                base_negative_prompt=span_input.negative_prompt,
+                base_motion_prompt=span_input.motion_prompt,
+            )
+        except ValueError as exc:
+            raise MiniMaxH3SpanAdapterError(
+                f"H3 governed motion compilation failed: {exc}"
+            ) from exc
         _require_h3_direct_duration(
             governed_frames,
             frames_per_second=compiled.frames_per_second,
@@ -547,6 +558,7 @@ class MiniMaxH3SpanAdapterCompiler:
                 guide_frame_idx=0,
                 guide_semantics="frame_state_anchor",
                 temporal_asset_gate=False,
+                expected_motion_contract=motion_contract,
             )
         except ProviderPromptValidationError as exc:
             raise MiniMaxH3SpanAdapterError(f"H3 prompt/metadata validation failed: {exc}") from exc

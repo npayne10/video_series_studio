@@ -18,6 +18,7 @@ from vscs.application.provider_reference_capacity import project_provider_refere
 from vscs.infrastructure.production import JsonProductionTaskRepository
 
 from .h3_hardware import H3HardwareReadiness
+from .h3_motion_contract import MOTION_RULE
 from .h3_persisted_authority_gate import verify_persisted_h3_reference_authority
 from .h3_reference_selection_governance import H3ReferenceGovernanceError
 from .h3_resolution import H3ResolutionPlan
@@ -95,6 +96,51 @@ class _H3Orchestrator(Protocol):
     ) -> MiniMaxH3SpanOrchestrationResult: ...
 
 
+def _motion_review_text(
+    compiled: CompiledProductionPackage,
+    plan: MiniMaxH3SpanExecutionPlan,
+    jobs: list[MiniMaxH3ComfyUICompiledJob],
+) -> str:
+    if len(plan.spans) == 1 and MOTION_RULE in plan.spans[0].prompt_validated_rules:
+        resolution = plan.spans[0].resolution
+        execution, job = plan.spans[0], jobs[0]
+        node = job.workflow.get("138")
+        inputs = node.get("inputs") if isinstance(node, dict) else None
+        actual_prompt = inputs.get("value") if isinstance(inputs, dict) else None
+        expected_prompt = MiniMaxH3ComfyUIWorkflowCompiler._provider_prompt(execution)
+        video_node = job.workflow.get("136")
+        video_inputs = video_node.get("inputs") if isinstance(video_node, dict) else None
+        if (
+            actual_prompt != expected_prompt
+            or not isinstance(video_inputs, dict)
+            or video_inputs.get("prompt") != ["138", 0]
+        ):
+            raise MiniMaxH3AutomatedExecutionError(
+                "H3 governed motion review does not match actual workflow prompt"
+            )
+        refs = "\n".join(
+            f"{slot.picture_tag} | {slot.reference_id} | {slot.asset_id} | {slot.source_path}"
+            for slot in execution.reference_slots
+        )
+        return (
+            f"AP2-MOTION-01 — compiled conditioning, NOT visual qualification\n"
+            f"Task: {compiled.task_id} | Shot: {compiled.shot_id}\n"
+            f"Plan: {plan.fingerprint}\nWorkflow: {job.workflow_fingerprint}\n"
+            f"Prompt: {execution.prompt_fingerprint}\n"
+            f"Model: {job.model_config_fingerprint}\n"
+            f"Opening guide (frame 0): {execution.guide_image_path}\n"
+            f"Opening SHA-256: {execution.guide_image_sha256}\n"
+            f"Direct references (retained in governed order):\n{refs}\n"
+            f"Reference slot fingerprint: {execution.reference_slot_fingerprint}\n"
+            f"Editorial/native frames: {execution.governed_frame_count}/{execution.provider_frame_count} at 24 fps\n"
+            f"Native: {resolution.native_width}x{resolution.native_height}; delivery: {resolution.target_width}x{resolution.target_height}\n\n"
+            f"EXACT COMFYUI TEXT INPUT (node 138)\n\n{actual_prompt}\n\n"
+            "Review only: no provider job submitted, previous launch claims and media untouched. "
+            "Prompt authority does not prove visual compliance."
+        )
+    return ""
+
+
 @dataclass(frozen=True, slots=True)
 class MiniMaxH3AutomatedExecutionPreflight:
     """Fail-closed evidence that every H3 span is ready for provider submission."""
@@ -118,6 +164,7 @@ class MiniMaxH3AutomatedExecutionPreflight:
     native_frame_counts: tuple[int, ...]
     provider_id: str = "minimax-h3-ref2va"
     schema_version: str = "1.0"
+    motion_review: str = ""
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -586,6 +633,8 @@ class MiniMaxH3AutomatedExecutionService:
                 "H3 resolution plan differs from governed output authority"
             )
 
+        motion_review = _motion_review_text(compiled, plan, jobs)
+
         return MiniMaxH3AutomatedExecutionPreflight(
             task_id=compiled.task_id,
             shot_id=compiled.shot_id,
@@ -609,6 +658,7 @@ class MiniMaxH3AutomatedExecutionService:
             governed_frame_counts=tuple(span.governed_frame_count for span in plan.spans),
             native_frame_counts=tuple(span.provider_frame_count for span in plan.spans),
             provider_id=self.policy_profile.provider_id,
+            motion_review=motion_review,
         )
 
     @staticmethod

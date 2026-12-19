@@ -115,6 +115,7 @@ def test_validated_preflight_allows_provider_payload_only_after_freshness(monkey
         prompt_fingerprint="PROMPT-1",
         reference_slot_fingerprint="SLOTS-1",
         prompt_validation_fingerprint="VALID-1",
+        prompt_validated_rules=("H3-007-camera-instructions-consistent",),
         reference_slots=(SimpleNamespace(reference_id="REF-1"),),
         deferred_reference_ids=(),
     )

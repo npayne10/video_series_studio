@@ -70,6 +70,7 @@ class H3QualificationPreparation:
             "authority, prompt, models and opening are unchanged. Memory fit is unverified; "
             "failure may leave an active or ambiguous provider job. No automatic retry, "
             "media approval, selection or task completion."
+            + (f"\n\n{report.motion_review}" if report.motion_review else "")
         )
 
 

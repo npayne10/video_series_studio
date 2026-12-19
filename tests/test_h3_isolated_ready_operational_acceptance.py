@@ -58,6 +58,7 @@ def _ready_service(tmp_path: Path):
         prompt_fingerprint="isolated-prompt",
         reference_slot_fingerprint="isolated-refs",
         prompt_validation_fingerprint="isolated-prompt-validation",
+        prompt_validated_rules=("H3-007-camera-instructions-consistent",),
     )
     plan = SimpleNamespace(
         spans=(execution,),

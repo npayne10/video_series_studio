@@ -1,0 +1,216 @@
+"""AP2-MOTION-01: preserve explicit single-span push-in authority in H3 conditioning."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from vscs.application.production_execution.package_compilation import CompiledProductionPackage
+from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
+from vscs.application.production_execution.provider_prompt_policy import (
+    ProviderPromptPolicyError,
+    ProviderPromptPolicyResult,
+)
+from vscs.application.production_execution.provider_span_governance import ProviderSpanGovernance
+from vscs.application.production_execution.span_scoped_provider_inputs import SpanReferenceSlot
+
+MOTION_RULE = "H3-009-governed-continuous-push-in"
+
+
+def _mapping(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value: object) -> str:
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
+def _constraints(value: object) -> tuple[str, ...]:
+    if isinstance(value, str):
+        return (_text(value),) if value.strip() else ()
+    if isinstance(value, (tuple, list)):
+        return tuple(text for item in value if (text := _text(item)))
+    return ()
+
+
+def _sentences(*values: str, exclude: str = "") -> str:
+    """Keep reviewed language; deduplicate whole sentences, not arbitrary fragments."""
+    result: list[str] = []
+    seen = {
+        sentence.casefold().rstrip(".!?")
+        for sentence in re.split(r"(?<=[.!?])\s+", _text(exclude))
+        if sentence
+    }
+    for value in values:
+        for sentence in re.split(r"(?<=[.!?])\s+", _text(value)):
+            if not sentence:
+                continue
+            key = sentence.casefold().rstrip(".!?")
+            if key not in seen:
+                seen.add(key)
+                result.append(sentence if sentence.endswith((".", "!", "?")) else sentence + ".")
+    return " ".join(result)
+
+
+def compile_h3_motion_contract(
+    compiled: CompiledProductionPackage,
+    governance: ProviderSpanGovernance,
+    reference_slots: tuple[SpanReferenceSlot, ...],
+) -> ProviderPromptPolicyResult | None:
+    """Only qualify one full-shot, explicitly governed push-in; never infer a move.
+
+    Existing multi-span and non-push-in policies remain unchanged. The source
+    authority, not coarse shot-size labels, owns composition and camera travel.
+    The H3 workflow has one text input, not a separate negative-conditioning
+    socket: explicit positive orchestration is placed first.
+    """
+    production = compiled.production_authority
+    camera = _mapping(production.get("camera"))
+    if (
+        _text(camera.get("movement")).casefold() != "push_in"
+        or governance.sequence_number != 1
+        or governance.global_start_frame != 0
+        or governance.local_frame_count != compiled.frame_count
+        or governance.future_asset_ids
+        or governance.has_character_introduction
+    ):
+        return None
+
+    # Reusing unscoped production prose is safe only when all declared assets
+    # are active throughout this one span. Retain the existing scoped policy
+    # for any other topology rather than leaking excluded asset semantics.
+    assets = production.get("assets")
+    if isinstance(assets, (list, tuple)) and any(
+        _text(asset.get("asset_id")).upper() not in governance.active_asset_ids
+        for asset in assets
+        if isinstance(asset, dict) and _text(asset.get("asset_id"))
+    ):
+        return None
+
+    composition = _text(camera.get("composition"))
+    movement_notes = _text(camera.get("movement_notes"))
+    if not composition or not movement_notes:
+        raise ProviderPromptPolicyError(
+            "AP2-MOTION-01 requires reviewed camera composition and movement notes for a push-in"
+        )
+    # Explicit, affirmative contradictions in the reviewed movement prose need
+    # human correction. Do not attempt to infer arbitrary natural-language intent.
+    camera_prose = _sentences(
+        composition,
+        movement_notes,
+        _text(camera.get("continuity_notes")),
+        *_constraints(camera.get("camera_constraints")),
+    )
+    for sentence in re.split(r"(?<=[.!?])\s+", camera_prose):
+        if re.match(
+            r"^(?:the\s+)?camera\s+(?:remains?\s+locked|stays?\s+static|"
+            r"is\s+(?:static|locked)|orbits?|pans?|tilts?|pulls?\s+back|zooms?\s+out)\b",
+            sentence,
+            re.IGNORECASE,
+        ):
+            raise ProviderPromptPolicyError(
+                "AP2-MOTION-01 push-in conflicts with reviewed camera prose; review Camera authority"
+            )
+
+    # Recompile non-camera scene prose from the same full-shot authority. This
+    # avoids the optional coarse camera sentence and its word-budget truncation.
+    # Future-asset scoping is preserved by the full-shot/no-future gate above.
+    scene = ProductionProviderPromptCompiler().compile({**production, "camera": {}})
+    shot = _mapping(production.get("shot"))
+    action = _mapping(production.get("action_performance"))
+    continuity = _mapping(production.get("continuity"))
+    lighting = _mapping(production.get("lighting"))
+    environment = _mapping(production.get("environment"))
+    focal = camera.get("focal_length_mm")
+    lens = (
+        f"Maintain a fixed {focal:g} mm focal length."
+        if isinstance(focal, (int, float)) and not isinstance(focal, bool) and focal > 0
+        else ""
+    )
+    height = camera.get("camera_height_m")
+    opening_height = (
+        f"Opening camera height is {height:g} m."
+        if isinstance(height, (int, float)) and not isinstance(height, bool) and height >= 0
+        else ""
+    )
+    screen_direction = _text(camera.get("screen_direction"))
+    direction = (
+        f"Preserve governed screen direction: {screen_direction.replace('_', ' ')}."
+        if screen_direction
+        else ""
+    )
+    ref_declarations = tuple(
+        f"{slot.picture_tag} is the authoritative reference for {slot.semantic_label}."
+        for slot in reference_slots
+    )
+    # Unlike a generic negative keyword list, these are the explicit shot/camera
+    # constraints, including affirmative coverage and natural occlusion clauses.
+    positive = _sentences(
+        "One continuous uninterrupted shot from the approved local frame-0 guide. "
+        "The guide establishes the opening composition, physical pose, viewpoint and visible surfaces. "
+        "Advance the camera along the initial viewing axis in a continuous push-in; "
+        "retain the governed framing and viewpoint throughout. Use camera travel, not a zoom.",
+        composition,
+        *_constraints(camera.get("camera_constraints")),
+        lens,
+        opening_height,
+        direction,
+        _text(camera.get("focus_strategy")),
+        *ref_declarations,
+        "Reference images establish canonical identity and appearance; they are not alternative shots "
+        "or target viewpoints. Preserve identity-critical geometry, materials, markings and component "
+        "placement throughout, with naturally occluded features remaining occluded as governed.",
+        _text(action.get("opening_state")) or _text(continuity.get("opening_state")),
+        scene.positive_prompt,
+        *_constraints(shot.get("shot_constraints")),
+        *_constraints(lighting.get("lighting_constraints")),
+        *_constraints(environment.get("environment_constraints")),
+    )
+    motion = _sentences(
+        movement_notes,
+        _text(camera.get("continuity_notes")),
+        scene.motion_prompt,
+        _text(action.get("closing_state")) or _text(continuity.get("closing_state")),
+        "Keep one uninterrupted trajectory, with no cuts, alternate views, abrupt reframing or orbit. "
+        "Maintain the approved visual identity, lighting and environment from opening to closing.",
+        exclude=positive,
+    )
+    already_conditioned = {
+        sentence.casefold().rstrip(".!?")
+        for sentence in re.split(r"(?<=[.!?])\s+", positive + " " + motion)
+    }
+    negative = "; ".join(
+        dict.fromkeys(
+            part.strip()
+            for part in (
+                *scene.negative_prompt.split("; "),
+                "camera cut",
+                "zoom instead of camera travel",
+                "jump cut",
+                "alternate viewpoint",
+                "abrupt reframing",
+                "unintended cropping",
+                "identity drift",
+                "invented components",
+                "geometry deformation",
+                "flicker",
+            )
+            if part.strip() and part.strip().casefold().rstrip(".!?") not in already_conditioned
+        )
+    )
+    # A bounded, verifiable contract is preferable to truncation. This is an
+    # application limit, not a claimed H3 token limit or a visual guarantee.
+    word_count = len((positive + " " + motion + " " + negative).split())
+    if word_count > 800:
+        raise ProviderPromptPolicyError(
+            f"AP2-MOTION-01 conditioning has {word_count} words (limit 800); review governed prose instead of truncating"
+        )
+    return ProviderPromptPolicyResult(
+        provider_id="minimax-h3-ref2va",
+        span_id=governance.span_id,
+        positive_prompt=positive,
+        motion_prompt=motion,
+        negative_prompt=negative,
+        learned_rules=(MOTION_RULE, "opening_guide_composition_not_reference_view_switch"),
+        source_governance_fingerprint=governance.fingerprint,
+    )

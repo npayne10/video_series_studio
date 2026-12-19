@@ -92,5 +92,11 @@ or issue POST/PATCH /prompt, /interrupt, /free or any queue mutation.
 AP2-EXEC-01 first live result: technical PASS, visual FAIL. Preserve its
 Generated Media and launch claim. AP2-PROG-01 is operational feedback, not
 a visual fidelity correction, render-capacity promotion or retry mechanism.
-AP2-MOTION-01 remains a proposed separate investigation. Do not issue a
-new provider job until user authorizes an independently governed correction.
+On 2026-12-19 the owner supplied Windows screenshot showing the real ComfyUI
+0.48.0 endpoint at 127.0.0.1:8188, idle queue, NVIDIA RTX 5060 Ti/VRAM and RAM,
+and actual historical terminal model/sampler/completion messages. Owner
+confirmed disabling Settings closes the window and re-enabling restores
+access, then authorized AP2-MOTION-01. Windows idle/manual/toggle qualification
+PASS; automatic opening and fresh log updates during actual execution remain
+explicitly deferred to the next separately authorized workload. No new GPU
+job was submitted for this qualification. See [motion qualification](AP2_MOTION_01_Governed_Camera_Motion_and_Temporal_Consistency_Qualification.md).

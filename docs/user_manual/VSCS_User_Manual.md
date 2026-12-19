@@ -3082,3 +3082,20 @@ dialog always provides elapsed time and an indeterminate activity indicator
 with actual execution phases, regardless of this setting. No artificial
 overall progress, queue/job control, render or media approval is implied.
 See [AP2-PROG-01](../AP2_PROG_01_Centralised_Provider_Execution_Progress_Monitoring.md).
+
+
+### AP2-MOTION-01 — Governed H3 motion conditioning review
+
+Select the current READY video ProductionTask in **Production Tasks → Review H3
+Motion (No Generation)**. For a supported full-shot single-span reviewed
+`push_in`, inspect exact ComfyUI node 138 conditioning, opening guide and SHA-256,
+ordered reference slots, plan/prompt/model/workflow fingerprints and frame/size
+workload. Check that explicit camera framing/movement, complete coverage,
+physical pose, identity constraints and closing state reflect current governed
+authority. The opening guide governs composition; asset references do not
+become alternate viewpoints. Use **Close (No Generation)**. This stages the
+normal local preflight inputs but does not submit a job, approve media, change
+shot authority or unlock any prior launch claim. Other motion/temporal topologies
+retain their existing policy and are not AP2-MOTION-01 qualified. A text review
+is not proof of visual compliance; a corrective live qualification is separate.
+See [AP2-MOTION-01](../AP2_MOTION_01_Governed_Camera_Motion_and_Temporal_Consistency_Qualification.md).

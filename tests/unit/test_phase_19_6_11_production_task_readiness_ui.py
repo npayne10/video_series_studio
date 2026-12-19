@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
 
 from vscs.application.production_tasks import (
     ProductionAuthorityType,
@@ -332,6 +332,7 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
     assert workspace.production_task_table.item(0, 10).text() == "Obsolete"
     assert "Obsolete UPD authority" in workspace.production_task_readiness_status.text()
     assert not workspace.h3_verify_readiness_button.isEnabled()
+    assert not workspace.h3_motion_review_button.isEnabled()
 
     # A successful compile persists the replacement, retaining the old task until
     # the operator explicitly confirms supersession. A blocked compile does not
@@ -369,3 +370,56 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
             break
     qapp.processEvents()
     assert workspace.h3_verify_readiness_button.isEnabled()
+    assert workspace.h3_motion_review_button.isEnabled()
+
+
+def test_h3_motion_review_displays_exact_conditioning_without_live_call(
+    qtbot: object,
+    tmp_path: Path,
+    application_context: ApplicationContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from vscs.infrastructure.production_execution import MiniMaxH3AutomatedExecutionService
+
+    projects = application_context.services.require(ProjectService)
+    projects.create(tmp_path / "Project", name="Project")
+    window = application_context.create_main_window()
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    workspace = window.production_package_workspace
+    task = replace(_task(), state=ProductionTaskState.READY)
+    workspace._selected_persisted_production_task = lambda: task
+    for name, value in (
+        ("VSCS_H3_COMFYUI_ENDPOINT", "http://127.0.0.1:8188"),
+        ("VSCS_H3_COMFYUI_INPUT_DIR", str(tmp_path)),
+        ("VSCS_H3_COMFYUI_OUTPUT_DIR", str(tmp_path)),
+    ):
+        monkeypatch.setenv(name, value)
+    calls = []
+    exact = "EXACT COMFYUI TEXT INPUT (node 138)\n<Picture 1> literal prompt"
+
+    def preflight(task_id):
+        calls.append(task_id)
+        return SimpleNamespace(motion_review=exact)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Review must not perform live hardware probing or execute a provider job")
+
+    monkeypatch.setattr(
+        MiniMaxH3AutomatedExecutionService,
+        "from_project_services",
+        lambda *args, **kwargs: SimpleNamespace(
+            preflight=preflight, hardware_readiness=forbidden, execute=forbidden
+        ),
+    )
+
+    def inspect(dialog):
+        assert "No Generation" in dialog.windowTitle()
+        details = dialog.findChild(QTextEdit, "h3_motion_review_details")
+        assert details is not None and details.isReadOnly()
+        assert details.toPlainText() == exact
+        return 0
+
+    monkeypatch.setattr(QDialog, "exec", inspect)
+    workspace._verify_h3_operator_readiness(inspect_motion=True)
+    assert calls == [task.task_id]
+    assert "no provider job submitted" in workspace.production_task_readiness_status.text()
