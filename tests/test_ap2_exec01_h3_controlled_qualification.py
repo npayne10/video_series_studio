@@ -104,7 +104,9 @@ def scope(tmp_path, monkeypatch):
             "endpoint": endpoint,
             "prompt_fingerprint": report.prompt_fingerprints[0],
             "reference_slot_fingerprint": report.reference_slot_fingerprints[0],
-            "guide_image_sha256": "guide-sha",
+            "guide_image_sha256": report.guide_image_sha256s[0]
+            if report.guide_image_sha256s
+            else "guide-sha",
         }
         (provider.evidence_root / f"{report.span_job_ids[0]}.submission.json").write_text(
             json.dumps(receipt)
@@ -464,3 +466,96 @@ def test_corrective_qc_rejects_incomplete_or_tampered_candidate(corrective_scope
     with pytest.raises(ProductionExecutionError, match="assembled"):
         corrective.review_target(task.task_id)
     assert len(state.calls) == 1
+
+
+def test_trajectory_review_requires_both_rejected_candidates_and_preserves_claims(
+    scope, monkeypatch
+):
+    from tests.unit.test_ap2_motion03_h3_trajectory import make_trajectory
+    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
+    from vscs.infrastructure.production_execution.h3_trajectory_review import (
+        H3TrajectoryReviewService,
+    )
+    from vscs.infrastructure.production_execution.provider_production_adoption_store import (
+        ProviderProductionAdoptionStore,
+    )
+
+    first, state, task, _ = scope
+    root = first.service.project_directory / "trajectory-fixture"
+    root.mkdir()
+    fixture = make_trajectory(root)
+    execution = fixture.kwargs["execution"]
+    baseline = fixture.kwargs["baseline"]
+    first.backend.provider_production_adoptions = ProviderProductionAdoptionStore(
+        first.backend.project_directory
+    )
+    monkeypatch.setattr(
+        correction, "validate_h3_acceptance_output", qualification.validate_h3_acceptance_output
+    )
+    state.report = replace(
+        state.report,
+        guide_image_sha256s=(execution.guide_image_sha256,),
+        model_config_fingerprints=(baseline.model_config_fingerprint,),
+        reference_slot_fingerprints=(execution.reference_slot_fingerprint,),
+    )
+    prepared = first.prepare(task.task_id)
+    original = first.execute(prepared, prepared.phrase)
+    corrective = correction.H3CorrectiveQualificationService(first.service, first.backend)
+    assert not _review(corrective, task, passed=False)
+    state.report = replace(
+        state.report,
+        plan_id="CORRECTIVE-PLAN",
+        plan_fingerprint="corrective-plan-fp",
+        prompt_fingerprints=(execution.prompt_fingerprint,),
+        workflow_fingerprints=(baseline.workflow_fingerprint,),
+        span_job_ids=(execution.job_id,),
+        motion_review="qualified motion",
+    )
+    prepared = corrective.prepare(task.task_id)
+    second = corrective.execute(prepared, prepared.phrase)
+    service = H3TrajectoryReviewService(first.service, first.backend)
+    with pytest.raises(ProductionExecutionError):
+        service.prepare(task.task_id)
+    assert not _review(corrective, task, passed=False)
+    first.service.workflow_compiler = fixture.compiler
+    first.service._compiled_for_task = lambda _: object()
+    first.service.plan_compiler = SimpleNamespace(
+        compile=lambda _: SimpleNamespace(
+            fingerprint=state.report.plan_fingerprint, spans=(execution,)
+        )
+    )
+
+    def preflight(compiled, *, workflow_compiler):
+        assert workflow_compiler.comfyui_input_directory != first.service.comfyui_input_directory
+        assert (
+            workflow_compiler.compile(execution).workflow_fingerprint
+            == baseline.workflow_fingerprint
+        )
+        return state.report
+
+    first.service._preflight_compiled = preflight
+    claims = [
+        first.backend._h3_claim_path(task.task_id, "production"),
+        corrective._correction_claim(task.task_id),
+    ]
+    previous = [p.read_bytes() for p in claims]
+    actual = service.prepare(task.task_id)
+    path = service.record_review(
+        actual,
+        reviewer="Human",
+        notes="Guide proposal reviewed",
+        reviewed_all_anchors=True,
+        accepted_composition=True,
+    )
+    assert len(state.calls) == 2
+    assert previous == [p.read_bytes() for p in claims]
+    assert all(
+        first.backend.media.get(x.media_id).state is GeneratedMediaState.REJECTED
+        for x in (original, second)
+    )
+    assert task.state is ProductionTaskState.READY
+    assert not json.loads(path.read_text())["approved_media"]
+    qc_path = corrective._root(task.task_id, corrective=False) / "temporal_qc.json"
+    qc_path.write_text(qc_path.read_text() + " ")
+    with pytest.raises(ProductionExecutionError, match="failed temporal QC"):
+        service.prepare(task.task_id)

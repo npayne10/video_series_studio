@@ -532,6 +532,8 @@ class MiniMaxH3AutomatedExecutionService:
     def _preflight_compiled(
         self,
         compiled: CompiledProductionPackage,
+        *,
+        workflow_compiler: _H3WorkflowCompiler | None = None,
     ) -> MiniMaxH3AutomatedExecutionPreflight:
         try:
             plan = self.plan_compiler.compile(compiled)
@@ -596,7 +598,7 @@ class MiniMaxH3AutomatedExecutionService:
         jobs: list[MiniMaxH3ComfyUICompiledJob] = []
         try:
             for execution in plan.spans:
-                jobs.append(self.workflow_compiler.compile(execution))
+                jobs.append((workflow_compiler or self.workflow_compiler).compile(execution))
         except MiniMaxH3ComfyUIProviderError as exc:
             raise MiniMaxH3AutomatedExecutionError(
                 f"H3 automated execution provider payload preflight failed: {exc}"

@@ -3118,3 +3118,7 @@ candidate. PASS is required before normal Generated Media approval; FAIL
 rejects it without retry. Neither review automatically approves, selects or
 completes media/tasks. See
 [AP2-MOTION-02](../AP2_MOTION_02_Governed_Corrective_H3_Execution_and_Temporal_Visual_QC.md).
+
+### AP2-MOTION-03 — Governed H3 trajectory review (no generation)
+
+After both earlier H3 candidates have explicit failed temporal QC, select the current READY video task in Production Tasks and choose **Review H3 Trajectory (No Generation)**. Inspect the four CPU composition proxies, unchanged reference inputs and exact guide conditioning graph. Enter the human reviewer, observations, and explicit decision; attest inspection of the stationary single-prop composition and record. This creates review-only evidence, never a GPU submission, media approval or task completion. Preserve prior claims and media. See [qualification procedure](../AP2_MOTION_03_Governed_Camera_Trajectory_and_Viewpoint_Control.md).
