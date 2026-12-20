@@ -157,12 +157,23 @@ class GeneratedMediaGovernanceService:
     ) -> GeneratedMedia:
         """Approve media only through explicit human review authority."""
         if (
-            dict(media.provenance.attributes).get("recovery_kind") == "ap2_motion_02_corrective"
+            dict(media.provenance.attributes).get("recovery_kind")
+            in {"ap2_motion_02_corrective", "ap2_motion_04_multi_anchor"}
             and dict(media.technical_metadata).get("h3_temporal_qc") != "pass"
         ):
             raise GeneratedMediaGovernanceError(
-                "AP2-MOTION-02 corrective media requires passed human temporal visual QC before approval."
+                "AP2 H3 corrective/multi-anchor media requires passed human temporal visual QC before approval."
             )
+        if dict(media.provenance.attributes).get("recovery_kind") == "ap2_motion_04_multi_anchor":
+            metadata = dict(media.technical_metadata)
+            if not all(
+                len(metadata.get(key, "")) == 64
+                and all(char in "0123456789abcdef" for char in metadata.get(key, ""))
+                for key in ("h3_temporal_qc_sha256", "h3_trajectory_review_fingerprint")
+            ):
+                raise GeneratedMediaGovernanceError(
+                    "AP2-MOTION-04 requires persisted trajectory-bound temporal visual QC evidence."
+                )
         return self._transition(
             media,
             GeneratedMediaState.APPROVED,

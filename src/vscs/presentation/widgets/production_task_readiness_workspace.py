@@ -122,6 +122,20 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.h3_trajectory_review_button.setToolTip(
             "Review chained timeline composition guides after both earlier candidates were rejected. No execution."
         )
+        self.h3_multi_anchor_execution_button = QPushButton(
+            "Review Multi-Anchor H3 Execution…", group
+        )
+        self.h3_multi_anchor_execution_button.setObjectName("h3_multi_anchor_execution_button")
+        self.h3_multi_anchor_execution_button.setEnabled(False)
+        self.h3_multi_anchor_execution_button.setToolTip(
+            "Review accepted trajectory, distinct live payload and hardware; separate one-use authorization required."
+        )
+        self.h3_multi_anchor_qc_button = QPushButton("Review Multi-Anchor Temporal QC…", group)
+        self.h3_multi_anchor_qc_button.setObjectName("h3_multi_anchor_qc_button")
+        self.h3_multi_anchor_qc_button.setEnabled(False)
+        self.h3_multi_anchor_qc_button.setToolTip(
+            "Inspect the exact generated multi-anchor candidate; no generation or media approval."
+        )
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
         self.production_task_supersede_button.setMinimumWidth(210)
@@ -172,6 +186,11 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         correction_layout.addWidget(self.h3_temporal_qc_button)
         correction_layout.addWidget(self.h3_corrective_execution_button)
 
+        multi_anchor_layout = QHBoxLayout()
+        multi_anchor_layout.addStretch(1)
+        multi_anchor_layout.addWidget(self.h3_multi_anchor_qc_button)
+        multi_anchor_layout.addWidget(self.h3_multi_anchor_execution_button)
+
         # Anchor readiness/supersession actions in the compiler's existing visible
         # action row rather than injecting another child container around the table.
         # This toolbar already renders Compile Production Tasks reliably in the UI.
@@ -199,6 +218,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         layout.insertWidget(table_index, self.production_task_readiness_status)
         layout.insertLayout(table_index + 1, priority_layout)
         layout.insertLayout(table_index + 2, correction_layout)
+        layout.insertLayout(table_index + 3, multi_anchor_layout)
         self.production_task_refresh_readiness_button.clicked.connect(
             self._production_task_refresh_readiness
         )
@@ -218,6 +238,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         )
         self.h3_trajectory_review_button.clicked.connect(
             lambda: self._open_h3_controlled_qualification(trajectory=True)
+        )
+        self.h3_multi_anchor_execution_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True)
+        )
+        self.h3_multi_anchor_qc_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True, temporal_qc=True)
         )
         self.h3_temporal_qc_button.clicked.connect(
             lambda: self._open_h3_controlled_qualification(corrective=True, temporal_qc=True)
@@ -847,19 +873,29 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "h3_corrective_execution_button",
             "h3_temporal_qc_button",
             "h3_trajectory_review_button",
+            "h3_multi_anchor_execution_button",
+            "h3_multi_anchor_qc_button",
         ):
             control = getattr(self, name, None)
             if control is not None:
                 control.setEnabled(button.isEnabled())
 
     def _open_h3_controlled_qualification(
-        self: Any, *, corrective: bool = False, temporal_qc: bool = False, trajectory: bool = False
+        self: Any,
+        *,
+        corrective: bool = False,
+        temporal_qc: bool = False,
+        trajectory: bool = False,
+        multi_anchor: bool = False,
     ) -> None:
         from vscs.infrastructure.production_execution.h3_controlled_qualification import (
             H3ControlledQualificationService,
         )
         from vscs.infrastructure.production_execution.h3_corrective_qualification import (
             H3CorrectiveQualificationService,
+        )
+        from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
+            H3MultiAnchorQualificationService,
         )
         from vscs.infrastructure.production_execution.h3_trajectory_review import (
             H3TrajectoryReviewService,
@@ -908,18 +944,19 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 trajectory_dialog.exec()
                 self.production_task_readiness_status.setText(trajectory_dialog.result_message)
                 return
+            qualification = (
+                H3MultiAnchorQualificationService(service, backend, task.task_id)
+                if multi_anchor
+                else H3CorrectiveQualificationService(service, backend)
+                if corrective or temporal_qc
+                else H3ControlledQualificationService(service, backend)
+            )
             if temporal_qc:
-                qc = H3TemporalQCDialog(
-                    H3CorrectiveQualificationService(service, backend), task.task_id, self
-                )
+                assert isinstance(qualification, H3CorrectiveQualificationService)
+                qc = H3TemporalQCDialog(qualification, task.task_id, self)
                 qc.exec()
                 self.production_task_readiness_status.setText(qc.result_message)
                 return
-            qualification = (
-                H3CorrectiveQualificationService(service, backend)
-                if corrective
-                else H3ControlledQualificationService(service, backend)
-            )
             prepared = qualification.prepare(task.task_id)
         except (OSError, ValueError, RuntimeError) as exc:
             self.production_task_readiness_status.setText(

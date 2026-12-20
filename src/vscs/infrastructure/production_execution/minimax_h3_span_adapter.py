@@ -97,6 +97,7 @@ class MiniMaxH3SpanExecution:
     mode: str = "governed_isolated_span_ref2va"
     normalization_policy: str = "retain_first_governed_frames"
     reference_image_size: str = "match"
+    trajectory_review_fingerprint: str | None = None
 
     def __post_init__(self) -> None:
         if not self.span_id.strip():
@@ -171,6 +172,15 @@ class MiniMaxH3SpanExecution:
                 "H3 deferred references cannot also consume direct provider slots"
             )
         object.__setattr__(self, "deferred_reference_ids", deferred)
+        if self.trajectory_review_fingerprint is not None and (
+            len(self.trajectory_review_fingerprint) != 64
+            or any(c not in "0123456789abcdef" for c in self.trajectory_review_fingerprint)
+            or self.sequence_number != 1
+            or self.global_start_frame != 0
+            or self.governed_frame_count != 360
+            or self.provider_frame_count != 362
+        ):
+            raise MiniMaxH3SpanAdapterError("Invalid qualified H3 trajectory review authority")
 
     @property
     def provider_trim_frames(self) -> int:
@@ -223,6 +233,8 @@ class MiniMaxH3SpanExecution:
         }
         if self.deferred_reference_ids:
             payload["deferred_reference_ids"] = list(self.deferred_reference_ids)
+        if self.trajectory_review_fingerprint is not None:
+            payload["trajectory_review_fingerprint"] = self.trajectory_review_fingerprint
         return payload
 
     def to_dict(self) -> dict[str, object]:

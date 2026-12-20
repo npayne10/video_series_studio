@@ -86,3 +86,7 @@ Next gate: review this composition proposal and determine whether to implement
 a distinct governed successor execution route, including hardware and
 conditioning qualification, before any separate one-use live authorization.
 Full-clip temporal visual QC remains mandatory after any future render.
+
+## Windows review outcome (2026-12-20)
+
+Owner supplied the four composition previews and the persisted composition-review status with the task READY; exact-head CI passed 3468 tests. Operator authorized implementation of [AP2-MOTION-04](AP2_MOTION_04_Governed_Multi_Anchor_H3_Execution_and_Temporal_Visual_Qualification.md). That gate must reload and verify the actual accepted decision and review bytes; no GPU consent or temporal video qualification is implied.

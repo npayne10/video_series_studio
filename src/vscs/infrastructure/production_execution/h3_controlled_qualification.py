@@ -47,6 +47,7 @@ class H3QualificationPreparation:
     output_directory: Path
     phrase: str
     predecessor: str = ""
+    multi_anchor: bool = False
 
     def label(self) -> str:
         report = self.report
@@ -71,6 +72,11 @@ class H3QualificationPreparation:
             "authority, models and opening are unchanged. Memory fit is unverified; "
             "failure may leave an active or ambiguous provider job. No automatic retry, "
             "media approval, selection or task completion."
+            + (
+                "\n\nAP2-MOTION-04: approved guides at frames 0, 12, 180, 359. Three additional image encodings; GPU/RAM fit is NOT established. The stills do not establish a physical 3D trajectory."
+                if self.multi_anchor
+                else ""
+            )
             + (f"\n\nCorrective predecessor:\n{self.predecessor}" if self.predecessor else "")
             + (f"\n\n{report.motion_review}" if report.motion_review else "")
         )
@@ -259,6 +265,28 @@ class H3ControlledQualificationService:
             state="generated_pending_visual_qc",
         )
 
+    def _execution_root(self, claim: Path, prepared: H3QualificationPreparation) -> Path:
+        return (
+            claim.parent.parent
+            / (
+                "ap2_h3_corrective_qualification"
+                if prepared.predecessor
+                else "ap2_h3_qualification"
+            )
+            / claim.stem
+        )
+
+    def _recovery_kind(self, prepared: H3QualificationPreparation) -> str | None:
+        return "ap2_motion_02_corrective" if prepared.predecessor else None
+
+    def _verify_extension_receipt(
+        self,
+        prepared: H3QualificationPreparation,
+        evidence: dict[str, object],
+        submission: dict[str, object],
+    ) -> None:
+        pass
+
     def execute(
         self,
         prepared: H3QualificationPreparation,
@@ -281,6 +309,7 @@ class H3ControlledQualificationService:
             fresh.report != prepared.report
             or fresh.task_authority != prepared.task_authority
             or fresh.predecessor != prepared.predecessor
+            or fresh.multi_anchor != prepared.multi_anchor
             or fresh.project != prepared.project
             or fresh.input_directory != prepared.input_directory
             or fresh.output_directory != prepared.output_directory
@@ -313,11 +342,7 @@ class H3ControlledQualificationService:
         # this attempt. It survives crashes and failures; never delete on error.
         phase("Persisting exclusive launch claim and authorized evidence")
         claim = self._claim(task, readiness)
-        root = (
-            claim.parent.parent
-            / ("ap2_h3_corrective_qualification" if fresh.predecessor else "ap2_h3_qualification")
-            / claim.stem
-        )
+        root = self._execution_root(claim, fresh)
         root.mkdir(parents=True, exist_ok=False)
         _write_once(
             root / "authorized.json",
@@ -401,6 +426,7 @@ class H3ControlledQualificationService:
                 or Path(evidence.get("output_path", "")).resolve() != raw.resolve()
             ):
                 raise ProductionExecutionError("H3 provider receipt/provenance mismatch")
+            self._verify_extension_receipt(fresh, evidence, submission)
             raw_info = validate_h3_acceptance_output(
                 raw,
                 allowed_root=fresh.output_directory,
@@ -437,7 +463,7 @@ class H3ControlledQualificationService:
                 readiness=readiness,
                 final_path=result.final_path,
                 frame_count=final_info.frame_count,
-                recovery_kind="ap2_motion_02_corrective" if fresh.predecessor else None,
+                recovery_kind=self._recovery_kind(fresh),
             )
             if record.file.checksum_sha256 != final_info.sha256:
                 raise ProductionExecutionError(

@@ -83,7 +83,9 @@ class H3ControlledQualificationDialog(QDialog):
         self._progress_timer.setInterval(1000)
         self._progress_timer.timeout.connect(self._update_progress)
         self.setWindowTitle(
-            "AP2-MOTION-02 — Corrective H3 Execution Qualification"
+            "AP2-MOTION-04 — Multi-Anchor H3 Execution Qualification"
+            if prepared.multi_anchor
+            else "AP2-MOTION-02 — Corrective H3 Execution Qualification"
             if prepared.predecessor
             else "AP2-EXEC-01 — Controlled H3 Video Execution Qualification"
         )
@@ -116,7 +118,9 @@ class H3ControlledQualificationDialog(QDialog):
         layout.addWidget(self.progress)
         row = QHBoxLayout()
         self.run_button = QPushButton(
-            "Authorize and Run ONE Corrective H3 GPU Qualification"
+            "Authorize and Run ONE Multi-Anchor H3 GPU Qualification"
+            if prepared.multi_anchor
+            else "Authorize and Run ONE Corrective H3 GPU Qualification"
             if prepared.predecessor
             else "Authorize and Run ONE H3 GPU Qualification",
             self,

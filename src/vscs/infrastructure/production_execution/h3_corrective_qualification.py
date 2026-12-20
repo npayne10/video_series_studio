@@ -75,6 +75,9 @@ def _sha(path: Path) -> str:
 class H3CorrectiveQualificationService(H3ControlledQualificationService):
     """Keep the original claim and output; authorize at most one distinct correction."""
 
+    temporal_criteria: tuple[tuple[str, str], ...] = TEMPORAL_CRITERIA
+    qualification_stage = "AP2-MOTION-02"
+
     def _correction_claim(self, task_id: str) -> Path:
         original = self.backend._h3_claim_path(task_id, "production")
         return original.parent.parent / "h3_corrective_launch_claims" / original.name
@@ -178,6 +181,9 @@ class H3CorrectiveQualificationService(H3ControlledQualificationService):
             )
         return media, path, corrective
 
+    def _temporal_review_provenance(self) -> dict[str, str]:
+        return {}
+
     def record_visual_qc(
         self,
         task_id: str,
@@ -196,7 +202,7 @@ class H3CorrectiveQualificationService(H3ControlledQualificationService):
             or not reviewer.strip()
             or not notes.strip()
             or watched_full_clip is not True
-            or set(checks) != {key for key, _ in TEMPORAL_CRITERIA}
+            or set(checks) != {key for key, _ in self.temporal_criteria}
             or any(type(value) is not bool for value in checks.values())
         ):
             raise ProductionExecutionError(
@@ -246,6 +252,7 @@ class H3CorrectiveQualificationService(H3ControlledQualificationService):
             "notes": notes.strip(),
             "decision": "pass" if passed else "fail",
             "approved_media": False,
+            **self._temporal_review_provenance(),
         }
         _write_once(root / "temporal_qc.json", evidence)
         metadata = dict(media.technical_metadata)
@@ -254,6 +261,7 @@ class H3CorrectiveQualificationService(H3ControlledQualificationService):
                 "technical_validation.status": "passed",
                 "h3_temporal_qc": evidence["decision"],
                 "h3_temporal_qc_sha256": _sha(root / "temporal_qc.json"),
+                **self._temporal_review_provenance(),
             }
         )
         updated = replace(media, technical_metadata=tuple(sorted(metadata.items())))

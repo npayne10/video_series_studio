@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
 )
 
 from vscs.infrastructure.production_execution.h3_corrective_qualification import (
-    TEMPORAL_CRITERIA,
     H3CorrectiveQualificationService,
 )
 
@@ -31,14 +30,19 @@ class H3TemporalQCDialog(QDialog):
         self.service, self.task_id = service, task_id
         self.media, self.path, corrective = service.review_target(task_id)
         self.result_message = "Temporal QC cancelled; no decision saved."
-        self.setWindowTitle("AP2-MOTION-02 — Human Temporal Visual QC")
+        self.setWindowTitle(f"{service.qualification_stage} — Human Temporal Visual QC")
         self.resize(780, 630)
         layout = QVBoxLayout(self)
         details = QLabel(
-            f"{'Corrective candidate' if corrective else 'First candidate — record visual failure before correction'}\n"
+            f"{'Multi-anchor candidate' if service.qualification_stage == 'AP2-MOTION-04' else 'Corrective candidate' if corrective else 'First candidate — record visual failure before correction'}\n"
             f"Media: {self.media.media_id}\nSHA-256: {self.media.file.checksum_sha256}\n{self.path}\n"
             "Watch the entire clip; scrub opening, approximately 4s, 8s, 11.7-12s, closing and any other suspect interval. "
             "Assess every criterion over the complete shot against the governed opening and camera authority."
+            + (
+                " Compare approved anchors at 0.00s, 0.50s, 7.50s and 14.96s and every interval between them."
+                if service.qualification_stage == "AP2-MOTION-04"
+                else ""
+            )
         )
         details.setWordWrap(True)
         layout.addWidget(details)
@@ -47,7 +51,7 @@ class H3TemporalQCDialog(QDialog):
         layout.addWidget(play)
         form = QFormLayout()
         self.criteria: dict[str, QComboBox] = {}
-        for key, description in TEMPORAL_CRITERIA:
+        for key, description in service.temporal_criteria:
             combo = QComboBox(self)
             combo.addItems(["Not reviewed", "Pass", "Fail"])
             self.criteria[key] = combo

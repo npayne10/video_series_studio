@@ -90,6 +90,15 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
         self.seed = seed
 
     def compile(self, execution: MiniMaxH3SpanExecution) -> MiniMaxH3ComfyUICompiledJob:
+        if execution.trajectory_review_fingerprint is not None:
+            raise MiniMaxH3ComfyUIProviderError(
+                "Multi-anchor authority requires its dedicated approved workflow compiler"
+            )
+        return self._compile_opening_workflow(execution)
+
+    def _compile_opening_workflow(
+        self, execution: MiniMaxH3SpanExecution
+    ) -> MiniMaxH3ComfyUICompiledJob:
         workflow = self._load()
         self._require_baseline(workflow)
         self._require_resolution_route(workflow, execution.resolution)
@@ -491,6 +500,8 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "endpoint": self.client.endpoint,
             "requested_at": datetime.now(UTC).isoformat(),
         }
+        if execution.trajectory_review_fingerprint is not None:
+            receipt["trajectory_review_fingerprint"] = execution.trajectory_review_fingerprint
         self._write_once(self.evidence_root / f"{execution.job_id}.launch.json", receipt)
         started = time.monotonic()
         prompt_id = self.client.submit(payload)
@@ -532,6 +543,15 @@ class LiveMiniMaxH3ComfyUISpanProvider:
                         continue
                     self._terminal_provider_job = True
                     output = self._output_path(history)
+                    if execution.trajectory_review_fingerprint is not None and not (
+                        output.relative_to(self.comfyui_output_directory)
+                        .as_posix()
+                        .startswith(compiled.filename_prefix + "_")
+                        and output.suffix.lower() == ".mp4"
+                    ):
+                        raise MiniMaxH3ComfyUIProviderError(
+                            "Multi-anchor provider output does not belong to its exclusive filename prefix"
+                        )
                     self._persist_evidence(
                         execution,
                         compiled,
@@ -635,6 +655,8 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "output_path": str(output_path),
             "output_sha256": _sha256(output_path),
         }
+        if execution.trajectory_review_fingerprint is not None:
+            payload["trajectory_review_fingerprint"] = execution.trajectory_review_fingerprint
         self._write_once(self.evidence_root / f"{execution.job_id}.json", payload)
 
     @staticmethod

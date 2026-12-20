@@ -313,7 +313,9 @@ class H3TrajectoryReviewService:
         self.backend = backend
         self._previous = H3CorrectiveQualificationService(service, backend)
 
-    def prepare(self, task_id: str) -> H3TrajectoryProposal:
+    def prepare(
+        self, task_id: str, *, successor_media_id: str | None = None
+    ) -> H3TrajectoryProposal:
         task = self._previous._ready_task(task_id)
         if not task.shot_id:
             raise ProductionExecutionError("Trajectory review requires a governed shot")
@@ -378,7 +380,14 @@ class H3TrajectoryReviewService:
             for media in self.backend.media.list_for_task(task_id)
             if media.kind is GeneratedMediaKind.VIDEO
         }
-        if videos != {link["media_id"] for link in links} or len(videos) != 2:
+        expected_videos = {link["media_id"] for link in links}
+        if successor_media_id is not None:
+            if successor_media_id in expected_videos:
+                raise ProductionExecutionError(
+                    "Successor must be distinct from both rejected candidates"
+                )
+            expected_videos.add(successor_media_id)
+        if videos != expected_videos or len(links) != 2:
             raise ProductionExecutionError("Expected exactly two distinct rejected H3 candidates")
         compiled = self.service._compiled_for_task(task_id)
         # The shadow staging root is temporary and never the real provider's

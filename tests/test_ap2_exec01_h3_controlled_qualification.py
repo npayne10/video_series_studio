@@ -559,3 +559,273 @@ def test_trajectory_review_requires_both_rejected_candidates_and_preserves_claim
     qc_path.write_text(qc_path.read_text() + " ")
     with pytest.raises(ProductionExecutionError, match="failed temporal QC"):
         service.prepare(task.task_id)
+
+
+@pytest.mark.parametrize("mode", ["pass", "fail_qc", "stale_review", "provider_error"])
+def test_multi_anchor_third_attempt_with_real_orchestration_and_fake_provider(
+    scope, monkeypatch, mode, qtbot
+):
+    """Exercise approval, exclusive third claim, actual submitted graph, receipt and QC.
+    Persisted package compilation/freshness and media probing are isolated here;
+    their existing dedicated suites cover the full real authorities.
+    """
+    from tests.unit.test_ap2_motion03_h3_trajectory import make_trajectory
+    from tests.unit.test_ap2_motion04_h3_multi_anchor import PrefixTransport
+    from vscs.infrastructure.production_execution import (
+        h3_corrective_qualification as correction,
+    )
+    from vscs.infrastructure.production_execution import (
+        minimax_h3_automated_execution as automated,
+    )
+    from vscs.infrastructure.production_execution import (
+        minimax_h3_span_orchestration as orchestration,
+    )
+    from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
+        H3MultiAnchorQualificationService,
+    )
+    from vscs.infrastructure.production_execution.h3_trajectory_review import (
+        H3TrajectoryReviewService,
+    )
+    from vscs.infrastructure.production_execution.minimax_h3_span_adapter import (
+        MiniMaxH3SpanAdapterCompiler,
+        MiniMaxH3SpanExecutionPlan,
+    )
+    from vscs.infrastructure.production_execution.provider_production_adoption_store import (
+        ProviderProductionAdoptionStore,
+    )
+    from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
+
+    first, state, task, _ = scope
+    project = first.service.project_directory
+    root = project / "multi-anchor-fixture"
+    root.mkdir()
+    fixture = make_trajectory(root)
+    execution = fixture.kwargs["execution"]
+    policy = automated.default_provider_policy_profile_registry().require("minimax-h3-ref2va-v1")
+    plan = MiniMaxH3SpanExecutionPlan(
+        task.shot_id,
+        "package-fp",
+        execution.source_span_input_plan_fingerprint,
+        (execution,),
+        policy.profile_id,
+        policy.fingerprint,
+        policy.execution_adapter_id,
+    )
+    compiled = SimpleNamespace(
+        task_id=task.task_id,
+        shot_id=task.shot_id,
+        package_fingerprint=plan.source_package_fingerprint,
+        width=1280,
+        height=720,
+        frame_count=360,
+        frames_per_second=24,
+        reference_plan={
+            "status": "passed",
+            "references": [
+                {
+                    "reference_id": slot.reference_id,
+                    "role": "prop_reference",
+                    "priority": "required",
+                    "provider_ready": True,
+                }
+                for slot in execution.reference_slots
+            ],
+        },
+    )
+    monkeypatch.setattr(MiniMaxH3SpanAdapterCompiler, "compile", lambda self, package: plan)
+    checks = []
+    monkeypatch.setattr(
+        automated,
+        "verify_persisted_h3_reference_authority",
+        lambda **kw: checks.append(kw["execution"]),
+    )
+    monkeypatch.setattr(
+        correction, "validate_h3_acceptance_output", qualification.validate_h3_acceptance_output
+    )
+    transport = PrefixTransport(first.service.comfyui_output_directory)
+    live = LiveMiniMaxH3ComfyUISpanProvider(
+        project,
+        endpoint=first.service.endpoint,
+        comfyui_input_directory=first.service.comfyui_input_directory,
+        comfyui_output_directory=first.service.comfyui_output_directory,
+        workflow_path=fixture.compiler.workflow_path,
+        transport=transport,
+    )
+    monkeypatch.setattr(
+        LiveMiniMaxH3ComfyUISpanProvider, "probe_readiness", lambda self: state.hardware
+    )
+
+    def normalize(raw, dest, **kwargs):
+        assert kwargs["provider_frame_count"] == 362 and kwargs["governed_frame_count"] == 360
+        dest.write_bytes(b"simulated-normalized-output")
+        return dest
+
+    monkeypatch.setattr(
+        orchestration.FFmpegMiniMaxH3SpanNormalizer, "_frame_count", lambda *args: 360
+    )
+    orchestrator = orchestration.GovernedMiniMaxH3SpanOrchestrationService(
+        project, provider=live, normalizer=SimpleNamespace(normalize=normalize)
+    )
+    actual_service = automated.MiniMaxH3AutomatedExecutionService(
+        project,
+        endpoint=first.service.endpoint,
+        comfyui_input_directory=first.service.comfyui_input_directory,
+        comfyui_output_directory=first.service.comfyui_output_directory,
+        workflow_path=fixture.compiler.workflow_path,
+        orchestrator=orchestrator,
+        authority_packages=SimpleNamespace(),
+    )
+    monkeypatch.setattr(actual_service, "_compiled_for_task", lambda task_id: compiled)
+    current = actual_service.preflight(task.task_id)
+
+    # Earlier two runs are synthetic receipts produced by the existing first/corrective fixture.
+    first.backend.provider_production_adoptions = ProviderProductionAdoptionStore(project)
+    state.report = replace(
+        current,
+        plan_id="original-plan",
+        plan_fingerprint="original-plan-fp",
+        span_job_ids=("ORIGINAL-JOB",),
+        prompt_fingerprints=("original-prompt",),
+        workflow_fingerprints=("original-workflow",),
+        motion_review="",
+    )
+    prepared = first.prepare(task.task_id)
+    initial = first.execute(prepared, prepared.phrase)
+    corrective = correction.H3CorrectiveQualificationService(first.service, first.backend)
+    assert not _review(corrective, task, passed=False)
+    state.report = current
+    prepared = corrective.prepare(task.task_id)
+    second = corrective.execute(prepared, prepared.phrase)
+    assert not _review(corrective, task, passed=False)
+    trajectory = H3TrajectoryReviewService(actual_service, first.backend)
+    proposal = trajectory.prepare(task.task_id)
+    with pytest.raises(ProductionExecutionError, match="Unreadable H3 evidence"):
+        H3MultiAnchorQualificationService(actual_service, first.backend, task.task_id)
+    review = trajectory.record_review(
+        proposal,
+        reviewer="Human",
+        notes="All compositions checked",
+        reviewed_all_anchors=True,
+        accepted_composition=True,
+    )
+    previous_claims = [
+        first.backend._h3_claim_path(task.task_id, "production"),
+        corrective._correction_claim(task.task_id),
+    ]
+    previous_bytes = [path.read_bytes() for path in previous_claims]
+    first_files = [initial.final_path, second.final_path, review]
+    source_bytes = [path.read_bytes() for path in first_files]
+    multi = H3MultiAnchorQualificationService(actual_service, first.backend, task.task_id)
+    prepared = multi.prepare(task.task_id)
+    assert prepared.multi_anchor
+    assert prepared.phrase.startswith("AUTHORIZE ONE H3 MULTI-ANCHOR GPU RUN ")
+    assert prepared.report.plan_fingerprint != current.plan_fingerprint
+    assert not multi._correction_claim(task.task_id).exists()
+    assert not transport.calls
+    dialog = H3ControlledQualificationDialog(multi, prepared)
+    qtbot.addWidget(dialog)
+    assert "AP2-MOTION-04" in dialog.windowTitle()
+    assert not dialog.run_button.isEnabled()
+    with pytest.raises(ProductionExecutionError, match="one-use"):
+        multi.execute(prepared, "bad phrase")
+    assert not transport.calls
+    prepared = multi.prepare(task.task_id)
+    if mode == "stale_review":
+        raw = json.loads(review.read_text())
+        raw["notes"] += " changed after consent"
+        review.write_text(json.dumps(raw))
+        with pytest.raises(ProductionExecutionError, match="changed"):
+            multi.execute(prepared, prepared.phrase)
+        assert not multi._correction_claim(task.task_id).exists()
+        assert not transport.calls
+        return
+    if mode == "provider_error":
+        request = transport.request
+
+        def fail(method, path, payload=None):
+            if (method, path) == ("POST", "/prompt"):
+                transport.calls.append((method, path, payload))
+                raise RuntimeError("simulated ambiguous provider failure")
+            return request(method, path, payload)
+
+        monkeypatch.setattr(transport, "request", fail)
+        with pytest.raises(ProductionExecutionError, match="Launch claim retained"):
+            multi.execute(prepared, prepared.phrase)
+        assert multi._correction_claim(task.task_id).exists()
+        assert previous_bytes == [path.read_bytes() for path in previous_claims]
+        assert source_bytes == [path.read_bytes() for path in first_files]
+        with pytest.raises(ProductionExecutionError):
+            multi.prepare(task.task_id)
+        assert (
+            len([1 for method, path, _ in transport.calls if (method, path) == ("POST", "/prompt")])
+            == 1
+        )
+        return
+
+    result = multi.execute(prepared, prepared.phrase)
+    assert task.state is ProductionTaskState.READY
+    assert previous_bytes == [path.read_bytes() for path in previous_claims]
+    assert source_bytes == [path.read_bytes() for path in first_files]
+    assert len(state.calls) == 2
+    posts = [
+        payload
+        for method, path, payload in transport.calls
+        if (method, path) == ("POST", "/prompt")
+    ]
+    assert len(posts) == 1
+    assert posts[0]["prompt"] == json.loads(
+        (result.evidence_path.parent / "workflow.live-authorized.json").read_text()
+    )
+    assert posts[0]["prompt"]["126"]["inputs"]["conditioning"] == ["205", 0]
+    assert actual_service.preflight(task.task_id) == current
+    assert any(
+        check.trajectory_review_fingerprint == multi.approved.fingerprint for check in checks
+    )
+    assert all(
+        first.backend.media.get(r.media_id).state is GeneratedMediaState.REJECTED
+        for r in (initial, second)
+    )
+    media = first.backend.media.get(result.media_id)
+    assert media.state is GeneratedMediaState.GENERATED
+    assert dict(media.provenance.attributes)["recovery_kind"] == "ap2_motion_04_multi_anchor"
+    with pytest.raises(ProductionExecutionError, match="no retry"):
+        multi.prepare(task.task_id)
+    review_service = H3MultiAnchorQualificationService(actual_service, first.backend, task.task_id)
+    qc = H3TemporalQCDialog(review_service, task.task_id)
+    qtbot.addWidget(qc)
+    assert "trajectory_anchors" in qc.criteria
+    reviewing = first.backend.media.governance.submit_for_review(media, submitted_by="Human")
+    with pytest.raises(ValueError, match="temporal visual QC"):
+        first.backend.media.governance.approve(
+            reviewing, reviewed_by="Human", reason="Not reviewed"
+        )
+    criteria = {
+        key: mode == "pass" or key != "trajectory_anchors"
+        for key, _ in review_service.temporal_criteria
+    }
+    passed = review_service.record_visual_qc(
+        task.task_id,
+        media_id=media.media_id,
+        checksum=media.file.checksum_sha256,
+        reviewer="Human",
+        checks=criteria,
+        notes="Watched entire clip and inspected all anchors",
+        watched_full_clip=True,
+    )
+    assert passed == (mode == "pass")
+    media = first.backend.media.get(result.media_id)
+    assert task.state is ProductionTaskState.READY
+    evidence = json.loads((result.evidence_path.parent / "temporal_qc.json").read_text())
+    assert evidence["h3_trajectory_review_fingerprint"] == multi.approved.fingerprint
+    assert not evidence["approved_media"]
+    if passed:
+        assert media.state is GeneratedMediaState.GENERATED
+        reviewing = first.backend.media.governance.submit_for_review(media, submitted_by="Human")
+        assert (
+            first.backend.media.governance.approve(
+                reviewing, reviewed_by="Human", reason="Separate approval"
+            ).state
+            is GeneratedMediaState.APPROVED
+        )
+    else:
+        assert media.state is GeneratedMediaState.REJECTED
