@@ -161,6 +161,16 @@ visible task table), verifies current completed tasks, authoritative selections,
 human approvals, persisted completion evidence, exact media checksums and
 decoded source lengths. Every planned Shot must pass.
 
+**AP2-EP-01A — governed Scene identity:** A fully qualified planned Scene
+(`EP-001-SCN-001`) and identical stored task/media Scene IDs (`SCN-001`)
+may reconcile only after the exact Episode and fully qualified Shot hierarchy
+prove they refer to the same Scene. The original media/task scope remains
+unchanged. After updating to the qualified correction, reopen this dialog and
+click **Verify Episode Readiness (Read Only)** again; no task recompilation,
+media reselection or GPU generation is needed. If blocked, capture the
+expected/reported Episode, Shot and Scene IDs; stop rather than editing stored
+JSON or accepting a different source.
+
 1. Inspect the reported Shot order, exact media IDs, source and timeline ranges,
    continuity-in/out and total frames. Use **Open Verified Selected Shot** for
    every source; inspect adjacent boundaries where applicable.

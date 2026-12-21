@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -68,6 +69,33 @@ POLICY = "ap2-silent-full-shot-720p24-v1"
 
 def _fingerprint(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _scene_identity_matches(
+    episode_id: str,
+    shot_id: str,
+    planned_scene_id: str,
+    task_scene_id: str | None,
+    media_scene_id: str | None,
+) -> bool:
+    """Reconcile only the exact episode-relative alias of a governed Scene.
+
+    The task and media must retain identical stored scope. For qualified Scene
+    IDs, prove both the Episode and the Shot hierarchy before accepting either
+    the full ID or the exact legacy short ID. Preserve exact legacy matches;
+    never compare arbitrary suffixes, case-fold identities, or rewrite records.
+    """
+    if not planned_scene_id or not task_scene_id or task_scene_id != media_scene_id:
+        return False
+    hierarchy = re.fullmatch(r"(EP-[A-Z0-9]+)-(SCN-[A-Z0-9]+)", planned_scene_id)
+    if hierarchy is None:
+        return task_scene_id == planned_scene_id
+    if (
+        hierarchy.group(1) != episode_id
+        or re.fullmatch(rf"{re.escape(planned_scene_id)}-SHT-[A-Z0-9]+", shot_id) is None
+    ):
+        return False
+    return task_scene_id in {planned_scene_id, hierarchy.group(2)}
 
 
 def _digest(path: Path) -> str:
@@ -346,13 +374,35 @@ class EpisodeOutputQualificationService:
                         "Current selection differs from persisted task completion evidence"
                     )
                 record = self.media.get(proof.media_id)
+                if record is None:
+                    raise ValueError("Selected media record missing")
                 if (
-                    record is None
+                    plan.shot_id != shot_id
+                    or task.shot_id != shot_id
                     or record.scope.shot_id != shot_id
-                    or record.scope.scene_id != plan.scene_id
-                    or task.scene_id != plan.scene_id
+                    or task.episode_id != authority.episode_id
+                    or record.scope.episode_id != authority.episode_id
                 ):
-                    raise ValueError("Selected media Shot/Scene identity mismatch")
+                    raise ValueError(
+                        "Selected media Episode/Shot identity mismatch: "
+                        f"expected Episode {authority.episode_id!r}, Shot {shot_id!r}; "
+                        f"plan Shot {plan.shot_id!r}; "
+                        f"task {task.episode_id!r}/{task.shot_id!r}; "
+                        f"media {record.scope.episode_id!r}/{record.scope.shot_id!r}"
+                    )
+                if not _scene_identity_matches(
+                    authority.episode_id,
+                    shot_id,
+                    plan.scene_id,
+                    task.scene_id,
+                    record.scope.scene_id,
+                ):
+                    raise ValueError(
+                        "Selected media Shot/Scene identity mismatch: "
+                        f"Episode {authority.episode_id!r}, Shot {shot_id!r}; "
+                        f"planned Scene {plan.scene_id!r}, task Scene {task.scene_id!r}, "
+                        f"media Scene {record.scope.scene_id!r}"
+                    )
                 ref = approval_evidence_reference(record)
                 if not record.file.checksum_sha256:
                     raise ValueError("Selected media checksum missing")

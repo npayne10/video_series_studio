@@ -37,6 +37,47 @@ source, task and execution record. This is an explicit, CPU-only downstream gate
   or claim general delivery readiness. The earlier partial-draft workspace
   remains available separately.
 
+## AP2-EP-01A — Governed Scene Identity Reconciliation
+
+Owner implementation approval: 2026-12-21. Windows readiness reported
+`Selected media Shot/Scene identity mismatch`. Read-only evidence confirmed:
+
+| Source | Scene ID | Shot ID |
+| --- | --- | --- |
+| Governed Shot Plan | EP-001-SCN-001 | EP-001-SCN-001-SHT-001 |
+| Completed Production Task | SCN-001 | EP-001-SCN-001-SHT-001 |
+| Authoritatively selected Generated Media | SCN-001 | EP-001-SCN-001-SHT-001 |
+
+The Production Task compiler extracts the episode-relative Scene ID;
+Generated Media inherits that scope. The governed Scene Planner stores the
+fully qualified ID. Reconcile these existing contracts at the Episode
+qualification boundary, not through persisted-record migration.
+
+- Require exact Episode/Shot membership and identical nonempty stored task and
+  media Scene IDs. For a fully qualified planned Scene, verify its Episode
+  component and the exact qualified Shot hierarchy; accept only the full Scene
+  ID or its exact episode-relative Scene component. Existing exact legacy
+  matches remain supported; no suffix matching, case folding or guessed aliases.
+- Retain the exact stored Scene ID for timeline source evidence, with the
+  governing planning snapshot separately identifying the fully qualified plan.
+  Every completion, approval, selection, revision, checksum, duration and
+  freshness gate remains enforced. Recheck on publication, assembly and QC.
+- On mismatch report the planned, task and media Scene IDs or the differing
+  Episode/Shot identities. No writes during readiness and no media, task,
+  selection or provenance mutation during reconciliation.
+- Regression scope: exact qualified and episode-relative Scene representations,
+  the reported 15-second hierarchy, invalid Scene/Episode/Shot IDs, discordant
+  persisted scope, read-only verification, byte-for-byte source evidence
+  preservation through final QC, and real multi-Shot FFmpeg assembly.
+- Linux development validation: Ruff lint and format PASS; mypy PASS across
+  793 source files; focused AP2-EP-01 tests 20 passed (including real FFmpeg
+  assembly); complete regression 3,519 passed, 3 non-blocking dependency
+  warnings. Exact-head GitHub CI and Windows qualification remain pending.
+- After exact-head CI and local Windows regression checks, reopen AP2-EP-01
+  and repeat read-only readiness using
+  the existing completed task/media. If it passes, continue to continuity
+  review. Stop on any genuine blocker; do not regenerate or modify JSON.
+
 ## Windows UI qualification
 
 1. With exact-head CI passing and local regressions passed, open
