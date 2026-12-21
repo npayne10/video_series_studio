@@ -10,12 +10,14 @@ from typing import Any, cast
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
-    QHBoxLayout,
+    QGridLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
+    QWidget,
 )
 
 from vscs.application.generated_media import (
@@ -87,7 +89,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_reconcile_accepted_provider_button.setObjectName(
             "production_task_reconcile_accepted_provider_button"
         )
-        self.production_task_reconcile_accepted_provider_button.setMinimumWidth(260)
         self.production_task_reconcile_accepted_provider_button.setToolTip(
             "Backfill exact passed provider functional-acceptance evidence into Generated "
             "Media authority without rerendering or replacing an existing selection."
@@ -138,9 +139,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         )
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
-        self.production_task_supersede_button.setMinimumWidth(210)
-        self.production_task_supersede_button.setMinimumHeight(28)
-        self.production_task_supersede_button.setVisible(True)
         self.episode_shots_complete_button = QPushButton("Episode / Video Shots Complete…", group)
         self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
         self.episode_shots_complete_button.setToolTip(
@@ -173,52 +171,116 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Existing schedule revisions remain immutable; create and approve a new "
             "schedule revision after changing priority."
         )
-        priority_layout = QHBoxLayout()
-        priority_layout.addWidget(self.production_task_priority_label)
-        priority_layout.addWidget(self.production_task_priority_combo)
-        priority_layout.addWidget(self.production_task_priority_apply_button)
-        priority_layout.addStretch(1)
-        priority_layout.addWidget(self.h3_motion_review_button)
-        priority_layout.addWidget(self.h3_qualify_execution_button)
-        correction_layout = QHBoxLayout()
-        correction_layout.addStretch(1)
-        correction_layout.addWidget(self.h3_trajectory_review_button)
-        correction_layout.addWidget(self.h3_temporal_qc_button)
-        correction_layout.addWidget(self.h3_corrective_execution_button)
+        # Keep the compiler's original control and every existing signal/eligibility
+        # binding, but replace the flat toolbar with purpose-specific action pages.
+        # The task table and readiness status remain common to all three pages.
+        while actions_layout.count():
+            actions_layout.takeAt(0)
+        action_tabs = QTabWidget(group)
+        action_tabs.setObjectName("production_task_action_tabs")
+        self.production_task_action_tabs = action_tabs
 
-        multi_anchor_layout = QHBoxLayout()
-        multi_anchor_layout.addStretch(1)
-        multi_anchor_layout.addWidget(self.h3_multi_anchor_qc_button)
-        multi_anchor_layout.addWidget(self.h3_multi_anchor_execution_button)
+        def action_page(name: str, title: str, guidance: str) -> QGridLayout:
+            page = QWidget(action_tabs)
+            page.setObjectName(name)
+            grid = QGridLayout(page)
+            instructions = QLabel(guidance, page)
+            instructions.setWordWrap(True)
+            grid.addWidget(instructions, 0, 0, 1, 4)
+            grid.setColumnStretch(3, 1)
+            action_tabs.addTab(page, title)
+            return grid
 
-        # Anchor readiness/supersession actions in the compiler's existing visible
-        # action row rather than injecting another child container around the table.
-        # This toolbar already renders Compile Production Tasks reliably in the UI.
-        insertion_index = max(actions_layout.count() - 1, 0)
-        actions_layout.insertWidget(
-            insertion_index,
+        def action_row(
+            grid: QGridLayout, row: int, label: QLabel | str, *controls: QWidget
+        ) -> None:
+            heading = QLabel(label) if isinstance(label, str) else label
+            heading.setWordWrap(True)
+            grid.addWidget(heading, row, 0)
+            for column, control in enumerate(controls, start=1):
+                grid.addWidget(control, row, column)
+
+        workflow = action_page(
+            "production_task_workflow_actions",
+            "Task workflow",
+            "Compile or refresh tasks, then select a task row below. Completion requires approved and selected media.",
+        )
+        action_row(
+            workflow,
+            1,
+            "Prepare tasks",
+            self.compile_production_tasks_button,
             self.production_task_refresh_readiness_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 1,
-            self.production_task_reconcile_completion_button,
+        action_row(
+            workflow,
+            2,
+            self.production_task_priority_label,
+            self.production_task_priority_combo,
+            self.production_task_priority_apply_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 2,
+        action_row(workflow, 3, "Selected task", self.production_task_reconcile_completion_button)
+        action_row(workflow, 4, "Episode / video", self.episode_shots_complete_button)
+        workflow.setRowStretch(5, 1)
+
+        h3 = action_page(
+            "production_task_h3_actions",
+            "H3 qualification",
+            "For a current READY video task only. Execution requires separate authorization; "
+            "record temporal QC after each candidate. Corrective and multi-anchor attempts require prior evidence.",
+        )
+        action_row(
+            h3,
+            1,
+            "Read-only preparation",
+            self.h3_verify_readiness_button,
+            self.h3_motion_review_button,
+        )
+        action_row(
+            h3,
+            2,
+            "Initial execution",
+            self.h3_qualify_execution_button,
+            self.h3_temporal_qc_button,
+        )
+        corrective_guidance = QLabel("After corrective execution, use the same temporal QC above.")
+        corrective_guidance.setWordWrap(True)
+        action_row(
+            h3,
+            3,
+            "Corrective execution",
+            self.h3_corrective_execution_button,
+            corrective_guidance,
+        )
+        action_row(h3, 4, "Multi-anchor preparation", self.h3_trajectory_review_button)
+        action_row(
+            h3,
+            5,
+            "Multi-anchor qualification",
+            self.h3_multi_anchor_execution_button,
+            self.h3_multi_anchor_qc_button,
+        )
+        h3.setRowStretch(6, 1)
+
+        recovery = action_page(
+            "production_task_recovery_actions",
+            "Recovery and exceptions",
+            "Use these only for the identified obsolete-authority or legacy provider-evidence gap. "
+            "Normal media completion stays in Task workflow.",
+        )
+        action_row(recovery, 1, "Obsolete authority", self.production_task_supersede_button)
+        action_row(
+            recovery,
+            2,
+            "Legacy provider evidence",
             self.production_task_reconcile_accepted_provider_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 3,
-            self.production_task_supersede_button,
-        )
-        actions_layout.insertWidget(insertion_index + 4, self.h3_verify_readiness_button)
-        actions_layout.insertWidget(insertion_index + 5, self.episode_shots_complete_button)
+        recovery.setRowStretch(3, 1)
 
+        action_tabs.setCurrentIndex(0)
+        actions_layout.addWidget(action_tabs)
         table_index = layout.indexOf(self.production_task_table)
         layout.insertWidget(table_index, self.production_task_readiness_status)
-        layout.insertLayout(table_index + 1, priority_layout)
-        layout.insertLayout(table_index + 2, correction_layout)
-        layout.insertLayout(table_index + 3, multi_anchor_layout)
         self.production_task_refresh_readiness_button.clicked.connect(
             self._production_task_refresh_readiness
         )
@@ -799,7 +861,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         if not hasattr(self, "production_task_supersede_button"):
             return
         _selected, _replacement, blocker = self._production_task_supersession_context()
-        self.production_task_supersede_button.setVisible(True)
         self.production_task_supersede_button.setEnabled(not blocker)
         if blocker:
             self.production_task_supersede_button.setToolTip(blocker)

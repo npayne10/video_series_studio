@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
+from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QTextEdit
 
 from vscs.application.production_tasks import (
     ProductionAuthorityType,
@@ -371,6 +371,14 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
     qapp.processEvents()
     assert workspace.h3_verify_readiness_button.isEnabled()
     assert workspace.h3_motion_review_button.isEnabled()
+    # The other H3 review controls use the same current/READY gate even
+    # when their action tab was not active during the readiness refresh.
+    assert workspace.h3_qualify_execution_button.isEnabled()
+    assert workspace.h3_corrective_execution_button.isEnabled()
+    assert workspace.h3_temporal_qc_button.isEnabled()
+    assert workspace.h3_trajectory_review_button.isEnabled()
+    assert workspace.h3_multi_anchor_execution_button.isEnabled()
+    assert workspace.h3_multi_anchor_qc_button.isEnabled()
 
 
 def test_h3_motion_review_displays_exact_conditioning_without_live_call(
@@ -423,3 +431,92 @@ def test_h3_motion_review_displays_exact_conditioning_without_live_call(
     workspace._verify_h3_operator_readiness(inspect_motion=True)
     assert calls == [task.task_id]
     assert "no provider job submitted" in workspace.production_task_readiness_status.text()
+
+
+def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
+    qtbot: object,
+    qapp: QApplication,
+    tmp_path: Path,
+    application_context: ApplicationContext,
+) -> None:
+    projects = application_context.services.require(ProjectService)
+    projects.create(tmp_path / "Project", name="Project")
+    window = application_context.create_main_window()
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    workspace = window.production_package_workspace
+    _scope_workspace(workspace)
+
+    task = replace(_task(), state=ProductionTaskState.COMPLETED)
+    historical = replace(_task(), task_id="PT-HISTORICAL", state=ProductionTaskState.SUPERSEDED)
+    workspace.production_scheduling.register_compiled_tasks((task, historical))
+    workspace._refresh_production_tasks()
+    table = workspace.production_task_table
+    row = next(
+        index for index in range(table.rowCount()) if table.item(index, 0).text() == task.task_id
+    )
+    table.selectRow(row)
+
+    tabs = workspace.findChild(QTabWidget, "production_task_action_tabs")
+    assert tabs is not None
+    assert tabs.currentIndex() == 0
+    groups = (
+        (
+            "Task workflow",
+            (
+                workspace.compile_production_tasks_button,
+                workspace.production_task_refresh_readiness_button,
+                workspace.production_task_priority_combo,
+                workspace.production_task_priority_apply_button,
+                workspace.production_task_reconcile_completion_button,
+                workspace.episode_shots_complete_button,
+            ),
+        ),
+        (
+            "H3 qualification",
+            (
+                workspace.h3_verify_readiness_button,
+                workspace.h3_motion_review_button,
+                workspace.h3_qualify_execution_button,
+                workspace.h3_temporal_qc_button,
+                workspace.h3_corrective_execution_button,
+                workspace.h3_trajectory_review_button,
+                workspace.h3_multi_anchor_execution_button,
+                workspace.h3_multi_anchor_qc_button,
+            ),
+        ),
+        (
+            "Recovery and exceptions",
+            (
+                workspace.production_task_supersede_button,
+                workspace.production_task_reconcile_accepted_provider_button,
+            ),
+        ),
+    )
+    assert tabs.count() == len(groups)
+    assert not tabs.isAncestorOf(table)
+    assert not tabs.isAncestorOf(workspace.production_task_readiness_status)
+
+    before = workspace.production_scheduling.tasks(task.production_id)
+    status = workspace.production_task_readiness_status.text()
+    for index, (title, controls) in enumerate(groups):
+        assert tabs.tabText(index) == title
+        tabs.setCurrentIndex(index)
+        qapp.processEvents()
+        for group_index, (_, group_controls) in enumerate(groups):
+            for control in group_controls:
+                assert tabs.widget(group_index).isAncestorOf(control)
+                assert control.isVisibleTo(tabs) == (index == group_index)
+        assert table.currentRow() == row
+        assert workspace._selected_persisted_production_task().task_id == task.task_id
+        assert workspace.production_task_readiness_status.text() == status
+        assert workspace.production_scheduling.tasks(task.production_id) == before
+        assert all(control.isVisibleTo(tabs) for control in controls)
+
+    # No ability was gained or lost by moving the controls. The terminal task
+    # permits idempotent completion only, not H3 generation, recovery or priority.
+    assert workspace.production_task_reconcile_completion_button.isEnabled()
+    assert not workspace.production_task_priority_apply_button.isEnabled()
+    assert not any(control.isEnabled() for control in groups[1][1])
+    assert not any(control.isEnabled() for control in groups[2][1])
+    tabs.setCurrentIndex(0)
+    assert workspace.production_task_reconcile_completion_button.isVisibleTo(tabs)

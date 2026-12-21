@@ -67,12 +67,11 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         tab.setObjectName("production_tasks_tab")
         layout = QVBoxLayout(tab)
 
-        group = QGroupBox("ProductionTask Compilation", tab)
+        group = QGroupBox("Governed Production Tasks", tab)
         group_layout = QVBoxLayout(group)
         guidance = QLabel(
-            "Compile the selected Shot's current approved Universal Production Description into "
-            "provider-neutral ProductionTask authority. Phase 19.6.2 creates PLANNED tasks only; "
-            "scheduling, provider selection, workflow selection and execution remain downstream.",
+            "Compile tasks from the selected Shot's approved Universal Production Description. "
+            "Readiness, scheduling, execution and media completion are separately governed.",
             group,
         )
         guidance.setWordWrap(True)

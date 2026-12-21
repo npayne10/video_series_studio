@@ -62,4 +62,9 @@ fingerprint had changed. Current approved authority:
    or legacy provider-adoption record.
 
 No further GPU workload, new candidate, higher resolution, or repeat temporal
-QC is authorized by this work. Actual Windows evidence remains pending.
+QC is authorized by this work. Exact-head CI passed (3498 tests). On 2026-12-21,
+the operator supplied a Windows screenshot showing the original H3 authority
+binding recovered and verified, completion with two governed lifecycle
+transitions, the current task completed and the historical task superseded.
+Full Windows regression output, media provenance readback and formal acceptance
+remain to be confirmed.

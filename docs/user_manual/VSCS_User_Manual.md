@@ -3127,6 +3127,33 @@ After both earlier H3 candidates have explicit failed temporal QC, select the cu
 
 After AP2-MOTION-03 accepted composition review and both earlier video rejections, select the current READY video task in Production Tasks. Click **Review Multi-Anchor H3 Execution…**; inspect the new plan/job and actual workflow/reference/model fingerprints, accepted review and frame guides 0/12/180/359 (the original opening is unchanged), hardware inventory and 360/362-frame workload. **Cancel (No Generation)** for Windows qualification. Only separate explicit operator consent permits re-opening the dialog, entering the fresh one-use phrase and clicking **Authorize and Run ONE Multi-Anchor H3 GPU Qualification**. Existing live progress/feedback remains available. Additional guide memory fit and physical camera motion are not proven by readiness. One exclusive distinct attempt; never retry failed/ambiguous submissions, never overwrite rejected predecessors. On technical success, open **Review Multi-Anchor Temporal QC…**, watch the exact managed full clip, inspect all anchors and between-anchor intervals, record the seven explicit criteria, reviewer, notes and full-clip attestation. FAIL rejects without retry. PASS is required for separate normal Generated Media approval; no automatic selection or task completion. See [AP2-MOTION-04 procedure](../AP2_MOTION_04_Governed_Multi_Anchor_H3_Execution_and_Temporal_Visual_Qualification.md).
 
+### AP2-UI-01 — Production Task Workflow Layout
+
+In **Production Tasks**, select the required persisted task row in the shared
+table. The action tabs above it change only which controls are displayed; the
+selection, status, governed context and task data stay shared.
+
+- **Task workflow** (default): **Compile Production Tasks** and **Refresh Task
+  Readiness** under Prepare tasks; scheduling priority is separate. Use
+  **Reconcile Task Completion** for the selected task after approved,
+  authoritative Generated Media selection. **Episode / Video Shots Complete…**
+  opens the independent shot-set completion gate, not task reconciliation.
+- **H3 qualification**: use the read-only readiness/motion checks first. Initial
+  and corrective execution each require explicit authorization; after either,
+  use **Review H3 Temporal Visual QC…**. Only with the required predecessor
+  evidence, review trajectory (no generation), then multi-anchor execution
+  and its separate temporal QC. These are controlled qualification procedures,
+  not required actions for every task.
+- **Recovery and exceptions**: **Supersede Obsolete Task** only with the current
+  governed replacement; **Reconcile Accepted Provider Production** only for
+  exact qualifying legacy provider evidence, not ordinary H3 media binding.
+  Disabled actions retain their existing eligibility rules.
+
+Earlier procedures that identify an H3 action in Production Tasks now locate
+it within **H3 qualification**; supersession and accepted-provider recovery
+are in **Recovery and exceptions**. No change to commands, approvals, task
+states or authorization. See [AP2-UI-01](../AP2_UI_01_Production_Task_Workflow_Layout.md).
+
 ### AP2-MEDIA-01 — Governed Generated Media authority binding and task completion
 
 After successful multi-anchor temporal QC, use **Generated Media** > **Submit for Review**, **Approve**, then **Select** for the exact qualified candidate. Keep rejected predecessors. New H3 records retain the verified task authority fingerprint; historical evidence-only imports without original compiled authority remain unbound. For a previously approved and selected AP2-MOTION-04 candidate whose binding is absent, return to the current READY/RUNNING Production Task and click **Reconcile Task Completion** once. VSCS verifies the original launch claim, task authorization, provider receipt/technical outcome, accepted trajectory, passed full-clip temporal QC and exact managed/original video checksums before recording the missing binding and proof hashes. The ordinary completion gate then re-assesses the selected media. A real mismatch, missing/changed evidence or non-multi-anchor record is not repaired. Do not edit JSON, recompile or rerender; do not use the legacy accepted-provider reconciliation for this case. If blocked, preserve evidence and report the message. Verify the current task is COMPLETED, selected media remains APPROVED and unchanged except added provenance, and historical task/candidates remain intact. **Refresh Task Readiness** to release eligible dependent tasks. See [AP2-MEDIA-01 procedure](../AP2_MEDIA_01_Governed_Generated_Media_Authority_Binding_and_Completion_Reconciliation.md).
