@@ -66,5 +66,6 @@ QC is authorized by this work. Exact-head CI passed (3498 tests). On 2026-12-21,
 the operator supplied a Windows screenshot showing the original H3 authority
 binding recovered and verified, completion with two governed lifecycle
 transitions, the current task completed and the historical task superseded.
-Full Windows regression output, media provenance readback and formal acceptance
-remain to be confirmed.
+The owner formally accepted AP2-MEDIA-01 on 2026-12-21. Full Windows regression
+output and media provenance readback have not been supplied; acceptance does
+not represent independent verification of those records.

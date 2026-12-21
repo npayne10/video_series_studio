@@ -151,3 +151,36 @@ states or authorization. See [AP2-UI-01](../AP2_UI_01_Production_Task_Workflow_L
 ### AP2-MEDIA-01 — Governed Generated Media authority binding and task completion
 
 After successful multi-anchor temporal QC, use **Generated Media** > **Submit for Review**, **Approve**, then **Select** for the exact qualified candidate. Keep rejected predecessors. New H3 records retain the verified task authority fingerprint; historical evidence-only imports without original compiled authority remain unbound. For a previously approved and selected AP2-MOTION-04 candidate whose binding is absent, return to the current READY/RUNNING Production Task and click **Reconcile Task Completion** once. VSCS verifies the original launch claim, task authorization, provider receipt/technical outcome, accepted trajectory, passed full-clip temporal QC and exact managed/original video checksums before recording the missing binding and proof hashes. The ordinary completion gate then re-assesses the selected media. A real mismatch, missing/changed evidence or non-multi-anchor record is not repaired. Do not edit JSON, recompile or rerender; do not use the legacy accepted-provider reconciliation for this case. If blocked, preserve evidence and report the message. Verify the current task is COMPLETED, selected media remains APPROVED and unchanged except added provenance, and historical task/candidates remain intact. **Refresh Task Readiness** to release eligible dependent tasks. See [AP2-MEDIA-01 procedure](../AP2_MEDIA_01_Governed_Generated_Media_Authority_Binding_and_Completion_Reconciliation.md).
+
+### AP2-EP-01 — Governed Episode completion, assembly and final output qualification
+
+Use **Production Tasks > Task workflow > Episode / Video Shots Complete…** for
+the selected Shot's governed Episode. This path starts with **Verify Episode
+Readiness (Read Only)**. It resolves all planned Shots (not the currently
+visible task table), verifies current completed tasks, authoritative selections,
+human approvals, persisted completion evidence, exact media checksums and
+decoded source lengths. Every planned Shot must pass.
+
+1. Inspect the reported Shot order, exact media IDs, source and timeline ranges,
+   continuity-in/out and total frames. Use **Open Verified Selected Shot** for
+   every source; inspect adjacent boundaries where applicable.
+2. Enter a named reviewer and substantive continuity notes, confirm that every
+   full source and boundary was inspected, and click **Publish Immutable
+   Timeline & Declare Shots Complete…**. Confirm explicitly. The complete
+   Shot-set declaration is distinct from Episode closure.
+3. Click **Assemble Verified Episode (CPU Only)…** and confirm. This baseline
+   accepts only full-length silent H.264 yuv420p, 1280x720 at 24 fps. One Shot
+   is copied byte-for-byte; multiple Shots are stream-copied, with every
+   decoded frame compared in authoritative order. No GPU submission, automatic
+   approval or mutation of source media or Production Tasks.
+4. **Open Exact Episode Candidate**, watch the entire output, inspect all
+   boundaries and intended silence, enter reviewer and QC notes, attest to
+   full viewing, choose Pass or Fail and click **Record Explicit Final Output
+   QC Decision…**. A pass qualifies these exact output bytes under this policy;
+   the timeline remains a Draft revision and the workflow does not claim master
+   delivery, audio post-production or general Episode closure.
+5. Reopen and verify the same evidence. Output and immutable evidence are under
+   `Media Output/episode_qualification/<qualification fingerprint>/`. A
+   missing, stale, ambiguous, rejected or changed selection blocks progression;
+   preserve evidence and report the blocker. Never edit JSON or regenerate
+   an accepted Shot to get past the gate. See [AP2-EP-01](../AP2_EP_01_Governed_Episode_Output_Qualification.md).

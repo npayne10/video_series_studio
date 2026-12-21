@@ -43,3 +43,9 @@ authorization and evidence prerequisites remain authoritative.
 Automated Qt regression checks action ownership, default tab, control visibility,
 shared selection/status, preserved task authority and terminal-state eligibility.
 Windows visual qualification and operator acceptance are separate.
+
+Exact-head CI passed (3499 tests). On 2026-12-21 the owner supplied screenshots
+of all three action tabs and formally accepted AP2-UI-01. Complete Windows
+regression logs have not been supplied. AP2-EP-01 subsequently replaces the
+Episode / Video Shots Complete dialog route with the governed qualification
+workflow; its separate qualification gates are unchanged by this layout acceptance.

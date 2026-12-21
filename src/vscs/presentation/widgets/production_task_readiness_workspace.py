@@ -142,8 +142,9 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.episode_shots_complete_button = QPushButton("Episode / Video Shots Complete…", group)
         self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
         self.episode_shots_complete_button.setToolTip(
-            "Open independent Shot-set readiness and operator completion governance. "
-            "This does not complete ProductionTasks or approve Generated Media."
+            "Open the independent Episode qualification: verify completed tasks and selected "
+            "media, review continuity, publish an immutable timeline, then separately "
+            "authorize CPU assembly and final QC. No GPU or media approval."
         )
         self.production_task_supersede_button.setToolTip(
             "Select an obsolete ProductionTask row. VSCS will preserve it as durable provenance "
@@ -335,8 +336,11 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_production_tasks()
 
     def _open_episode_shots_complete_dialog(self: Any) -> None:
-        from vscs.presentation.widgets.episode_shots_complete_dialog import (
-            EpisodeShotsCompleteDialog,
+        from vscs.infrastructure.episode_output_qualification import (
+            EpisodeOutputQualificationService,
+        )
+        from vscs.presentation.widgets.episode_output_qualification_dialog import (
+            EpisodeOutputQualificationDialog,
         )
 
         project_directory = self.projects.project_directory
@@ -345,7 +349,21 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 self, "Episode / Video Shots Complete", "Open a VSCS project first."
             )
             return
-        dialog = EpisodeShotsCompleteDialog(project_directory, self)
+        episode_id = self.production_task_episode_id.text().strip()
+        if not episode_id:
+            QMessageBox.information(
+                self, "Episode / Video Shots Complete", "Select a governed Shot first."
+            )
+            return
+        reviews = self.packages.planning.reviews
+        shots = reviews.shots
+        scenes = shots.scenes
+        service = EpisodeOutputQualificationService(
+            project_directory,
+            (scenes.episodes, scenes, shots, reviews),
+            self.packages.current_package,
+        )
+        dialog = EpisodeOutputQualificationDialog(service, episode_id, self)
         dialog.exec()
 
     def _production_task_previous_shot_id(self: Any) -> str:
