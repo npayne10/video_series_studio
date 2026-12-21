@@ -604,7 +604,14 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             )
             return
         try:
-            result = self._production_task_completion_service().reconcile(selected.task_id)
+            from vscs.infrastructure.production_execution.h3_media_authority_recovery import (
+                recover_selected_h3_authority,
+            )
+
+            completion = self._production_task_completion_service()
+            project = self.projects.project_directory
+            recovered = recover_selected_h3_authority(project, completion, selected.task_id)
+            result = completion.reconcile(selected.task_id)
         except (RuntimeError, ValueError) as exc:
             self.production_task_readiness_status.setText(str(exc))
             QMessageBox.warning(self, "ProductionTask Completion", str(exc))
@@ -618,7 +625,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 else f"completed with {transition_count} governed lifecycle transition(s)"
             )
             self.production_task_readiness_status.setText(
-                f"ProductionTask {result.task.task_id} {suffix}. "
+                (
+                    "AP2-MEDIA-01 original H3 authority binding recovered and verified. "
+                    if recovered
+                    else ""
+                )
+                + f"ProductionTask {result.task.task_id} {suffix}. "
                 "Refresh Task Readiness to release eligible dependent tasks."
             )
         else:

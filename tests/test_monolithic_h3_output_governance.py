@@ -47,6 +47,7 @@ def _task():
         episode_id="EP-001",
         scene_id="SCN-001",
         shot_id="EP-001-SCN-001-SHT-003",
+        authority=SimpleNamespace(fingerprint="d" * 64),
     )
 
 
@@ -83,6 +84,9 @@ def test_monolithic_h3_output_is_registered_as_managed_unapproved_media(tmp_path
         == "production"
     )
     assert dict(media.provenance.attributes)["verified_final_frames"] == "240"
+    assert (
+        dict(media.provenance.attributes)["authority_fingerprint"] == _task().authority.fingerprint
+    )
     assert len(backend.media.list_for_task(_task().task_id)) == 1
 
     with pytest.raises(ProductionExecutionError, match="already exists"):

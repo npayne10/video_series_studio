@@ -114,3 +114,17 @@ qualification, later one-use live authorization, actual technical result and
 human temporal QC are independent acceptance gates. Continue downstream
 production qualification only after the outcome is known. No fourth attempt
 is included in this scope.
+
+## Live and Windows qualification outcome (2026-12-21)
+
+Exact-head CI passed (3480 tests). Separately authorized live execution completed
+in 704.369 s total, with 608x352 / 362 native frames and 1280x720 / 360 final
+frames at 24 fps. Managed candidate GM-H3-FBC32386E13C6DA18FC74FE4 has
+SHA-256 ecc04fb6b1d0abd18a4a6c0ee91bf700fd6df944c279328375eb612f715efa08.
+Operator recorded temporal QC PASS and accepted AP2-MOTION-03/04. It was
+approved and selected through normal Generated Media. Task completion then
+failed closed because the H3 registration omitted the task-authority fingerprint.
+Owner approved [AP2-MEDIA-01](AP2_MEDIA_01_Governed_Generated_Media_Authority_Binding_and_Completion_Reconciliation.md) to recover only this missing binding
+from original persisted evidence; preserve prior claims, media, approval and
+selection. No new provider launch is required. Physically accurate 3D camera
+travel remains unproven by composition proxies.

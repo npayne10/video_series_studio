@@ -1697,6 +1697,13 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 workflow_id=readiness.execution_adapter_id,
                 attributes=(
                     ("execution_mode", "governed_h3_direct_orchestration"),
+                    # Historical evidence-only import has no original compiled
+                    # package; never infer its producing authority from today's task.
+                    *(
+                        (("authority_fingerprint", task.authority.fingerprint),)
+                        if recovery_kind != "historical_h3_evidence_only"
+                        else ()
+                    ),
                     ("execution_profile", readiness.execution_profile),
                     ("package_fingerprint", readiness.package_fingerprint),
                     ("provider_profile_fingerprint", readiness.provider_profile_fingerprint),
