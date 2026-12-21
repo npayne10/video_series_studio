@@ -209,16 +209,14 @@ Use this qualified workflow for eligible compatible full-length silent Shots;
 actual multi-Shot commercial production and continuity, trims/transitions and
 audio/mastering still require qualification. See the [acceptance record](../AP2_EP_01_Governed_Episode_Output_Qualification.md#windows-owner-acceptance--2026-12-21).
 
-### AP3 — Commercial teaser rough cut (next planning scope)
+### AP3 — Commercial teaser rough cut
 
-Define the approved Xorix teaser Story/project, audience and ordered 30–60-second
-Shot plan before generating anything. Keep the completed AP2 qualification
-project untouched. Reuse approved canonical content and the governed per-Shot
-workflow; confirm the planned pair of adjacent Shots can be compiled and made
-READY before separately authorizing each live generation. Review, approve,
-select and reconcile each accepted Shot. Reuse the existing Episode Assembly
-Workspace and AP2 qualification route for compatible full-length silent source
-clips; inspect both sources and the actual boundary, then publish and verify
-an immutable rough-cut timeline and output. Obtain separate creative/production
-approval for new generation and eventual audio/mastering; do not claim M2 merely
-from the synthetic multi-Shot tests or reuse unrelated instrument test footage.
+**AP3-01 (owner authorized 2026-12-21):** Follow the [scope and production readiness record](../AP3_01_Commercial_Teaser_Scope_and_Production_Readiness.md) and its [proposed plain-text Story source](../production/XORIX_AP3_The_Perimeter.txt). Recommended scope: XORIX — The Perimeter, three 15-second continuous exterior orbital Shots (Arrival → Encounter → Containment), 45 seconds, 1080 frames at 1280x720/24 fps, intentionally silent. Confirm the actual source/creative decisions with the owner. The former qualification instrument episode is not teaser content and must remain untouched.
+
+1. Verify Dashboard → Active Project. If a genuine Xorix production project already has current relevant approved authority, inspect it before selecting reuse versus isolation; otherwise use File → New Project with a distinct unused name/path (proposed VSCS_XORIX_COMMERCIAL_TEASER under D:\\VSCS). Never overwrite an existing project or approval.
+2. In Story → Story Definition, use New Story (or Import Story…) and the readable local Plain Text source; save title, author, synopsis, genre, themes, audience and applicable metadata. Verify the actual Story ID/source. Use separate authorization before any paid analysis, and follow the existing entity review, Validate Story and explicit approval sequence.
+3. Review/accept/compile real Episode/Scene/Shot proposals and confirm actual persisted IDs, ordering and 15-second durations in the governed planners. Inventory the approved Asset/CAP/MASTER/relevant references for the Mauritania, Xorix and required Zagkron vessel identities. Image filenames are not approval or identity evidence. Correct material gaps only; complete actual Asset Resolver, specialist plans, Planning Review, production package and per-Shot task/provider readiness through the existing runbook. Do not dispatch any job from this planning checkpoint.
+4. Record the project's actual source/plan/readiness and outstanding requirements; seek the owner's AP3-01 acceptance. Subsequently authorize required executions separately; review, approve, select and reconcile each exact Shot.
+5. Reuse Episode Assembly Workspace and AP2 Episode Qualification for compatible full-length silent sources. Verify all three selected clips and both actual boundaries, publish immutable timeline, separately authorize CPU assembly and explicitly QC the exact output. Verify persisted PASS after reopen. M2/AP3 rough-cut completion requires live multi-Shot evidence; no claim based solely on automated multi-Shot tests. Trimming/transitions, sound/music/titles and mastered export remain future scope.
+
+Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
