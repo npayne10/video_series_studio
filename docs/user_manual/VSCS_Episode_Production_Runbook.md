@@ -194,3 +194,31 @@ JSON or accepting a different source.
    missing, stale, ambiguous, rejected or changed selection blocks progression;
    preserve evidence and report the blocker. Never edit JSON or regenerate
    an accepted Shot to get past the gate. See [AP2-EP-01](../AP2_EP_01_Governed_Episode_Output_Qualification.md).
+
+**Qualified baseline (owner accepted 2026-12-21):** AP2-EP-01A read-only
+Scene identity reconciliation and AP2-EP-01 controlled Episode qualification
+passed in `VSCS_AP1_MASTER_QUALIFICATION`, EP-001. Neill Payne reviewed the
+selected source and complete output, published the immutable timeline, authorized
+CPU assembly, recorded explicit final QC PASS and verified the decision after
+reopening. The 15-second silent candidate is 1280x720 at 24 fps, 360 frames;
+the episode SHA-256 equals the exact selected source. The technical receipt
+remains immutable with status `generated_pending_final_qc`; the separate
+`final_qc.json` holds the final decision. Single-Shot copy does not require a
+decoded-frame fingerprint. Do not edit either receipt to combine their states.
+Use this qualified workflow for eligible compatible full-length silent Shots;
+actual multi-Shot commercial production and continuity, trims/transitions and
+audio/mastering still require qualification. See the [acceptance record](../AP2_EP_01_Governed_Episode_Output_Qualification.md#windows-owner-acceptance--2026-12-21).
+
+### AP3 — Commercial teaser rough cut (next planning scope)
+
+Define the approved Xorix teaser Story/project, audience and ordered 30–60-second
+Shot plan before generating anything. Keep the completed AP2 qualification
+project untouched. Reuse approved canonical content and the governed per-Shot
+workflow; confirm the planned pair of adjacent Shots can be compiled and made
+READY before separately authorizing each live generation. Review, approve,
+select and reconcile each accepted Shot. Reuse the existing Episode Assembly
+Workspace and AP2 qualification route for compatible full-length silent source
+clips; inspect both sources and the actual boundary, then publish and verify
+an immutable rough-cut timeline and output. Obtain separate creative/production
+approval for new generation and eventual audio/mastering; do not claim M2 merely
+from the synthetic multi-Shot tests or reuse unrelated instrument test footage.
