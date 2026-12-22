@@ -1,16 +1,31 @@
 # Video Series Studio (VSCS) — User Manual
 
-**AP1 development status:** AP1 practical in-app API MASTER workflow implemented, pending exact-head CI and Windows/operator qualification. First MASTER registration only; active or historical authority blocks replacement. Rejected/deferred attempts can be regenerated with separate consent using the same reviewed prompt; advanced AI scoring/ROI correction remains deferred under D-030. No real paid call or video job is authorised.
+**AP1 status (scoped):** Practical first-MASTER in-app workflow accepted 2026-12-08, including approved/locked source and shot-reference integration. Existing or historical authority blocks replacement on the first-MASTER route; broader replacement, interrupted-approval recovery, explicit live cache/cost evidence and advanced scoring/ROI correction remain open under D-030. New paid requests and GPU work always require separate explicit authorization. AP2 accepted 2026-12-21 for the controlled 15-second instrument Shot and one-Shot Episode; AP3-01 is active. See the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for current scope and status.
 
 > **For every new Episode, follow the [End-to-End Episode Production Runbook](VSCS_Episode_Production_Runbook.md) in order.** Its Stage B Asset Resolver, Camera, Lighting, Environment and Planning Review gates must be completed **before** Production Packages, ProductionTask preparation or GPU video generation. The historical phase acceptance sections below are reference material, not permission to skip those gates.
 
-**Document status:** Living user/operator manual, current Production Preparation and AP2 specialist workflow updated 2026-12-09  
-**Last updated:** 2026-12-09 (W2.6/W2.7 operator workflow and AP2 Planning Integration evidence; verified scope below). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
+**Document status:** Living user/operator manual; current navigation clarification and CU audit instructions added 2026-12-22.  
+**Last updated:** 2026-12-22 (CU-01–03 audit planning, no production UI changes). Historical phase-specific sections retain their dated acceptance states and do not describe current readiness.
 **Audience:** VSCS operators, reviewers, authors, technical acceptance testers  
 **Scope:** Actual VSCS framework workflows, not aspirational features. Screens and controls are marked **Verified**, **Code-confirmed**, **Pending UI validation**, or **Planned**. This is **not yet a complete user manual**.  
 **Primary operating principles:** Automation; continuity of narrative/assets; low cost/free local generation when feasible; ease of use; explicit governance; evidence-based acceptance.
 
 This manual lives in the VSCS repository and must change with each material UI or workflow change. The source of truth for a feature's actual behavior is the current working-branch code and a successful operator UI acceptance. Do not present a planned feature as available, and do not assume a proposed item is production authority.
+
+## CU-01 — Read-only runtime UI inventory (audit, not a production step)
+
+Owner approved CU-01–CU-03 on 2026-12-22. The existing read-only inventory command has been enhanced to schema 1.1; exact-head CI and Windows comparison must be verified before CU-01 acceptance. This adds no production menu, workflow, provider calls or approvals. Continue AP3 using the current existing UI, not the proposed W8.1-NAV design.
+
+After the relevant GitHub CI and local Windows regression pass, in the activated VSCS checkout run:
+
+```powershell
+New-Item -ItemType Directory -Path "D:\VSCS\UI_AUDIT" -Force
+python -m vscs.presentation.runtime_ui_inventory --output "D:\VSCS\UI_AUDIT\runtime-ui-inventory-CU01.json"
+```
+
+Choose a new filename if it already exists. The command uses temporary test configuration and no open project or optional plugins; expected status is INVENTORY_CREATED_NO_PROVIDER_SUBMISSION. It records the visible hierarchical tree, flat controller slots, recursive menus, instantiated tab pages and labelled or named buttons (including hidden/disabled controls), not entered values or unopened dialogs. Never select a destination inside any production project. Provide the JSON and exact local HEAD and compare the ordinary Windows application's visible navigation. During real AP3 use, record project-dependent screens only as they are naturally encountered; do not trigger generation, approval, migration, assembly or re-import for inventory evidence. See the [audit and preservation map](../engineering/VSCS_CU01_CU03_Application_Audit_and_Preservation_Map.md).
+
+**Current route clarifications:** The actual sidebar displays **Production Packages** (the internal controller retains the old label Production Planning). **Story → Episode Planner** is the governed hierarchy, not the compiler workspace. XPD import for AP3 uses **Assets → Import / Synchronise XPD** with detailed preview. Direct H3 qualification remains **Production Packages → Production Tasks → H3 qualification**, distinct from scheduled Production Execution. For a verified compatible full-shot Episode, use **Production Packages → Production Tasks → Task workflow → Episode / Video Shots Complete…** (new governed AP2 dialog), not the earlier disabled lookalike control in Episode Assembly. Preserve the latter workspace's timeline inspection, playback and draft functionality. No cleanup implementation beyond the audit tooling is authorized.
 
 ## Current operator workflow — Production Preparation (W2.6–W2.7)
 

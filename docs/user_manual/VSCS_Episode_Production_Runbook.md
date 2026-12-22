@@ -1,9 +1,11 @@
 # VSCS — End-to-End Episode Production Runbook
 
-**Version:** 1.1 — 2026-12-07  
-**Status:** Code-verified operator sequence; Windows end-to-end acceptance **not yet completed**.  
+**Version:** 1.2 — 2026-12-22  
+**Status:** Code-verified operator sequence; Windows AP2 controlled single-Shot acceptance completed 2026-12-21. Multi-Shot, dialogue and completed commercial export remain pending. CU-01–CU-03 audit planning does not change the production gate sequence.  
 **Owner:** Neill Payne.  
 **Use:** Start here for each Episode. The [MASTER delivery backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) determines which work package is active; this runbook determines the **required in-app order**. Historical UI and architecture documents do not waive current readiness gates.
+
+**CU parallel audit:** The read-only [runtime inventory](VSCS_User_Manual.md#cu-01--read-only-runtime-ui-inventory-audit-not-a-production-step) is not a production prerequisite. Continue with the current operator path; capture project-dependent labels/screens as encountered without performing extra paid, generation, migration, approval or assembly operations. CU-04 onward require separate implementation approval.
 
 ## Quick route — complete these gates in order
 
@@ -17,13 +19,13 @@
 | 6 | Shot Planner → **Lighting Planner…** | Review/prepare light, time and continuity; **Mark Ready** | Current Ready Lighting Plan, no stale upstream authority |
 | 7 | Shot Planner → **Environment Planner…** | Review physical conditions/setting; **Mark Ready** | Current Ready Environment Plan |
 | 8 | Shot Planner → **Planning Review…** | **Start Review**, inspect all checks, notes, **Approve Planning** | All planning checks Ready; current approved review and integrated renderer-neutral planning package |
-| 9 | **Production Packages / Production Planning** workspace | Complete **Action & Performance**, **Assets**, **Universal Description**, **Provider Output**, **Production Review** tabs | Current compiled package and explicit **Approve for Production**; no stale tab or provider draft |
+| 9 | **Production Packages** workspace | Complete **Action & Performance**, **Assets**, **Universal Description**, **Provider Output**, **Production Review** tabs | Current compiled package and explicit **Approve for Production**; no stale tab or provider draft |
 | 10 | Same workspace → **Production Tasks** | Compile Tasks, refresh readiness and check Shot/authority scope | Correct READY video ProductionTask; no obsolete task or false-ready marker |
 | 11 | Same workspace → **Scheduling** (if queue-backed) | Register/select resource, refresh, create revision, review and **Approve Schedule**, **Compile Approved Queue** | Governed queue for the intended job; distinguish this from H3's separate direct-orchestration launch |
-| 12 | **Production Execution** | Select task/profile/provider, compile execution package, validate provider readiness | READY with correct plan, required keyframes, current refs and resource; **no job yet** |
-| 13 | **Production Execution** — separately authorized | One-use confirmation, run one real GPU job, reconcile job/output/recovery | Actual playable video, frame count/duration/provenance verified |
+| 12 | **Production Execution** (queue-backed) or **Production Packages → Production Tasks → H3 qualification** (direct H3) | Select current task and applicable provider/profile; compile/validate exact inputs and verify route-specific readiness | READY with correct plan, required keyframes, current refs and resource; **no job yet** |
+| 13 | Same applicable route — separately authorized | One-use confirmation, run one real GPU job, reconcile job/output/recovery | Actual playable video, frame count/duration/provenance verified |
 | 14 | **Generated Media** | Technical validation, **Submit for Review**, independent human **Approve**, **Select** | Approved, selected Shot-scoped GeneratedMedia; no candidate automatically approved |
-| 15 | **Episode Assembly** | Resolve Shot Set, stage approved media, frame ranges, authorized immutable draft, verify/playback | Correct ordered and playable accepted multi-shot assembly |
+| 15 | **Production Packages → Production Tasks → Task workflow → Episode / Video Shots Complete…** (AP2 compatible full-Shot scope); **Episode Assembly** for draft/timeline inspection | Verify complete governed Shot set and selected media, independently review continuity, publish immutable timeline, separately authorize CPU assembly and final visual QC; use existing timeline inspection when needed | Persisted scoped qualification and verified output; multi-Shot AP3 and mastering remain pending until demonstrated |
 | 16 | Post-Production / audio and delivery stages | Voice/dialogue, lip-sync where applicable, sound/mix, QC, final export | Reviewed synchronized mastered episode; do not treat architecture-only features as implemented |
 
 **Execution rule:** Repeat steps 3–14 **per Shot** as appropriate; do not assume an Episode's one Ready Shot means the entire Episode is Ready. Refresh downstream artifacts whenever their upstream Shot/Asset/CAP/Camera/Lighting/Environment contracts change. Buttons disabled by policy are a signal to inspect the predecessor, **not** to bypass validation.
@@ -70,7 +72,7 @@ Open **Shot Planner → Asset Resolver…** for the selected Shot. The upper sum
 
 ## D. Story → Production Packages / Production Planning
 
-**Navigation note:** UI labels have evolved. The code's downstream workspace displays **Production Planning** and the manual has called its entry **Production Packages**. Open the production-package **compiler workspace**, not the **Episode Planner** again. Match the following actual tabs, not an old sidebar label.
+**Navigation note (CU-01 source-confirmed):** the visible hierarchical sidebar displays **Production Packages**; the hidden flat controller retains **Production Planning**. Open the production-package compiler workspace, not the Story → Episode Planner again. The approved future W8.1-NAV design is not implemented.
 
 For each integrated Shot, select the Shot on the workspace's left and complete the right-hand tabs in order:
 

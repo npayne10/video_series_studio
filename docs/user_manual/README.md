@@ -1,6 +1,10 @@
 # VSCS — Operator Help and User Manual Index
 
-**AP1 development status:** AP1 practical in-app API MASTER workflow implemented, pending exact-head CI and Windows/operator qualification. First MASTER registration only; active or historical authority blocks replacement. Rejected/deferred attempts can be regenerated with separate consent using the same reviewed prompt; advanced AI scoring/ROI correction remains deferred under D-030. No real paid call or video job is authorised.
+**AP1 status (scoped):** Practical first-MASTER in-app workflow accepted 2026-12-08, including approved/locked source and shot-reference integration. Existing or historical authority blocks replacement on the first-MASTER route; broader replacement, interrupted-approval recovery, explicit live cache/cost evidence and advanced scoring/ROI correction remain open under D-030. New paid requests and GPU work always require separate explicit authorization. AP2 accepted 2026-12-21 for the controlled 15-second instrument Shot and one-Shot Episode; AP3-01 is active. See the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for current scope and status.
+
+## Application audit (CU-01–CU-03, 2026-12-22)
+
+[Read-only runtime inventory operator procedure](VSCS_User_Manual.md#cu-01--read-only-runtime-ui-inventory-audit-not-a-production-step) and [source audit / preservation map](../engineering/VSCS_CU01_CU03_Application_Audit_and_Preservation_Map.md). Approved planning workstream only; continue AP3-01 using existing UI. The schema 1.1 enhancement needs exact-head CI and Windows capture; no new production menu, paid call, approval or migration. Only the Master Delivery Backlog tracks CU status.
 
 ## Automated structured CAP completion
 
@@ -16,7 +20,7 @@ For an existing human-reviewed CAP, **Structured Production Knowledge → Prepar
 
 ## AP2 — Specialist planning and integration
 
-[Verified operator walkthrough](VSCS_User_Manual.md#ap2--governed-specialist-planners-and-planning-integration-windows-verified-2026-12-09): Camera, Lighting, Environment, Planning Review and CURRENT integrated package verified on Windows 2026-12-09. Continue at Production Packages, Action & Performance. Action & Performance accepted Draft content verified; Ready/compilation still pending. W8.1-NAV task-oriented menu redesign was owner approved 2026-12-09 and is deferred to AP6 in the Master Delivery Backlog; no current menu changes or video authorization.
+[Verified operator walkthrough](VSCS_User_Manual.md#ap2--governed-specialist-planners-and-planning-integration-windows-verified-2026-12-09): Camera, Lighting, Environment, Planning Review and CURRENT integrated package verified on Windows 2026-12-09. Continue at Production Packages, Action & Performance. Historical 2026-12-09 Action & Performance Draft content verified; AP2 subsequently accepted the current instrument task/output. Independent/generalized compiler step verification remains scoped in the Master Backlog. W8.1-NAV task-oriented menu redesign was owner approved 2026-12-09 and is deferred to AP6 in the Master Delivery Backlog; no current menu changes or video authorization.
 
 ## Start here for every Episode
 
