@@ -43,7 +43,7 @@ def _menu_entries(menu: QMenu) -> list[dict[str, Any]]:
             "visible": action.isVisible(),
             "separator": action.isSeparator(),
             "has_submenu": submenu is not None,
-            "entries": _menu_entries(submenu) if submenu is not None else [],
+            "entries": _menu_entries(submenu) if isinstance(submenu, QMenu) else [],
         }
         entries.append(entry)
     return entries
