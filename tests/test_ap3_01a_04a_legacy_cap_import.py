@@ -77,6 +77,15 @@ Propulsion System
 Main Engines
 Four engines (source claim).
 ________________________________________
+Manoeuvring Thrusters
+Distributed reaction control thrusters.
+________________________________________
+Mission Role
+Deep-space exploration.
+________________________________________
+Defensive Systems
+Defensive energy shielding.
+________________________________________
 Lighting
 Navigation lights.
 ________________________________________
@@ -140,13 +149,15 @@ def project(tmp_path):
         context.shutdown()
 
 
-def _review(proposal):
+def _review(proposal, *, include_propulsion=False):
     spec = proposal.review_specification()
     rows = []
     for key in dict.fromkeys((*REQUIRED_FIELDS[spec.category], *spec.canonical_attributes)):
         original = spec.canonical_attributes.get(key, "")
         edit = key in {"registry", "markings"}
-        accept = bool(original) and key not in {"propulsion", "source_variants"}
+        accept = bool(original) and key != "source_variants" and (
+            key != "propulsion" or include_propulsion
+        )
         rows.append(
             DesignFieldReview(
                 field=key,
@@ -257,6 +268,40 @@ def test_reviewed_import_preserves_locked_master_and_original_files(project, sou
             proposal, source_path=source, expected_cap=saved, review=review
         )
     assert caps.get(ASSET_ID) == saved
+
+
+def test_legacy_ship_capabilities_are_category_grounded(project, source):
+    caps, references, library, master, image = project
+    importer = CAPDocumentImportService(CAPStructuredSpecificationService(caps))
+    proposal = preview_legacy_cap(source)
+    result = importer.apply_legacy_reviewed(
+        proposal,
+        source_path=source,
+        expected_cap=caps.get(ASSET_ID),
+        review=_review(proposal, include_propulsion=True),
+    )
+    assert "reaction control thrusters" in result.canonical_attributes["propulsion"]
+    cap = caps.get(ASSET_ID)
+    reference = references.get(master.reference_record_id)
+    lineage = library.get(master.reference_record_id)
+    image_bytes = image.read_bytes()
+    source_bytes = source.read_bytes()
+    provider = Mock()
+    service = CAPStructuredKnowledgeService(caps, provider)
+    proposed = service.propose_from_reviewed_cap(ASSET_ID)
+    assert {row.capability for row in proposed.knowledge.functional_identity} == {
+        "mission_role",
+        "defensive_systems",
+    }
+    assert {row.key for row in proposed.knowledge.facts} == set(result.canonical_attributes)
+    assert any("reaction control thrusters" in row.rule for row in proposed.knowledge.constraints)
+    assert service.propose_from_reviewed_cap(ASSET_ID) == proposed
+    provider.generate_cap.assert_not_called()
+    assert caps.get(ASSET_ID) == cap
+    assert references.get(master.reference_record_id) == reference
+    assert library.get(master.reference_record_id) == lineage
+    assert image.read_bytes() == image_bytes
+    assert source.read_bytes() == source_bytes
 
 
 def test_stale_source_and_target_and_unexplained_correction_refused(project, source):

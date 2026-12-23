@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from pydantic import BaseModel, ConfigDict
 
@@ -10,6 +11,7 @@ from vscs.application.caps.design_completion import DetailDecision
 from vscs.application.caps.legacy_document_import import LEGACY_IMPORT_KEY, LEGACY_ORIGIN
 from vscs.application.caps.review_snapshot import load_review_snapshot
 from vscs.application.caps.service import CAPService
+from vscs.domain.assets import AssetCategory
 from vscs.domain.caps import (
     CanonicalConstraintKind,
     CAPUpdate,
@@ -40,6 +42,76 @@ class StructuredKnowledgeProposal(BaseModel):
 
 class StructuredKnowledgeError(RuntimeError):
     """Raised when structured CAP knowledge cannot be proposed or persisted."""
+
+
+# A capability is attributed to the reviewed asset itself, not to every object
+# mentioned in its design. A ship's reaction control thrusters or an interior's
+# control room do not establish a physical operator interface.
+_INTERFACE_CATEGORIES = frozenset({AssetCategory.PROP, AssetCategory.TECHNOLOGY})
+_INTERFACE_FIELDS = frozenset({"geometry", "components", "controls", "display"})
+_DISPLAY = re.compile(r"\b(?:displays?|screens?|touchscreens?)\b", re.IGNORECASE)
+_PHYSICAL_CONTROLS = re.compile(
+    r"\b(?:buttons?|dials?|switch(?:es)?|knobs?|levers?|physical controls?)\b",
+    re.IGNORECASE,
+)
+_UNCERTAIN_OR_NEGATED = re.compile(
+    r"\b(?:no|not|without|lacks?|lacking|absent|unverified|unspecified|unknown|"
+    r"optional|possible|may|might|could|concealed|hidden|invisible|unseen|"
+    r"hypothetical|simulated)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_reviewed_affordance(attributes: dict[str, str], pattern: re.Pattern[str]) -> bool:
+    """Conservative physical-noun check within eligible reviewed design fields."""
+    return any(
+        pattern.search(clause) and not _UNCERTAIN_OR_NEGATED.search(clause)
+        for key, value in attributes.items()
+        if key in _INTERFACE_FIELDS
+        for clause in re.split(r"[.!?;\n]+", value)
+    )
+
+
+def _reviewed_capabilities(
+    category: AssetCategory, attributes: dict[str, str], source: str
+) -> tuple[PersistedFunctionalCapability, ...]:
+    """Propose explicit category-level functions or supported physical affordances.
+
+    Never promote keyword references to other assets or infer operational behavior.
+    All outputs remain proposals until separately reviewed by the operator.
+    """
+    capabilities: list[PersistedFunctionalCapability] = []
+    if category in {AssetCategory.SHIP, AssetCategory.VEHICLE}:
+        for key in ("mission_role", "defensive_systems"):
+            if key in attributes:
+                capabilities.append(
+                    PersistedFunctionalCapability(
+                        capability=key,
+                        description=attributes[key],
+                        source=source,
+                        authority=KnowledgeAuthority.PROPOSED,
+                    )
+                )
+    elif category in _INTERFACE_CATEGORIES:
+        if _has_reviewed_affordance(attributes, _DISPLAY):
+            capabilities.append(
+                PersistedFunctionalCapability(
+                    capability="visible_display_surface",
+                    description="Contains the reviewed visible display surface; display behavior is unspecified.",
+                    source=source,
+                    authority=KnowledgeAuthority.PROPOSED,
+                )
+            )
+        if _has_reviewed_affordance(attributes, _PHYSICAL_CONTROLS):
+            capabilities.append(
+                PersistedFunctionalCapability(
+                    capability="physical_control_interface",
+                    description="Contains the reviewed physical controls; their operational behavior is unspecified.",
+                    source=source,
+                    authority=KnowledgeAuthority.PROPOSED,
+                )
+            )
+    return tuple(capabilities)
 
 
 class CAPStructuredKnowledgeService:
@@ -146,39 +218,7 @@ class CAPStructuredKnowledgeService:
             if rule.strip()
         )
 
-        # Physical affordances can be described, but unseen behavior/function
-        # must not be invented from the presence of a screen or controls.
-        capabilities: list[PersistedFunctionalCapability] = []
-        if legacy:
-            for key in ("mission_role", "defensive_systems"):
-                if key in approved_attributes:
-                    capabilities.append(
-                        PersistedFunctionalCapability(
-                            capability=key,
-                            description=approved_attributes[key],
-                            source=source,
-                            authority=KnowledgeAuthority.PROPOSED,
-                        )
-                    )
-        reviewed_text = " ".join(approved_attributes.values()).lower()
-        if "display" in reviewed_text or "screen" in reviewed_text:
-            capabilities.append(
-                PersistedFunctionalCapability(
-                    capability="visible_display_surface",
-                    description="Contains the reviewed visible display surface; display behavior is unspecified.",
-                    source=source,
-                    authority=KnowledgeAuthority.PROPOSED,
-                )
-            )
-        if "button" in reviewed_text or "dial" in reviewed_text or "control" in reviewed_text:
-            capabilities.append(
-                PersistedFunctionalCapability(
-                    capability="physical_control_interface",
-                    description="Contains the reviewed physical controls; their operational behavior is unspecified.",
-                    source=source,
-                    authority=KnowledgeAuthority.PROPOSED,
-                )
-            )
+        capabilities = _reviewed_capabilities(asset.category, approved_attributes, source)
         existing = self.knowledge(asset_id)
         identity = "\n".join(
             f"{key.replace('_', ' ').title()}: {value}"
@@ -226,7 +266,7 @@ class CAPStructuredKnowledgeService:
             asset_id=asset_id,
             knowledge=StructuredCAPKnowledge(
                 facts=facts,
-                functional_identity=tuple(capabilities),
+                functional_identity=capabilities,
                 constraints=constraints,
                 semantic_tags=existing.semantic_tags,
                 production_classifications=existing.production_classifications
