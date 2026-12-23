@@ -54,8 +54,11 @@ def test_dark_master_context_retains_scores_and_metrics(tmp_path: Path) -> None:
     engine = CanonicalImageEvaluationEngine()
     ordinary = engine.evaluate(image, asset_id="CAP-SHP-001", category=AssetCategory.SHIP)
     master = engine.evaluate(
-        image, asset_id="CAP-SHP-001", category=AssetCategory.SHIP,
-        locked_master=True, intentional_dark_background=True,
+        image,
+        asset_id="CAP-SHP-001",
+        category=AssetCategory.SHIP,
+        locked_master=True,
+        intentional_dark_background=True,
     )
     assert master.overall_score == ordinary.overall_score
     assert master.metrics == ordinary.metrics
@@ -71,9 +74,7 @@ def test_black_master_keeps_blockers_and_candidate_regenerates(tmp_path: Path) -
     engine = CanonicalImageEvaluationEngine()
     args = {"asset_id": "CAP-SHP-001", "category": AssetCategory.SHIP}
     candidate = engine.evaluate(path, **args)
-    master = engine.evaluate(
-        path, **args, locked_master=True, intentional_dark_background=True
-    )
+    master = engine.evaluate(path, **args, locked_master=True, intentional_dark_background=True)
     assert candidate.decision is EvaluationDecision.REGENERATE
     assert master.decision is EvaluationDecision.REVIEW
     assert any(metric.blocking for metric in master.metrics)
@@ -84,7 +85,9 @@ def test_black_master_keeps_blockers_and_candidate_regenerates(tmp_path: Path) -
 
 def _semantic_result(*, blocking: bool = False, unverified: bool = False) -> SemanticModelResult:
     def metric(name: str, is_blocking: bool = False) -> SemanticMetric:
-        return SemanticMetric(name=name, score=95, summary="Observed evidence", blocking=is_blocking)
+        return SemanticMetric(
+            name=name, score=95, summary="Observed evidence", blocking=is_blocking
+        )
 
     return SemanticModelResult(
         prompt_adherence=metric("Prompt adherence"),
@@ -115,7 +118,8 @@ class _Provider:
 
 def _semantic_args() -> dict[str, Any]:
     return {
-        "asset_id": "CAP-SHP-001", "asset_name": "ISG Mauritania",
+        "asset_id": "CAP-SHP-001",
+        "asset_name": "ISG Mauritania",
         "category": AssetCategory.SHIP,
         "canonical_description": "Exploration carrier",
         "visual_identity": "Long hull",
@@ -136,7 +140,9 @@ def test_master_semantic_unverified_feature_requires_review() -> None:
     assert provider.kwargs["primary_reference_path"] is None
     with pytest.raises(SIEEError, match="do not supply"):
         engine.evaluate(
-            Path("master.png"), **_semantic_args(), locked_master=True,
+            Path("master.png"),
+            **_semantic_args(),
+            locked_master=True,
             primary_reference_path=Path("another.png"),
         )
 
@@ -153,7 +159,9 @@ def test_master_semantic_preserves_actual_blockers() -> None:
     assert any(metric.blocking for metric in master.metrics)
 
 
-def test_openai_master_context_submits_single_image_with_unverified_contract(tmp_path: Path) -> None:
+def test_openai_master_context_submits_single_image_with_unverified_contract(
+    tmp_path: Path,
+) -> None:
     path = _dark_image(tmp_path / "master.png")
     captured: dict[str, Any] = {}
 
@@ -178,32 +186,49 @@ def test_openai_master_context_submits_single_image_with_unverified_contract(tmp
 
 def _reports(tmp_path: Path, image: Path) -> tuple[Path, Path]:
     metadata = {
-        "asset_id": "CAP-SHP-001", "reference_id": 7,
+        "asset_id": "CAP-SHP-001",
+        "reference_id": 7,
         "image_sha256": sha256(image.read_bytes()).hexdigest(),
-        "locked_master": True, "engine_version": "1.1",
+        "locked_master": True,
+        "engine_version": "1.1",
     }
     technical = tmp_path / "master.ciee.json"
     semantic = tmp_path / "master.siee.json"
-    technical.write_text(json.dumps({
-        **metadata, "overall_score": 56,
-        "metrics": [], "warnings": [],
-        "contextual_warnings": ["Intentional dark background; inspect subject"],
-    }))
-    semantic.write_text(json.dumps({
-        **metadata, "overall_score": 78,
-        "metrics": [{"name": "Canon consistency", "score": 90, "blocking": False}],
-        "violations": [],
-        "unverified_features": ["Fourth engine obscured"],
-        "recommendations": ["Regenerate or compare against MASTER"],
-    }))
+    technical.write_text(
+        json.dumps(
+            {
+                **metadata,
+                "overall_score": 56,
+                "metrics": [],
+                "warnings": [],
+                "contextual_warnings": ["Intentional dark background; inspect subject"],
+            }
+        )
+    )
+    semantic.write_text(
+        json.dumps(
+            {
+                **metadata,
+                "overall_score": 78,
+                "metrics": [{"name": "Canon consistency", "score": 90, "blocking": False}],
+                "violations": [],
+                "unverified_features": ["Fourth engine obscured"],
+                "recommendations": ["Regenerate or compare against MASTER"],
+            }
+        )
+    )
     return technical, semantic
 
 
 def _pre(image: Path, technical: Path, semantic: Path):
     return ProductionReadinessEngine().evaluate(
-        image_path=image, asset_id="CAP-SHP-001", reference_id=7,
-        technical_report_path=technical, semantic_report_path=semantic,
-        locked=True, locked_master=True,
+        image_path=image,
+        asset_id="CAP-SHP-001",
+        reference_id=7,
+        technical_report_path=technical,
+        semantic_report_path=semantic,
+        locked=True,
+        locked_master=True,
     )
 
 
@@ -233,10 +258,16 @@ def test_pre_master_blocker_is_preserved_without_regeneration(tmp_path: Path) ->
     assert report.readiness_state is ReadinessState.CANON_LOCKED
 
 
-@pytest.mark.parametrize("field,value", [
-    ("locked_master", False), ("engine_version", "1.0"),
-    ("asset_id", "CAP-SHP-002"), ("reference_id", 8), ("image_sha256", "0" * 64),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("locked_master", False),
+        ("engine_version", "1.0"),
+        ("asset_id", "CAP-SHP-002"),
+        ("reference_id", 8),
+        ("image_sha256", "0" * 64),
+    ],
+)
 def test_pre_rejects_stale_or_wrong_master_reports(
     tmp_path: Path, field: str, value: object
 ) -> None:
@@ -251,18 +282,28 @@ def test_pre_rejects_stale_or_wrong_master_reports(
 
 def _reference(image: Path) -> CanonicalReference:
     return CanonicalReference(
-        id=7, cap_id=3, reference_type=CanonicalReferenceType.IMAGE,
-        role=CanonicalReferenceRole.PRIMARY, title="Mauritania",
-        file_path=image, description="", notes="", version="1.0",
-        status=CanonicalReferenceStatus.APPROVED, locked=True,
+        id=7,
+        cap_id=3,
+        reference_type=CanonicalReferenceType.IMAGE,
+        role=CanonicalReferenceRole.PRIMARY,
+        title="Mauritania",
+        file_path=image,
+        description="",
+        notes="",
+        version="1.0",
+        status=CanonicalReferenceStatus.APPROVED,
+        locked=True,
     )
 
 
 def _entry(image: Path) -> ReferenceLibraryEntry:
     return ReferenceLibraryEntry(
-        reference_record_id=7, reference_id="CAP-SHP-001-REF-0007",
-        asset_id="CAP-SHP-001", family=CanonicalReferenceFamily.MASTER,
-        lifecycle=CanonicalReferenceLifecycle.LOCKED, view=CanonicalReferenceView.MASTER,
+        reference_record_id=7,
+        reference_id="CAP-SHP-001-REF-0007",
+        asset_id="CAP-SHP-001",
+        family=CanonicalReferenceFamily.MASTER,
+        lifecycle=CanonicalReferenceLifecycle.LOCKED,
+        view=CanonicalReferenceView.MASTER,
         origin=CanonicalReferenceOrigin.CHATGPT_MASTER,
         source_sha256=sha256(image.read_bytes()).hexdigest(),
     )
@@ -275,14 +316,21 @@ def test_governed_master_context_requires_matching_authority_and_hash(
     ref = _reference(image)
     entry = _entry(image)
     assert context.is_locked_master(ref, entry, "CAP-SHP-001")
-    assert not context.is_locked_master(ref.model_copy(update={"locked": False}), entry, "CAP-SHP-001")
+    assert not context.is_locked_master(
+        ref.model_copy(update={"locked": False}), entry, "CAP-SHP-001"
+    )
     assert not context.is_locked_master(ref, entry, "CAP-SHP-002")
     assert not context.is_locked_master(
-        ref, entry.model_copy(update={"lifecycle": CanonicalReferenceLifecycle.CANDIDATE}),
+        ref,
+        entry.model_copy(update={"lifecycle": CanonicalReferenceLifecycle.CANDIDATE}),
         "CAP-SHP-001",
     )
-    monkeypatch.setattr(context, "ReferenceLibraryService", lambda _: SimpleNamespace(get=lambda _: entry))
-    dialog = SimpleNamespace(reference_service=object(), profile=SimpleNamespace(asset_id="CAP-SHP-001"))
+    monkeypatch.setattr(
+        context, "ReferenceLibraryService", lambda _: SimpleNamespace(get=lambda _: entry)
+    )
+    dialog = SimpleNamespace(
+        reference_service=object(), profile=SimpleNamespace(asset_id="CAP-SHP-001")
+    )
     assert context.locked_master_context(dialog, ref, image)
     with pytest.raises(ValueError, match="inconsistent"):
         context.locked_master_context(dialog, ref.model_copy(update={"locked": False}), image)

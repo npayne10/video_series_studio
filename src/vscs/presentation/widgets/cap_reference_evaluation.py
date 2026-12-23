@@ -28,13 +28,15 @@ def _absolute_path(dialog: Any, relative_or_absolute: Path) -> Path:
 
 def _format_report(report: Any, report_path: Path) -> str:
     metrics = "\n".join(
-        f"• {metric.name}: {metric.score}/100{' [BLOCKING]' if metric.blocking else ''} — {metric.summary}" for metric in report.metrics
+        f"• {metric.name}: {metric.score}/100{' [BLOCKING]' if metric.blocking else ''} — {metric.summary}"
+        for metric in report.metrics
     )
     warnings = "\n".join(f"• {warning}" for warning in report.warnings) or "• None"
     checks = "\n".join(f"• {check}" for check in report.manual_checks)
     context = (
         "Approved locked MASTER — evaluation does not change canonical authority.\n"
-        if report.locked_master else "Candidate / reference evaluation.\n"
+        if report.locked_master
+        else "Candidate / reference evaluation.\n"
     )
     contextual = "\n".join(f"• {warning}" for warning in report.contextual_warnings) or "• None"
     return (
@@ -78,7 +80,8 @@ def _evaluate_selected(dialog: Any) -> None:
                 "MASTER technical evaluation context",
                 "Is the dark background or negative space in this MASTER intentional? "
                 "Yes records contextual review; raw scores and blocking failures are preserved.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No
                 | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.No,
             )

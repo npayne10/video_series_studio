@@ -160,11 +160,11 @@ def _evaluate_production_readiness(dialog: Any) -> None:
     advisories = "\n".join(f"• {item}" for item in report.provider_advisories) or "• None"
     authority = (
         "Approved locked MASTER — canonical authority unchanged; not shot approval.\n"
-        if report.locked_master else "Candidate / reference evaluation.\n"
+        if report.locked_master
+        else "Candidate / reference evaluation.\n"
     )
     details = (
-        authority
-        + f"Decision: {report.decision.value.upper()}\n"
+        authority + f"Decision: {report.decision.value.upper()}\n"
         f"Production readiness: {report.overall_score}/100\n"
         f"Technical: {report.technical_score}/100\n"
         f"Semantic: {report.semantic_score}/100\n"

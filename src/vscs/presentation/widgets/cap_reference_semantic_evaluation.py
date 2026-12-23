@@ -65,15 +65,16 @@ def _format_report(report: Any, report_path: Path) -> str:
     unverified = "\n".join(f"• {item}" for item in report.unverified_features) or "• None"
     comparison = (
         "Not applicable — selected image is the approved locked MASTER"
-        if report.locked_master else ("Yes" if report.primary_reference_path else "No")
+        if report.locked_master
+        else ("Yes" if report.primary_reference_path else "No")
     )
     context = (
         "Approved locked MASTER — provider advice is advisory, not authority to change it.\n"
-        if report.locked_master else "Candidate / reference evaluation.\n"
+        if report.locked_master
+        else "Candidate / reference evaluation.\n"
     )
     return (
-        context
-        + f"Decision: {report.decision.value.upper()}\n"
+        context + f"Decision: {report.decision.value.upper()}\n"
         f"Overall semantic score: {report.overall_score}/100\n"
         f"Provider: {report.provider}\nModel: {report.model}\n"
         f"Primary reference comparison: {comparison}\n\n"

@@ -41,9 +41,7 @@ class ProductionReadinessEngine:
         if locked_master:
             if not locked:
                 raise PREError("MASTER evaluation requires current locked authority.")
-            self._validate_master_reports(
-                image_path, asset_id, reference_id, technical, semantic
-            )
+            self._validate_master_reports(image_path, asset_id, reference_id, technical, semantic)
         contextual = self._strings(technical, "contextual_warnings") if locked_master else ()
         unverified = self._strings(semantic, "unverified_features") if locked_master else ()
         advisories = self._strings(semantic, "recommendations") if locked_master else ()

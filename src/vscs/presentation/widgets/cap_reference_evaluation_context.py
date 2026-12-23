@@ -37,9 +37,7 @@ def is_locked_master(
     )
 
 
-def locked_master_context(
-    dialog: Any, reference: CanonicalReference, image_path: Path
-) -> bool:
+def locked_master_context(dialog: Any, reference: CanonicalReference, image_path: Path) -> bool:
     """Read fresh overlay; an inconsistent registered MASTER must not be treated as a Candidate."""
     if dialog.reference_service is None:
         return False
@@ -52,7 +50,9 @@ def locked_master_context(
     if entry.lifecycle is not CanonicalReferenceLifecycle.LOCKED:
         return False
     if not is_locked_master(reference, entry, dialog.profile.asset_id):
-        raise ValueError("Registered MASTER authority is inconsistent; reconcile it before evaluation.")
+        raise ValueError(
+            "Registered MASTER authority is inconsistent; reconcile it before evaluation."
+        )
     if entry.source_sha256 is not None and (
         sha256(image_path.read_bytes()).hexdigest() != entry.source_sha256
     ):

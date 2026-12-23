@@ -72,17 +72,17 @@ class CanonicalImageEvaluationEngine:
         # These measurements sample the whole frame, not a segmented subject.
         # A human-confirmed dark background makes nonblocking photometric findings
         # contextual, not proof of a defect. Never discard raw scores or blockers.
-        contextual_metrics = {
-            "Exposure", "Contrast", "Highlight/shadow clipping", "Local detail"
-        }
+        contextual_metrics = {"Exposure", "Contrast", "Highlight/shadow clipping", "Local detail"}
         contextual = tuple(
-            metric for metric in metrics
-            if intentional_dark_background and metric.name in contextual_metrics
-            and metric.score < 70 and not metric.blocking
+            metric
+            for metric in metrics
+            if intentional_dark_background
+            and metric.name in contextual_metrics
+            and metric.score < 70
+            and not metric.blocking
         )
         warnings = tuple(
-            metric.summary for metric in metrics
-            if metric.score < 70 and metric not in contextual
+            metric.summary for metric in metrics if metric.score < 70 and metric not in contextual
         )
         contextual_warnings = tuple(
             f"{metric.name}: {metric.summary} Whole-frame measurement; review subject detail."

@@ -134,7 +134,9 @@ class OpenAISemanticImageEvaluator:
                 "No separate comparison is applicable; the selected image is the visual authority."
             )
             comparison = "Separate primary comparison: not applicable (selected MASTER)"
-            prompt_label = "Registered reference description (may not be an original generation prompt)"
+            prompt_label = (
+                "Registered reference description (may not be an original generation prompt)"
+            )
         else:
             subject = "Candidate image to evaluate."
             comparison = f"Approved primary reference supplied: {'yes' if has_primary else 'no'}"
