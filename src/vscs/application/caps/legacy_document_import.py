@@ -281,10 +281,14 @@ def apply_legacy_reviewed(
         key in cap.production_metadata
         for key in (SPECIFICATION_METADATA_KEY, DESIGN_REVIEW_KEY, LEGACY_IMPORT_KEY)
     ):
-        raise CAPDocumentImportError("Existing specification/import requires separate revision review")
+        raise CAPDocumentImportError(
+            "Existing specification/import requires separate revision review"
+        )
     base = proposal.review_specification()
     if not review.reviewer.strip() or review.story_fingerprint or review.context_fingerprint:
-        raise CAPDocumentImportError("Named legacy reviewer required; no Story authority may be asserted")
+        raise CAPDocumentImportError(
+            "Named legacy reviewer required; no Story authority may be asserted"
+        )
     if review.asset_id != base.asset_id or review.base_fingerprint != base.fingerprint():
         raise CAPDocumentImportError("Legacy review is stale")
     sources = proposal.field_sources()
@@ -303,7 +307,9 @@ def apply_legacy_reviewed(
         if row.decision is DetailDecision.EDIT and not row.evidence.strip():
             raise CAPDocumentImportError(f"{key}: record the reason for your correction")
         if accepted and key in {"registry", "markings"} and not row.evidence.strip():
-            raise CAPDocumentImportError(f"{key}: confirm current identity and MASTER in review notes")
+            raise CAPDocumentImportError(
+                f"{key}: confirm current identity and MASTER in review notes"
+            )
         evidence = sources.get(key, ())
         audited.append(
             row.model_copy(

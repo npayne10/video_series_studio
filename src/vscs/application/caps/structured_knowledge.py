@@ -202,13 +202,14 @@ class CAPStructuredKnowledgeService:
             )
         )
         if legacy_auxiliary.get("source_production_notes"):
-            notes += "\n\nReviewed legacy production notes:\n" + legacy_auxiliary[
-                "source_production_notes"
-            ]
+            notes += (
+                "\n\nReviewed legacy production notes:\n"
+                + legacy_auxiliary["source_production_notes"]
+            )
         if legacy_auxiliary.get("source_design_intent"):
-            identity += "\n\nReviewed legacy design intent:\n" + legacy_auxiliary[
-                "source_design_intent"
-            ]
+            identity += (
+                "\n\nReviewed legacy design intent:\n" + legacy_auxiliary["source_design_intent"]
+            )
         questions = tuple(
             (
                 ["No explicit functional capability is supported by the reviewed fields."]

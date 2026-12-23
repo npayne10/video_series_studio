@@ -239,8 +239,12 @@ class CAPDocumentImportDialog(QDialog):
         if cap.status.value != "draft" or asset.category != proposal.category:
             raise CAPDocumentImportError("Target must be a matching existing Draft CAP/category")
         if self.importer.specifications.get(asset_id) is not None:
-            raise CAPDocumentImportError("Existing structured CAP requires separate revision review")
-        reviewer, confirmed = QInputDialog.getText(self, "Legacy CAP Review", "Human reviewer name:")
+            raise CAPDocumentImportError(
+                "Existing structured CAP requires separate revision review"
+            )
+        reviewer, confirmed = QInputDialog.getText(
+            self, "Legacy CAP Review", "Human reviewer name:"
+        )
         if not confirmed or not reviewer.strip():
             return False
         spec = proposal.review_specification()

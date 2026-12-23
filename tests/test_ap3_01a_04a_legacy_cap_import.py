@@ -158,7 +158,9 @@ def _review(proposal):
                 if accept
                 else DetailDecision.DEFER,
                 origin=DetailOrigin.DESIGN_PROPOSAL,
-                evidence="Current operator confirmed registry; old prefix is incorrect" if edit else "",
+                evidence="Current operator confirmed registry; old prefix is incorrect"
+                if edit
+                else "",
             )
         )
     return DesignReviewPackage(
@@ -246,8 +248,7 @@ def test_reviewed_import_preserves_locked_master_and_original_files(project, sou
     provider = Mock()
     knowledge = CAPStructuredKnowledgeService(caps, provider).propose_from_reviewed_cap(ASSET_ID)
     assert any(
-        fact.key == "registry" and fact.value == "NEW Example"
-        for fact in knowledge.knowledge.facts
+        fact.key == "registry" and fact.value == "NEW Example" for fact in knowledge.knowledge.facts
     )
     assert "Do not exaggerate reflections." in knowledge.production_notes
     provider.generate_cap.assert_not_called()
@@ -273,9 +274,7 @@ def test_stale_source_and_target_and_unexplained_correction_refused(project, sou
         }
     )
     with pytest.raises(CAPDocumentImportError, match="reason"):
-        importer.apply_legacy_reviewed(
-            proposal, source_path=source, expected_cap=cap, review=bad
-        )
+        importer.apply_legacy_reviewed(proposal, source_path=source, expected_cap=cap, review=bad)
     original = source.read_bytes()
     source.write_bytes(original + b"\n")
     with pytest.raises(CAPDocumentImportError, match="source changed"):
