@@ -361,6 +361,9 @@ def apply_legacy_reviewed(
     metadata[SPECIFICATION_METADATA_KEY] = json.dumps(
         reviewed.model_dump(mode="json", exclude_none=True), sort_keys=True
     )
+    # Compute the certificate from the actual persisted key ordering, rather
+    # than the in-memory field insertion order used during interactive review.
+    persisted = CAPStructuredSpecification.model_validate_json(metadata[SPECIFICATION_METADATA_KEY])
     metadata[DESIGN_REVIEW_KEY] = audit
     metadata[LEGACY_IMPORT_KEY] = json.dumps(
         {
@@ -375,7 +378,7 @@ def apply_legacy_reviewed(
             "target_asset_name": asset.name,
             "review_fields": [row.model_dump(mode="json") for row in audited],
             "explicit_variants": variants or {},
-            "specification_fingerprint": reviewed.fingerprint(),
+            "specification_fingerprint": persisted.fingerprint(),
             "canon_approved": False,
             "image_authorized": False,
         },
