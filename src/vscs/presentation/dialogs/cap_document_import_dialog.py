@@ -251,7 +251,7 @@ class CAPDocumentImportDialog(QDialog):
                 origin=CAPFieldOrigin.MODEL_PROPOSAL,
                 source_record_id=proposal.source_filename,
                 source_field="; ".join(
-                    f"{section.heading} (lines {section.start_line}–{section.end_line})"
+                    f"{section.heading} (lines {section.start_line}-{section.end_line})"
                     for section in sections
                 ),
                 source_fingerprint=proposal.source_sha256,

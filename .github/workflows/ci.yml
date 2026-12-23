@@ -25,7 +25,11 @@ jobs:
         run: python -m ruff check .
 
       - name: Format check
-        run: python -m ruff format --check --no-cache .
+        run: |
+          python -m ruff format --check --no-cache . || {
+            python -m ruff format --diff --no-cache .
+            exit 1
+          }
 
   quality:
     needs: lint-format

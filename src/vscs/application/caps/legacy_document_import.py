@@ -236,7 +236,7 @@ def preview_legacy_cap(path: Path) -> LegacyCAPProposal:
     if any(item != version for item in header_versions):
         raise CAPDocumentImportError("Conflicting legacy CAP source versions")
     preview = {
-        f"Lines {item.start_line}–{item.end_line}: {item.heading}": item.text for item in sections
+        f"Lines {item.start_line}-{item.end_line}: {item.heading}": item.text for item in sections
     }
     return LegacyCAPProposal(
         source_id=source_id,
@@ -315,7 +315,7 @@ def apply_legacy_reviewed(
                     else DetailOrigin.UNRESOLVED,
                     "source_record_id": proposal.source_filename,
                     "source_field": "; ".join(
-                        f"{s.heading} (lines {s.start_line}–{s.end_line})" for s in evidence
+                        f"{s.heading} (lines {s.start_line}-{s.end_line})" for s in evidence
                     ),
                     "source_fingerprint": proposal.source_sha256,
                     "source_excerpt": original,
