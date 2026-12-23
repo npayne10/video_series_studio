@@ -28,6 +28,10 @@ from vscs.infrastructure.ai import AICredentialStore
 from vscs.infrastructure.ai.openai_semantic_evaluator import OpenAISemanticImageEvaluator
 from vscs.infrastructure.configuration import ConfigurationService
 from vscs.presentation.widgets import cap_manager
+from vscs.presentation.widgets.cap_reference_evaluation_context import (
+    locked_master_context,
+    preserve_previous_report,
+)
 
 
 def _absolute(dialog: Any, path: Path) -> Path:
@@ -58,13 +62,25 @@ def _format_report(report: Any, report_path: Path) -> str:
     features = "\n".join(f"• {item}" for item in report.detected_features) or "• None listed"
     violations = "\n".join(f"• {item}" for item in report.violations) or "• None"
     recommendations = "\n".join(f"• {item}" for item in report.recommendations) or "• None"
+    unverified = "\n".join(f"• {item}" for item in report.unverified_features) or "• None"
+    comparison = (
+        "Not applicable — selected image is the approved locked MASTER"
+        if report.locked_master else ("Yes" if report.primary_reference_path else "No")
+    )
+    context = (
+        "Approved locked MASTER — provider advice is advisory, not authority to change it.\n"
+        if report.locked_master else "Candidate / reference evaluation.\n"
+    )
     return (
-        f"Decision: {report.decision.value.upper()}\n"
+        context
+        + f"Decision: {report.decision.value.upper()}\n"
         f"Overall semantic score: {report.overall_score}/100\n"
         f"Provider: {report.provider}\nModel: {report.model}\n"
-        f"Primary reference comparison: {'Yes' if report.primary_reference_path else 'No'}\n\n"
+        f"Primary reference comparison: {comparison}\n\n"
         f"Semantic metrics\n{metrics}\n\nDetected features\n{features}\n\n"
-        f"Violations\n{violations}\n\nRecommendations\n{recommendations}\n\n"
+        f"Visible violations reported by provider\n{violations}\n\n"
+        f"Unverified features (not confirmed violations)\n{unverified}\n\n"
+        f"Recommendations\n{recommendations}\n\n"
         f"Summary\n{report.summary}\n\nReport saved to:\n{report_path}"
     )
 
@@ -184,7 +200,9 @@ def _evaluate_selected(dialog: Any) -> None:
         model = configuration.settings.ai.openai_model
         asset = dialog.caps.assets.get(dialog.profile.asset_id)
         image_path = _absolute(dialog, reference.file_path)
-        primary_path = _approved_primary(dialog, reference.id)
+        locked_master = locked_master_context(dialog, reference, image_path)
+        primary_path = None if locked_master else _approved_primary(dialog, reference.id)
+        checksum = sha256(image_path.read_bytes()).hexdigest()
         description = dialog.profile.canonical_description
         visual_identity = dialog.profile.visual_identity
         production_notes = dialog.profile.production_notes
@@ -213,18 +231,23 @@ def _evaluate_selected(dialog: Any) -> None:
             production_notes=production_notes,
             generation_prompt=generation_prompt,
             primary_reference_path=primary_path,
+            locked_master=locked_master,
         )
         status("Saving the semantic evaluation report…")
         report_root.mkdir(parents=True, exist_ok=True)
+        if sha256(image_path.read_bytes()).hexdigest() != checksum:
+            raise SIEEError("Image changed during semantic evaluation; report was not saved.")
         payload = report.as_dict()
         payload.update(
             {
                 "reference_id": reference.id,
                 "reference_title": reference.title,
-                "image_sha256": sha256(image_path.read_bytes()).hexdigest(),
+                "image_sha256": checksum,
                 "evaluated_at": datetime.now(UTC).isoformat(),
             }
         )
+        if locked_master:
+            preserve_previous_report(report_path)
         report_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         return report
 

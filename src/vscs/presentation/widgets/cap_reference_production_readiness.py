@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vscs.application.pre import PREError, ProductionReadinessEngine
+from vscs.application.pre import ProductionReadinessEngine
 from vscs.domain.caps import CanonicalReferenceType
 from vscs.presentation.widgets import cap_manager
+from vscs.presentation.widgets.cap_reference_evaluation_context import locked_master_context
 
 
 class ProductionReadinessReportDialog(QDialog):
@@ -122,6 +123,7 @@ def _evaluate_production_readiness(dialog: Any) -> None:
         return
 
     try:
+        locked_master = locked_master_context(dialog, reference, image_path)
         report = ProductionReadinessEngine().evaluate(
             image_path=image_path,
             asset_id=dialog.profile.asset_id,
@@ -129,6 +131,7 @@ def _evaluate_production_readiness(dialog: Any) -> None:
             technical_report_path=ciee_path,
             semantic_report_path=siee_path,
             locked=reference.locked,
+            locked_master=locked_master,
         )
         report_root.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(UTC)
@@ -146,14 +149,22 @@ def _evaluate_production_readiness(dialog: Any) -> None:
         encoded = json.dumps(payload, indent=2, sort_keys=True)
         latest_path.write_text(encoded, encoding="utf-8")
         history_path.write_text(encoded, encoding="utf-8")
-    except (PREError, OSError, ValueError) as exc:
+    except (RuntimeError, OSError, ValueError) as exc:
         QMessageBox.critical(dialog, "Production Readiness", str(exc))
         return
 
     recommendations = "\n".join(f"• {item}" for item in report.recommendations) or "• None"
     blockers = "\n".join(f"• {item}" for item in report.blocking_reasons) or "• None"
+    contextual = "\n".join(f"• {item}" for item in report.contextual_warnings) or "• None"
+    unverified = "\n".join(f"• {item}" for item in report.unverified_features) or "• None"
+    advisories = "\n".join(f"• {item}" for item in report.provider_advisories) or "• None"
+    authority = (
+        "Approved locked MASTER — canonical authority unchanged; not shot approval.\n"
+        if report.locked_master else "Candidate / reference evaluation.\n"
+    )
     details = (
-        f"Decision: {report.decision.value.upper()}\n"
+        authority
+        + f"Decision: {report.decision.value.upper()}\n"
         f"Production readiness: {report.overall_score}/100\n"
         f"Technical: {report.technical_score}/100\n"
         f"Semantic: {report.semantic_score}/100\n"
@@ -162,6 +173,9 @@ def _evaluate_production_readiness(dialog: Any) -> None:
         f"Readiness state: {report.readiness_state.value.replace('_', ' ').title()}\n\n"
         f"Blocking reasons\n{blockers}\n\n"
         f"Recommendations\n{recommendations}\n\n"
+        f"Contextual observations (scores retained)\n{contextual}\n\n"
+        f"Unverified features (not confirmed violations)\n{unverified}\n\n"
+        f"Provider advice (advisory only; not permission to change MASTER)\n{advisories}\n\n"
         f"Latest report\n{latest_path.relative_to(project_root)}\n\n"
         f"History report\n{history_path.relative_to(project_root)}"
     )

@@ -18,7 +18,7 @@ class SIEEError(RuntimeError):
 
 
 class SemanticImageEvaluationEngine:
-    VERSION = "1.0"
+    VERSION = "1.1"
 
     def __init__(self, provider: SemanticEvaluationProvider) -> None:
         self.provider = provider
@@ -35,7 +35,10 @@ class SemanticImageEvaluationEngine:
         production_notes: str,
         generation_prompt: str,
         primary_reference_path: Path | None = None,
+        locked_master: bool = False,
     ) -> SemanticImageEvaluation:
+        if locked_master and primary_reference_path is not None:
+            raise SIEEError("A locked MASTER is the authority; do not supply a comparison image.")
         try:
             result = self.provider.evaluate(
                 image_path,
@@ -47,6 +50,7 @@ class SemanticImageEvaluationEngine:
                 production_notes=production_notes,
                 generation_prompt=generation_prompt,
                 primary_reference_path=primary_reference_path,
+                locked_master=locked_master,
             )
         except Exception as exc:
             raise SIEEError(str(exc)) from exc
@@ -68,6 +72,13 @@ class SemanticImageEvaluationEngine:
         else:
             decision = SemanticDecision.PASS
 
+        if locked_master and (
+            decision is SemanticDecision.REGENERATE
+            or result.unverified_features
+            or result.violations
+        ):
+            decision = SemanticDecision.REVIEW
+
         return SemanticImageEvaluation(
             image_path=image_path,
             asset_id=asset_id,
@@ -79,8 +90,10 @@ class SemanticImageEvaluationEngine:
             metrics=metrics,
             detected_features=result.detected_features,
             violations=result.violations,
+            unverified_features=result.unverified_features,
             recommendations=result.recommendations,
             summary=result.summary,
             primary_reference_path=primary_reference_path,
             engine_version=self.VERSION,
+            locked_master=locked_master,
         )
