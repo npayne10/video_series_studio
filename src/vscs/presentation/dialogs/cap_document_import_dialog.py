@@ -168,7 +168,7 @@ class CAPDocumentImportDialog(QDialog):
             if legacy
             else "Review and type canonical attributes. No automatic identity remapping or approval."
         )
-        if legacy and index >= 0:
+        if isinstance(proposal, LegacyCAPProposal) and index >= 0:
             cap = self.caps.get(proposal.source_id)
             asset = self.caps.assets.get(proposal.source_id)
             self.legacy_target_snapshot = cap
