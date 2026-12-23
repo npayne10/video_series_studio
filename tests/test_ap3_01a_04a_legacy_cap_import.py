@@ -155,8 +155,10 @@ def _review(proposal, *, include_propulsion=False):
     for key in dict.fromkeys((*REQUIRED_FIELDS[spec.category], *spec.canonical_attributes)):
         original = spec.canonical_attributes.get(key, "")
         edit = key in {"registry", "markings"}
-        accept = bool(original) and key != "source_variants" and (
-            key != "propulsion" or include_propulsion
+        accept = (
+            bool(original)
+            and key != "source_variants"
+            and (key != "propulsion" or include_propulsion)
         )
         rows.append(
             DesignFieldReview(
