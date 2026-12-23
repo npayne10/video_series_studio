@@ -440,7 +440,7 @@ class CAPManagerWidget(QWidget):
         self.batch_button.setToolTip("Review registered Shot asset requirements for Approved Story")
         self.story_spec_button = QPushButton("Story → CAP Draft…")
         self.story_spec_button.setToolTip("Generate a proposed structured CAP for human review")
-        self.import_button = QPushButton("Import CAP DOCX…")
+        self.import_button = QPushButton("Import CAP Document…")
         self.import_button.setToolTip("Review document sections and save to an existing Draft CAP")
         self.add_button = QPushButton("New CAP")
         self.edit_button = QPushButton("Edit Selected")

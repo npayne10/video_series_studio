@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 from pydantic import BaseModel, ConfigDict
 
 from vscs.application.caps.design_completion import DetailDecision
+from vscs.application.caps.legacy_document_import import LEGACY_IMPORT_KEY, LEGACY_ORIGIN
 from vscs.application.caps.review_snapshot import load_review_snapshot
 from vscs.application.caps.service import CAPService
 from vscs.domain.caps import (
@@ -76,6 +79,29 @@ class CAPStructuredKnowledgeService:
                 "repeat the CAP design review. No provider request was submitted."
             )
         approved_attributes = reviewed_attributes
+        legacy = specification.origin == LEGACY_ORIGIN
+        legacy_auxiliary: dict[str, str] = {}
+        if legacy:
+            # The contextual source evidence is separate from the canonical-
+            # attribute audit, and may only be used while its spec is current.
+            try:
+                record = json.loads(cap.production_metadata[LEGACY_IMPORT_KEY])
+                if (
+                    record["specification_fingerprint"] != specification.fingerprint()
+                    or record["source_sha256"] != specification.source_document_sha256
+                    or record["canon_approved"] is not False
+                    or record["image_authorized"] is not False
+                ):
+                    raise ValueError("Legacy review fingerprint or authority changed")
+                legacy_auxiliary = {
+                    row["field"]: row["final_value"]
+                    for row in record["review_fields"]
+                    if row["decision"] in {"accept", "edit"} and row["field"].startswith("source_")
+                }
+            except (KeyError, TypeError, ValueError) as exc:
+                raise StructuredKnowledgeError(
+                    "Legacy source review needs reconciliation before preparing knowledge."
+                ) from exc
         if not approved_attributes:
             raise StructuredKnowledgeError(
                 "No accepted or edited canonical attributes are current; review the CAP "
@@ -123,6 +149,17 @@ class CAPStructuredKnowledgeService:
         # Physical affordances can be described, but unseen behavior/function
         # must not be invented from the presence of a screen or controls.
         capabilities: list[PersistedFunctionalCapability] = []
+        if legacy:
+            for key in ("mission_role", "defensive_systems"):
+                if key in approved_attributes:
+                    capabilities.append(
+                        PersistedFunctionalCapability(
+                            capability=key,
+                            description=approved_attributes[key],
+                            source=source,
+                            authority=KnowledgeAuthority.PROPOSED,
+                        )
+                    )
         reviewed_text = " ".join(approved_attributes.values()).lower()
         if "display" in reviewed_text or "screen" in reviewed_text:
             capabilities.append(
@@ -164,6 +201,14 @@ class CAPStructuredKnowledgeService:
                 ),
             )
         )
+        if legacy_auxiliary.get("source_production_notes"):
+            notes += "\n\nReviewed legacy production notes:\n" + legacy_auxiliary[
+                "source_production_notes"
+            ]
+        if legacy_auxiliary.get("source_design_intent"):
+            identity += "\n\nReviewed legacy design intent:\n" + legacy_auxiliary[
+                "source_design_intent"
+            ]
         questions = tuple(
             (
                 ["No explicit functional capability is supported by the reviewed fields."]
