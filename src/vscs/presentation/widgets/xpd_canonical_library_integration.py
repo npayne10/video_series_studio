@@ -21,11 +21,11 @@ from PySide6.QtWidgets import (
 
 from vscs.application.assets import AssetService, XPDWorkbookError
 from vscs.application.automation import CanonicalLibraryImportService, ShotAssetBindingService
+from vscs.application.automation.canonical_review_state import identity_blocked
 from vscs.application.automation.canonical_scope_review import (
     CanonicalScope,
     CanonicalScopeReviewService,
 )
-from vscs.application.automation.canonical_review_state import identity_blocked
 from vscs.application.automation.contracts import AutomationProposal, AutomationProposalStatus
 from vscs.application.automation.xpd_binding import (
     CanonicalMatchDiagnostic,
