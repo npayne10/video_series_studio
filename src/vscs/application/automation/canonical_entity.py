@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from hashlib import sha256
 
 from vscs.application.asset_resolution import (
@@ -22,8 +23,10 @@ from vscs.domain.story_analysis import (
     ResolutionMatchKind,
 )
 
+from .canonical_review_state import LOCAL_SCOPES, REVIEW_FIELDS, revise_proposal, scoped_resolution
 from .contracts import (
     AutomationProposal,
+    AutomationProposalStatus,
     AutomationProposalType,
     AutomationProvenance,
     AutomationSourceKind,
@@ -60,13 +63,19 @@ class CanonicalEntityAssetResolutionAutomationService:
         if entity_resolution.source_revision and entity_resolution.source_revision != revision:
             raise ValueError("Entity resolution is stale for this Story revision")
 
+        current = {
+            item.proposal_id: item
+            for item in self._proposals.list_proposals()
+            if item.proposal_type is AutomationProposalType.ASSET
+            and item.provenance.source_story_id == normalized_story
+            and item.provenance.source_revision == revision
+        }
         generated = tuple(
-            self._proposals.save(
-                self._proposal(
-                    story_id=normalized_story,
-                    revision=revision,
-                    candidate=self._rematch_current_xpd(candidate),
-                )
+            self._refresh(
+                normalized_story,
+                revision,
+                candidate,
+                current.get(self._proposal_id(normalized_story, revision, candidate.candidate_id)),
             )
             for candidate in entity_resolution.candidates
         )
@@ -74,22 +83,112 @@ class CanonicalEntityAssetResolutionAutomationService:
             raise ValueError("Story Analysis contains no production entities to resolve")
         return generated
 
-    def _rematch_current_xpd(self, candidate: EntityCandidate) -> EntityCandidate:
-        """Refresh only deterministic XPD identity matching; never rerun semantic AI."""
+    def _refresh(
+        self,
+        story_id: str,
+        revision: str,
+        candidate: EntityCandidate,
+        previous: AutomationProposal | None,
+    ) -> AutomationProposal:
+        if previous is not None and previous.status is AutomationProposalStatus.REJECTED:
+            return previous
+        reviewed = (
+            {key: previous.payload[key] for key in REVIEW_FIELDS if key in previous.payload}
+            if previous is not None
+            else {}
+        )
+        scope = str(reviewed.get("canonical_scope", ""))
+        has_scope_review = bool(str(reviewed.get("canonical_scope_reviewed_by", "")).strip())
+        expected_category = self._asset_category(candidate.category)
+        human_match = (
+            previous is not None
+            and reviewed.get("canonical_resolution_source")
+            in {"human_review", "human_created_draft"}
+            and bool(previous.payload.get("matched_asset_id"))
+        )
+        if human_match and previous is not None:
+            # The human-selected ID and any explicitly corrected taxonomy are the
+            # authority for identity, not a new semantic/name match.
+            if reviewed.get("asset_category_resolution_source") == "human_canonical_review":
+                expected_category = AssetCategory(str(previous.payload["expected_asset_category"]))
+            candidate = self._with_match(
+                candidate,
+                ResolutionMatchKind.EXISTING,
+                str(previous.payload["matched_asset_id"]),
+                str(previous.payload.get("matched_asset_name", "")),
+            )
+        elif has_scope_review and scope in LOCAL_SCOPES | {"deferred"}:
+            candidate = self._with_match(candidate, ResolutionMatchKind.NEW)
+        else:
+            rejected = frozenset(
+                str(value).strip().upper()
+                for value in reviewed.get("rejected_canonical_asset_ids", [])
+            )
+            candidate = self._rematch_current_xpd(candidate, rejected)
+
+        fresh = self._proposal(
+            story_id=story_id,
+            revision=revision,
+            candidate=candidate,
+            expected_category=expected_category,
+        )
+        payload = {**fresh.payload, **reviewed}
+        if not human_match and has_scope_review and scope in LOCAL_SCOPES | {"deferred"}:
+            payload.pop("proposed_asset_id", None)
+            payload.update(scoped_resolution(scope))
+        fresh = replace(
+            fresh,
+            payload=payload,
+            metadata={**fresh.metadata, "canonical_status": str(payload["canonical_status"])},
+        )
+        if previous is not None:
+            fresh = revise_proposal(previous, fresh)
+            if fresh is previous:
+                return previous
+        return self._proposals.save(fresh)
+
+    @staticmethod
+    def _with_match(
+        candidate: EntityCandidate,
+        match_kind: ResolutionMatchKind,
+        asset_id: str | None = None,
+        asset_name: str | None = None,
+    ) -> EntityCandidate:
+        return candidate.model_copy(
+            update={
+                "match_kind": match_kind,
+                "matched_asset_id": asset_id,
+                "matched_asset_name": asset_name,
+            }
+        )
+
+    def _rematch_current_xpd(
+        self, candidate: EntityCandidate, rejected: frozenset[str]
+    ) -> EntityCandidate:
+        """Refresh deterministic XPD matching without reinstating rejected identities."""
         if self._catalog is None:
+            if (candidate.matched_asset_id or "").upper() in rejected:
+                return self._with_match(candidate, ResolutionMatchKind.UNCERTAIN)
             return candidate
+        assets = self._catalog.assets()
         match_kind, asset = EntityResolutionService.match_existing_asset(
             candidate.name,
             candidate.aliases,
             candidate.category,
-            self._catalog.assets(),
+            tuple(item for item in assets if item.asset_id.upper() not in rejected),
         )
-        return candidate.model_copy(
-            update={
-                "match_kind": match_kind,
-                "matched_asset_id": asset.asset_id if asset is not None else None,
-                "matched_asset_name": asset.name if asset is not None else None,
-            }
+        # A rejected exact match is not a new asset creation request.
+        if match_kind is ResolutionMatchKind.NEW and rejected:
+            _, prior_asset = EntityResolutionService.match_existing_asset(
+                candidate.name, candidate.aliases, candidate.category, assets
+            )
+            if prior_asset is not None and prior_asset.asset_id.upper() in rejected:
+                match_kind = ResolutionMatchKind.UNCERTAIN
+        return self._with_match(
+            candidate,
+            match_kind,
+            asset.asset_id if asset is not None else None,
+            asset.name if asset is not None else None,
         )
 
     def _proposal(
@@ -98,8 +197,8 @@ class CanonicalEntityAssetResolutionAutomationService:
         story_id: str,
         revision: str,
         candidate: EntityCandidate,
+        expected_category: AssetCategory,
     ) -> AutomationProposal:
-        expected_category = self._asset_category(candidate.category)
         dependency_fingerprint = ""
 
         if candidate.match_kind is ResolutionMatchKind.EXISTING and candidate.matched_asset_id:
@@ -119,7 +218,9 @@ class CanonicalEntityAssetResolutionAutomationService:
             resolution_payload: dict[str, object] = {
                 "resolution_kind": "existing_canonical_asset",
                 "matched_asset_id": candidate.matched_asset_id,
-                "matched_asset_name": candidate.matched_asset_name or "",
+                "matched_asset_name": (
+                    result.asset.name if result.asset else candidate.matched_asset_name or ""
+                ),
                 "canonical_status": canonical_status,
                 "asset": self._asset_payload(result.asset),
                 "cap": self._cap_payload(result.cap),

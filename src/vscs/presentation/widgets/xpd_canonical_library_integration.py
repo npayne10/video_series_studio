@@ -25,7 +25,8 @@ from vscs.application.automation.canonical_scope_review import (
     CanonicalScope,
     CanonicalScopeReviewService,
 )
-from vscs.application.automation.contracts import AutomationProposal
+from vscs.application.automation.canonical_review_state import identity_blocked
+from vscs.application.automation.contracts import AutomationProposal, AutomationProposalStatus
 from vscs.application.automation.xpd_binding import (
     CanonicalMatchDiagnostic,
     CanonicalMatchDiagnosticReport,
@@ -47,7 +48,11 @@ def _review_state(
 ) -> str:
     payload = proposal.payload
     scope = str(payload.get("canonical_scope", ""))
+    if proposal.status is AutomationProposalStatus.REJECTED:
+        return "REJECTED"
     if CanonicalScopeReviewService.is_resolved_canonical(proposal):
+        if identity_blocked(payload):
+            return "CANONICAL IDENTITY BLOCKED"
         if (
             scope == CanonicalScope.STORY_UNIQUE_CANONICAL.value
             or payload.get("canonical_resolution_source") == "human_created_draft"
@@ -111,7 +116,9 @@ def show_match_diagnostics(
     layout = QVBoxLayout(dialog)
     summary = QLabel(
         f"Entities: {report.entity_count}    Resolved: {report.resolved_count}    Suggested: {report.suggested_count}    "
-        f"Ambiguous: {report.ambiguous_count}    No match: {report.no_match_count}\n"
+        f"Ambiguous: {report.ambiguous_count}    No match: {report.no_match_count}    "
+        f"Local scope: {report.scoped_count}    Blocked: {report.blocked_count}    "
+        f"Deferred: {report.deferred_count}    Rejected: {report.rejected_count}\n"
         "Only persistent identities belong in XPD. Prompt elements and Scene continuity remain outside global canon. "
         "Resolved canonical identities are protected from accidental reclassification."
     )
@@ -175,7 +182,8 @@ def show_match_diagnostics(
         "Prompt Element: generic shot detail, no persistent identity.  |  "
         "Scene Continuity: preserve locally without XPD growth.  |  "
         "Existing XPD: human-confirm an existing canonical identity.  |  "
-        "Create New Canonical: create a Draft Story identity requiring later CAP/Master Reference review."
+        "Create New Canonical: create a Draft Story identity requiring later CAP/Master Reference review. "
+        "After reviewing matches, run Resolve Story Entities to refresh current canonical readiness."
     )
     guidance.setWordWrap(True)
     layout.addWidget(guidance)
@@ -231,10 +239,11 @@ def show_match_diagnostics(
         proposal = review_service.entity_proposal(
             report.story_id, report.source_revision, diagnostic.entity_name
         )
-        editable = not review_service.is_resolved_canonical(proposal)
+        rejected = proposal.status is AutomationProposalStatus.REJECTED
+        editable = not rejected and not review_service.is_resolved_canonical(proposal)
         prompt_button.setEnabled(editable)
         scene_button.setEnabled(editable)
-        choose_button.setEnabled(editable)
+        choose_button.setEnabled(editable or (not rejected and identity_blocked(proposal.payload)))
         create_button.setEnabled(editable)
         defer_button.setEnabled(editable)
         has_suggestion = bool(diagnostic.suggestions)

@@ -10,7 +10,8 @@ from typing import ClassVar
 from vscs.application.assets import AssetService, XPDWorkbookImportService
 from vscs.domain.assets import Asset, XPDImportDisposition
 
-from .contracts import AutomationProposal, AutomationProposalType
+from .canonical_review_state import identity_blocked, reviewed_local_scope
+from .contracts import AutomationProposal, AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalService
 
 
@@ -54,6 +55,10 @@ class CanonicalMatchDiagnosticReport:
     ambiguous_count: int
     no_match_count: int
     diagnostics: tuple[CanonicalMatchDiagnostic, ...]
+    scoped_count: int = 0
+    blocked_count: int = 0
+    deferred_count: int = 0
+    rejected_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +168,10 @@ class CanonicalMatchDiagnosticService:
             ambiguous_count=sum(item.status == "ambiguous" for item in diagnostics),
             no_match_count=sum(item.status == "no_match" for item in diagnostics),
             diagnostics=diagnostics,
+            scoped_count=sum(item.status == "scoped" for item in diagnostics),
+            blocked_count=sum(item.status == "blocked" for item in diagnostics),
+            deferred_count=sum(item.status == "deferred" for item in diagnostics),
+            rejected_count=sum(item.status == "rejected" for item in diagnostics),
         )
 
     def _diagnostic(
@@ -174,6 +183,23 @@ class CanonicalMatchDiagnosticService:
         resolution_kind = str(payload.get("resolution_kind", ""))
         current_asset_id = str(payload.get("matched_asset_id", ""))
         current_asset_name = str(payload.get("matched_asset_name", ""))
+        disposition = ""
+        if proposal.status is AutomationProposalStatus.REJECTED:
+            disposition = "rejected"
+        elif reviewed_local_scope(proposal):
+            disposition = "scoped"
+        elif resolution_kind == "deferred":
+            disposition = "deferred"
+        if disposition:
+            return CanonicalMatchDiagnostic(
+                entity_name=entity_name,
+                entity_category=category,
+                resolution_kind=resolution_kind,
+                current_asset_id=current_asset_id,
+                current_asset_name=current_asset_name,
+                status=disposition,
+                suggestions=(),
+            )
         if resolution_kind == "existing_canonical_asset" and current_asset_id:
             return CanonicalMatchDiagnostic(
                 entity_name=entity_name,
@@ -181,7 +207,7 @@ class CanonicalMatchDiagnosticService:
                 resolution_kind=resolution_kind,
                 current_asset_id=current_asset_id,
                 current_asset_name=current_asset_name,
-                status="resolved",
+                status="blocked" if identity_blocked(payload) else "resolved",
                 suggestions=(),
             )
 
@@ -309,9 +335,15 @@ class ShotAssetBindingService:
             for p in assets
             if p.payload.get("resolution_kind") == "existing_canonical_asset"
             and p.payload.get("matched_asset_id")
+            and not identity_blocked(p.payload)
+            and p.status is not AutomationProposalStatus.REJECTED
         }
         unresolved = sum(
-            p.payload.get("resolution_kind") != "existing_canonical_asset"
+            (
+                p.payload.get("resolution_kind") != "existing_canonical_asset"
+                or identity_blocked(p.payload)
+                or p.status is AutomationProposalStatus.REJECTED
+            )
             and str(p.payload.get("canonical_scope", "")) not in self._NON_GLOBAL_SCOPES
             for p in assets
         )
