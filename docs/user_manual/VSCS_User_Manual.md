@@ -3267,6 +3267,13 @@ audio/mastering still require qualification. See the [acceptance record](../AP2_
 Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
 
 
+### Xorix Orbit and its planet MASTER (AP3-01A-05A)
+
+1. Save the reviewed environment Draft. Keep the Associated Planet heading and CAP-PLN-002 in geography. No retyping is needed if already present. Leave the Xorix MASTER with the planet.
+2. With an approved Story and a governed Shot using the environment, choose **Prepare OpenAI MASTER Prompt (Offline)…**. Check the related planet ID, reference, version, SHA-256 and reviewed fields. This inspection is read-only. A Story entity match alone cannot establish Shot context.
+3. If the only blocker asks for context review, open **OpenAI MASTER Candidate Workflow…** and inspect the report. Close it and confirm with your name only if the current Story, Shot and planet agree. Cancel leaves the review unchanged. A saved review applies only to this preparation.
+4. Stop before generation for an offline test. Generation requires separate consent. The planet supplies the image input. Review any resulting environment candidate independently before approval. If the image changes, refresh and review again. If no valid planet appears, inspect the geography and parent approval first.
+
 ### Legacy CAP specification import (AP3-01A-04A)
 
 **Review the offline proposal once.** Check the facts, capabilities and constraints against the reviewed specification. The current preview may repeat whole fields in Visual Identity and Production Notes. Repeated headings alone do not require retyping approved data. Correct misleading content before saving. The two proposed text fields fill empty profile fields only. **Accept Reviewed Entries** merges into the editor. **Save** persists the profile. Automatic removal of repeated material is planned under AP3-01A-06.

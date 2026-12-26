@@ -69,11 +69,15 @@ class OpenAIMasterCandidateDialog(QDialog):
         plan = request.preparation
         summary = QPlainTextEdit()
         summary.setReadOnly(True)
+        inherited = "".join(
+            f"Locked input {ref.asset_id} / {ref.reference_id} v{ref.version} — SHA256 {ref.sha256}\n"
+            for ref in plan.related
+        )
         summary.setPlainText(
             f"OpenAI Images API | {request.settings.model} | {request.settings.quality}\n"
             f"Size: {request.size} | Attempt limit: {request.settings.max_attempts}\n"
             "Cost unknown; separate API billing applies. Each attempt requires consent.\n\n"
-            f"{plan.prompt}\nNegative constraints: {plan.negative_prompt}"
+            f"{inherited}{plan.prompt}\nNegative constraints: {plan.negative_prompt}"
         )
         layout.addWidget(summary)
         self.operator = QLineEdit()

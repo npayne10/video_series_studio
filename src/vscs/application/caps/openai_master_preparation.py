@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+import re
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
 
+from vscs.application.assets.service import AssetError
 from vscs.application.caps.design_completion import DESIGN_REVIEW_KEY
 from vscs.application.caps.generator import CAPGeneratorService
+from vscs.application.caps.legacy_document_import import LEGACY_IMPORT_KEY, LEGACY_ORIGIN
 from vscs.application.caps.reference_service import CanonicalReferenceService
+from vscs.application.caps.service import CAPError
 from vscs.application.caps.shot_reference_requirements import read_approved_coverage
 from vscs.application.caps.story_batch import StoryCAPBatchService
 from vscs.application.caps.story_batch_review import StoryCAPBatchReviewService
@@ -19,8 +25,8 @@ from vscs.application.caps.structured_specification import (
 )
 from vscs.application.caps.visual_candidate_generation import VisualCandidateGenerationService
 from vscs.application.story.lifecycle import StoryLifecycleService
-from vscs.domain.assets.models import AssetCategory
-from vscs.domain.caps import CanonicalReferenceView
+from vscs.domain.assets.models import AssetCategory, AssetStatus
+from vscs.domain.caps import CanonicalReferenceView, CAPStatus
 from vscs.infrastructure.ai.provider import TemplateCAPGenerationProvider
 
 POLICY = "67-A-v1"
@@ -82,8 +88,54 @@ def review_context_blockers(
     return ()
 
 
+PLANET_REVIEW = "vscs.environment_planet_context.v1"
+REVIEW_REQUIRED = "Review the imported environment against the current Story and Shot context"
+_PLANET = re.compile(r"CAP-PLN-\d{3,}", re.I)
+
+
+def associated_planet(geography: str, dependencies: tuple[str, ...]) -> str | None:
+    """Only a reviewed association or explicit planet reference can supply pixels."""
+    targets = {item.upper() for item in dependencies if _PLANET.fullmatch(item)}
+    lines = [line.strip() for line in geography.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r"Associated Planet(?:\s*:\s*(.*))?", line, re.I)
+        if not match:
+            continue
+        value = match[1] or (lines[index + 1] if index + 1 < len(lines) else "")
+        identity = re.fullmatch(r"(CAP-PLN-\d{3,})(?:\s+[-\u2013\u2014]\s+.+)?", value, re.I)
+        if not identity or len(_PLANET.findall(value)) != 1:
+            raise ValueError("Review Associated Planet in geography: expected one planet ID")
+        targets.add(identity[1].upper())
+    if len(targets) > 1:
+        raise ValueError("Conflicting associated planets: review the environment geography")
+    return next(iter(targets), None)
+
+
+def planet_master(root: Path, references: CanonicalReferenceService, target: str) -> RelatedMaster:
+    planet = references.caps.assets.get(target)
+    profile = references.caps.get(target)
+    if (
+        planet.asset_id != target
+        or profile.asset_id != target
+        or planet.category is not AssetCategory.PLANET
+        or planet.status is not AssetStatus.APPROVED
+        or profile.status is CAPStatus.ARCHIVED
+    ):
+        raise ValueError(f"{target}: approved Planet asset and active CAP required")
+    coverage, _ = read_approved_coverage(root, references, (target,))
+    masters = [
+        entry
+        for entry in coverage
+        if entry.view is CanonicalReferenceView.MASTER and entry.asset_id == target
+    ]
+    if len(masters) != 1:
+        raise ValueError(f"{target}: one verified approved locked MASTER required")
+    master = masters[0]
+    return RelatedMaster(target, master.reference_id, master.version, master.sha256)
+
+
 class OpenAIMasterPreparationService:
-    """Reuse existing governed CAP readers; no network, writes or approvals."""
+    """Prepare offline. Only explicit context confirmation writes Draft metadata."""
 
     def __init__(self, references: CanonicalReferenceService) -> None:
         self.references = references
@@ -99,6 +151,34 @@ class OpenAIMasterPreparationService:
         )
         self.visual = VisualCandidateGenerationService(references)
 
+    def confirm_environment_context(
+        self, plan: MasterPreparation, reviewer: str
+    ) -> MasterPreparation:
+        """Save a separate operator decision without changing the legacy design audit."""
+        if plan.blockers != (REVIEW_REQUIRED,) or not reviewer.strip():
+            raise ValueError("An eligible environment and named reviewer are required")
+        caps = self.references.caps
+        metadata = caps.get(plan.asset_id).production_metadata
+        if self.prepare(plan.story_id, plan.asset_id) != plan:
+            raise ValueError("Environment or Story changed during review. Prepare again.")
+        decision = json.dumps(
+            {
+                "reviewer": reviewer.strip(),
+                "reviewed_at": datetime.now(UTC).isoformat(),
+                "plan": plan.fingerprint,
+                "story_id": plan.story_id,
+                "asset_id": plan.asset_id,
+                "story": plan.story_fingerprint,
+                "context": plan.context_fingerprint,
+                "parent": asdict(plan.related[0]),
+            },
+            sort_keys=True,
+        )
+        caps.repository.compare_and_swap_draft_metadata(
+            plan.asset_id, expected=metadata, replacement={**metadata, PLANET_REVIEW: decision}
+        )
+        return self.prepare(plan.story_id, plan.asset_id)
+
     def prepare(self, story_id: str, asset_id: str) -> MasterPreparation:
         root = self.projects.project_directory
         if root is None:
@@ -110,13 +190,29 @@ class OpenAIMasterPreparationService:
         context = self.context.prepare_context(story_id, asset_id)
         spec = self.specifications.get(asset_id)
         audit = cap.production_metadata.get(DESIGN_REVIEW_KEY, "")
-        blockers = [
-            *visual.blockers,
-            *review_context_blockers(audit, context.story_fingerprint, context.fingerprint),
-        ]
+        context_blockers = review_context_blockers(
+            audit, context.story_fingerprint, context.fingerprint
+        )
+        blockers = [*visual.blockers, *context_blockers]
         related: list[RelatedMaster] = []
+        if asset.category is AssetCategory.ENVIRONMENT and "geography" in visual.deferred_fields:
+            blockers.append("Environment geography deferred. Review before MASTER generation.")
         if spec is not None:
             self.context.validate_reviewed_dependencies(spec)
+            if asset.category is AssetCategory.ENVIRONMENT:
+                try:
+                    target_id = associated_planet(
+                        dict(visual.accepted_fields).get("geography", ""),
+                        tuple(
+                            item.target_asset_id
+                            for item in spec.dependency_constraints
+                            if item.relation is DependencyRelation.REFERENCES
+                        ),
+                    )
+                    if target_id:
+                        related.append(planet_master(root, self.references, target_id))
+                except (AssetError, CAPError, ValueError, OSError) as exc:
+                    blockers.append(f"Planet inheritance blocked: {exc}")
             if asset.category is AssetCategory.LOCATION:
                 for relation in spec.dependency_constraints:
                     if relation.relation not in {
@@ -156,6 +252,16 @@ class OpenAIMasterPreparationService:
                 + ". Related assets retain their separate canonical identities. "
                 "Do not invent unreviewed dimensions, temporary Shot actions or extra equipment."
             )
+        if related and asset.category is AssetCategory.ENVIRONMENT:
+            prompt = (
+                f"Create a clean environment reference for {asset.name}. "
+                "Use the supplied planet image as visual authority. Preserve coastlines, "
+                "continental shapes, oceans, colour, atmospheric limb and natural proportions. "
+                "Use the canonical daylight state when multiple lighting variants are listed. "
+                "Exclude ships, fleets, artificial satellites, stations, debris, text and overlays. "
+                "Do not reveal hidden technology or include temporary shot actions. "
+                + "\n".join(f"{key}: {value}" for key, value in visual.accepted_fields)
+            )
         if related:
             prompt += "\nRelated approved MASTER image requirements:\n" + "\n".join(
                 f"{item.asset_id}: {item.reference_id}; preserve this related asset."
@@ -164,7 +270,7 @@ class OpenAIMasterPreparationService:
         negative = visual.negative_prompt
         if asset.category is AssetCategory.LOCATION:
             negative = negative.replace("cinematic scene, ", "")
-        return MasterPreparation(
+        plan = MasterPreparation(
             story_id,
             asset_id,
             context.story_fingerprint,
@@ -179,3 +285,52 @@ class OpenAIMasterPreparationService:
             negative,
             tuple(dict.fromkeys(blockers)),
         )
+        if (
+            not related
+            or asset.category is not AssetCategory.ENVIRONMENT
+            or spec is None
+            or spec.origin != LEGACY_ORIGIN
+            or not audit
+            or visual.blockers
+            or not context.story_fingerprint
+            or not context.fingerprint
+            or plan.blockers != context_blockers
+            or not plan.blockers
+        ):
+            return plan
+        # A legacy import has no Story authority. Never repair stale Story-bound audits.
+        source = json.loads(audit)
+        legacy = json.loads(cap.production_metadata.get(LEGACY_IMPORT_KEY, "{}"))
+        if (
+            not isinstance(source, dict)
+            or not source.get("fields")
+            or source.get("story_fingerprint") != ""
+            or source.get("context_fingerprint") != ""
+            or not isinstance(legacy, dict)
+            or legacy.get("specification_fingerprint") != spec.fingerprint()
+            or not spec.source_document_sha256
+            or legacy.get("source_sha256") != spec.source_document_sha256
+            or legacy.get("image_authorized") is not False
+            or legacy.get("canon_approved") is not False
+        ):
+            return plan
+        evidence = json.dumps(
+            {"design_review": source, "current_context": asdict(context)}, sort_keys=True
+        )
+        pending = replace(plan, blockers=(REVIEW_REQUIRED,), field_evidence=evidence)
+        receipt = json.loads(cap.production_metadata.get(PLANET_REVIEW, "{}"))
+        if (
+            isinstance(receipt, dict)
+            and receipt.get("plan") == pending.fingerprint
+            and isinstance(receipt.get("reviewer"), str)
+            and receipt["reviewer"].strip()
+        ):
+            return replace(
+                pending,
+                blockers=(),
+                field_evidence=json.dumps(
+                    {"review": json.loads(evidence), "environment_context_review": receipt},
+                    sort_keys=True,
+                ),
+            )
+        return pending

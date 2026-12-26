@@ -156,6 +156,7 @@ class VisualIdentityPreparationDialog(QDialog):
         if self.generation_service is None:
             return
         from vscs.application.caps.openai_master_preparation import (
+            REVIEW_REQUIRED,
             OpenAIMasterPreparationService,
         )
         from vscs.application.story.lifecycle import StoryStatus
@@ -187,13 +188,30 @@ class VisualIdentityPreparationDialog(QDialog):
                 + "\n\nField evidence:\n"
                 + plan.field_evidence
                 + "\n\nRelated locked MASTERs:\n"
-                + "\n".join(f"{ref.reference_id} — {ref.sha256}" for ref in plan.related)
+                + "\n".join(
+                    f"{ref.asset_id} / {ref.reference_id} v{ref.version} — SHA256 {ref.sha256}"
+                    for ref in plan.related
+                )
                 + "\n\nPreparation fingerprint: "
                 + plan.fingerprint
             )
             CAPContextInspectionDialog(
                 report, self, title="Prepare OpenAI MASTER Prompt (Offline)"
             ).exec()
+            if workflow and plan.blockers == (REVIEW_REQUIRED,):
+                reviewer, ok = QInputDialog.getText(
+                    self,
+                    "Review environment context",
+                    f"Confirm the reviewed fields for {plan.asset_id} match {plan.story_id}, "
+                    f"its current Shot context and the displayed {plan.related[0].asset_id} MASTER.\n"
+                    "Enter your name and click OK to save this Draft review only. "
+                    "Cancel to leave it unchanged. No image request or approval.",
+                )
+                if not ok:
+                    return
+                plan = service.confirm_environment_context(plan, reviewer)
+                if not plan.ready:
+                    raise ValueError("Context changed. Inspect the offline preparation again.")
             if workflow and plan.ready:
                 from vscs.application.caps.openai_master_candidates import MasterCandidateService
                 from vscs.presentation.widgets.openai_master_candidate_dialog import (

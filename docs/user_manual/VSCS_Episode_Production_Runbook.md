@@ -285,3 +285,10 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 ### Teaser qualification and operator effort
 
 During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
+
+## AP3-01A-05A — Xorix Orbit qualification
+
+- Save and reopen CAP-ENV-004 as Draft. Verify the reviewed geography associates CAP-PLN-002. Keep its approved locked image under the planet.
+- Check the approved Story and governed Shot binding. Run Prepare OpenAI MASTER Prompt (Offline). Compare the parent ID, reference, version and digest. Resolve missing or conflicting evidence before any request.
+- For a legacy import, cancel the named review once and verify no change. Repeat in OpenAI MASTER Candidate Workflow, confirm the correct context, close before generation and reopen to verify reuse. Check that the original audit, both assets and parent image remain unchanged.
+- In disposable data, change the parent version or revoke the lock. Expect renewed review or a blocker. Never proceed with a missing input. Only after separate generation consent, inspect the candidate for matching continents, colour, limb and absence of ships or technology. Record results separately from MASTER approval.
