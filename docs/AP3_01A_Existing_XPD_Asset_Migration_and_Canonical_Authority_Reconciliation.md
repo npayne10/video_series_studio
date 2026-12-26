@@ -155,3 +155,13 @@ The Xorix Orbit offline test stopped before planet resolution because the finger
 ### AP3-01A-05A-C2 — Planning diagnostics
 
 The Windows retest reached Episode plan validation. The old generic message cannot establish whether the file exists. Report missing files, read failures, decoding or JSON errors, collection shape, invalid IDs and duplicate ownership separately. Keep discovery read-only and preserve the existing requirement for a governed Shot binding. A successful source check alone does not qualify inheritance.
+
+## AP3-01A-05B — Independent Canonical Asset Preparation
+
+Approved 2026-12-26 following the empty Episode Planner for Xorix – The Perimeter. The AP3-01A-05A Story and Shot requirements still apply to Production Shot scope. Canonical Profiles now defaults to an independent OpenAI MASTER workflow.
+
+- Use an active registered asset, its reviewed Draft, accepted design fields and validated dependencies. Require a matching legacy certificate for imports. Existing Story-bound reviews keep their production context checks.
+- Independent preparation reads no planning files. Optional approved or locked Story prose is review evidence only. The Story fingerprint binds that selection. Do not send narrative prose as image instructions.
+- Preserve the verified locked planet reference and prior location inheritance. Record independent scope in the candidate reservation and revalidate it on generation, after the response, at review and at approval. A changed parent, selected Story or reviewed input invalidates the old request. Existing production request fingerprints stay compatible.
+- Missing or invalid production evidence remains a production blocker. Never fall back automatically. No reference approval, production readiness or Shot assignment follows from preparation.
+- Windows qualification requires offline readback of CAP-ENV-004 with CAP-PLN-002 before planning. Confirm no planner files or approvals are created. A live image request and visual acceptance remain separate decisions.

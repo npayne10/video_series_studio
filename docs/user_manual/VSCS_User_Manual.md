@@ -45,12 +45,12 @@ Choose a new filename if it already exists. The command uses temporary test conf
 
 ### Issue #67 — Prepare OpenAI MASTER Prompt (Offline)
 
-Practical first-MASTER route qualified in AP1 on 2026-12-08; repeat readiness checks for each new asset. From **Canonical Profiles → Prepare Visual Identity… → Prepare OpenAI MASTER Prompt (Offline)…**, select an Approved/Locked Story. The dialog displays the reviewed CAP fields, source fingerprints, deferred fields, blockers, prompt and related approved MASTER reference IDs/hashes for explicitly related location props. Stale or missing Story/CAP review context blocks readiness. Review the output; no API calls, candidate registration or MASTER approval occur. The Images API adapter, candidate storage, review and first-MASTER approval/lock were implemented and practically qualified in AP1; broader replacement/recovery and explicit live cache/cost evidence remain open. In Settings → AI Generation, the separate OpenAI image model field (empty by default), MASTER image quality and per-asset attempt limit configure the candidate workflow; they do not trigger generation. Paid candidate generation is exposed only through a separate affirmative confirmation in the candidate workflow. API billing is separate from ChatGPT. The current qualified manual import route remains available.
+Practical first-MASTER route qualified in AP1 on 2026-12-08; repeat readiness checks for each new asset. From **Canonical Profiles → Prepare Visual Identity…**, choose the scope and click **Prepare OpenAI MASTER Prompt (Offline)…**. Select an Approved or Locked Story only when the scope calls for one. The dialog displays the reviewed CAP fields, source fingerprints, deferred fields, blockers, prompt and related approved MASTER reference IDs/hashes for explicitly related location props. Production Shot requires current Story and CAP review context. Review the output; no API calls, candidate registration or MASTER approval occur. The Images API adapter, candidate storage, review and first-MASTER approval/lock were implemented and practically qualified in AP1; broader replacement/recovery and explicit live cache/cost evidence remain open. In Settings → AI Generation, the separate OpenAI image model field (empty by default), MASTER image quality and per-asset attempt limit configure the candidate workflow; they do not trigger generation. Paid candidate generation is exposed only through a separate affirmative confirmation in the candidate workflow. API billing is separate from ChatGPT. The current qualified manual import route remains available.
 
 ### Issue #67 — OpenAI MASTER Candidate Workflow (AP1 practical first-MASTER qualified; per-asset readiness required)
 
 1. In Settings → AI Generation, select OpenAI, click **Refresh Models**, then select an API-visible GPT Image model ID from the editable **OpenAI image model** dropdown. Manual entry is supported; an empty value disables image generation. Configure quality and per-asset attempt limit. Discovery is a model-list request, not image generation, and name filtering does not guarantee endpoint compatibility. The image model is empty by default. API billing is separate from ChatGPT; the request cost is currently unknown.
-2. In Canonical Profiles select the asset, then **Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…**. Select an Approved/Locked Story; inspect the offline prompt, evidence, blockers and related MASTER IDs/hashes. Continue only with current reviewed CAP evidence.
+2. In Canonical Profiles select the asset, then **Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…**. Use the same scope and optional Story as the offline inspection. Inspect the offline prompt, evidence, blockers and related MASTER IDs/hashes. Continue only with current reviewed CAP evidence.
 3. Enter a named operator; click **Generate One MASTER Candidate** and inspect the exact model, quality, size, prompt and cost disclosure. Confirm only when specifically authorised for one paid request. The output is an isolated candidate, not Canon or production authority.
 4. Select the saved attempt; click **Review Selected Candidate**. Compare its preview with each accepted CAP field. Enter explicit Accept/Reject/Defer decisions and specific visual evidence. Save the human review; no provider request is made.
 5. If any field is rejected or deferred, retain that attempt. **Regenerate Rejected / Deferred Candidate** creates another attempt with fresh consent and the same reviewed prompt; its lineage and the original review remain. Attempt limits include failed attempts.
@@ -3267,7 +3267,21 @@ audio/mastering still require qualification. See the [acceptance record](../AP2_
 Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
 
 
-### Xorix Orbit and its planet MASTER (AP3-01A-05A)
+### Independent Canonical Asset Preparation (AP3-01A-05B)
+
+Open **Canonical Profiles**, select the saved reviewed Draft and click **Prepare Visual Identity…**. Choose the OpenAI MASTER preparation scope above the two OpenAI buttons.
+
+| Scope | Use it for | Required context |
+|---|---|---|
+| Independent asset — reviewed CAP only | Library preparation before planning, including Xorix Orbit | Reviewed design and any required locked parent images |
+| Independent asset — include approved Story for review | Comparing the design against narrative evidence | Same inputs plus an Approved or Locked Story. The prose appears in the local review record and stays out of the image prompt. |
+| Production Shot — approved Story and governed planning | A Shot-specific check or a Story-bound design audit | Approved or Locked Story, current planning, Shot binding and review evidence |
+
+For **CAP-ENV-004**, leave the first option selected and click **Prepare OpenAI MASTER Prompt (Offline)…**. Verify **READY FOR REVIEW**, the Xorix Orbit ID and the related CAP-PLN-002 image ID, version and SHA-256. Stop if the association is wrong or missing. Leave the Episode Planner empty for this test. No Story selection, CAP reimport or repeated confirmation of Shot context is needed.
+
+To inspect or generate a candidate, reopen **OpenAI MASTER Candidate Workflow…** under the same scope and Story choice. Each generation requires separate consent. Review and lock the candidate independently. A changed input requires fresh preparation. Production Shot checks remain mandatory for production use.
+
+### Xorix Orbit in Production Shot scope (AP3-01A-05A)
 
 An Approved or Locked Story can supply context from its linked source file alone. Leave Description blank if the source already contains the prose. A configured file must be readable and contain text. If both are absent, verify the selected Story and its source before changing any metadata. Retry offline preparation through **Canonical Profiles → Prepare Visual Identity…**. No CAP reimport is needed.
 

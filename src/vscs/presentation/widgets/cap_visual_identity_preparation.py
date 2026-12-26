@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -129,6 +130,13 @@ class VisualIdentityPreparationDialog(QDialog):
         )
         self.generate_button.clicked.connect(self._generate_local)
         layout.addWidget(self.generate_button)
+        layout.addWidget(QLabel("OpenAI MASTER preparation scope"))
+        self.master_scope = QComboBox()
+        self.master_scope.setObjectName("openaiMasterScope")
+        self.master_scope.addItem("Independent asset — reviewed CAP only", "asset")
+        self.master_scope.addItem("Independent asset — include approved Story for review", "story")
+        self.master_scope.addItem("Production Shot — approved Story and governed planning", "shot")
+        layout.addWidget(self.master_scope)
         self.openai_prepare_button = QPushButton("Prepare OpenAI MASTER Prompt (Offline)…")
         self.openai_prepare_button.setEnabled(generation_service is not None)
         self.openai_prepare_button.clicked.connect(self._prepare_openai)
@@ -164,20 +172,35 @@ class VisualIdentityPreparationDialog(QDialog):
 
         try:
             service = OpenAIMasterPreparationService(self.generation_service.references)
-            stories = tuple(
-                story
-                for story in service.stories.list_stories()
-                if story.status in {StoryStatus.APPROVED, StoryStatus.LOCKED}
-            )
-            if not stories:
-                raise ValueError("No approved Story available")
-            names = [f"{story.story_id} — {story.title}" for story in stories]
-            choice, ok = QInputDialog.getItem(self, "Approved Story", "Story:", names, 0, False)
-            if not ok:
-                return
-            plan = service.prepare(stories[names.index(choice)].story_id, self.preparation.asset_id)
+            scope = self.master_scope.currentData()
+            story_id = ""
+            if scope in {"story", "shot"}:
+                stories = tuple(
+                    story
+                    for story in service.stories.list_stories()
+                    if story.status in {StoryStatus.APPROVED, StoryStatus.LOCKED}
+                )
+                if not stories:
+                    raise ValueError("No approved Story available for this scope")
+                names = [f"{story.story_id} — {story.title}" for story in stories]
+                choice, ok = QInputDialog.getItem(self, "Approved Story", "Story:", names, 0, False)
+                if not ok:
+                    return
+                story_id = stories[names.index(choice)].story_id
+            if scope == "shot":
+                plan = service.prepare(story_id, self.preparation.asset_id)
+            elif scope in {"asset", "story"}:
+                plan = service.prepare_independent(self.preparation.asset_id, story_id=story_id)
+            else:
+                raise ValueError("Select a MASTER preparation scope")
             report = (
                 "OFFLINE ONLY — zero provider calls, no approval\n"
+                + f"{self.master_scope.currentText()} | {plan.asset_id} {story_id}\n"
+                + (
+                    "No Shot authority or production readiness granted.\n"
+                    if scope != "shot"
+                    else ""
+                )
                 + ("READY FOR REVIEW" if plan.ready else "BLOCKED")
                 + "\n"
                 + "\n".join(plan.blockers)
@@ -198,7 +221,7 @@ class VisualIdentityPreparationDialog(QDialog):
             CAPContextInspectionDialog(
                 report, self, title="Prepare OpenAI MASTER Prompt (Offline)"
             ).exec()
-            if workflow and plan.blockers == (REVIEW_REQUIRED,):
+            if workflow and scope == "shot" and plan.blockers == (REVIEW_REQUIRED,):
                 reviewer, ok = QInputDialog.getText(
                     self,
                     "Review environment context",
@@ -219,7 +242,7 @@ class VisualIdentityPreparationDialog(QDialog):
                 )
 
                 candidates = MasterCandidateService(service)
-                request = candidates.prepare(plan.story_id, plan.asset_id)
+                request = candidates.refresh(plan)
                 if request.preparation != plan:
                     raise ValueError("Source changed during prompt inspection; prepare again")
                 if OpenAIMasterCandidateDialog(candidates, request, self).exec():

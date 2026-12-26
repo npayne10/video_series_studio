@@ -1,4 +1,4 @@
-"""Issue #67-A: offline, Story-bound MASTER prompt preparation."""
+"""Independent asset and production Shot MASTER preparation."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from vscs.application.caps.story_batch import StoryCAPBatchService
 from vscs.application.caps.story_batch_review import StoryCAPBatchReviewService
 from vscs.application.caps.story_specification import StoryCAPSpecificationService
 from vscs.application.caps.structured_specification import (
+    CAPStructuredSpecification,
     CAPStructuredSpecificationService,
     DependencyRelation,
 )
@@ -64,6 +65,25 @@ class MasterPreparation:
     @property
     def ready(self) -> bool:
         return not self.blockers
+
+
+@dataclass(frozen=True, slots=True)
+class IndependentMasterPreparation(MasterPreparation):
+    """Separate persisted scope without changing existing Shot request fingerprints."""
+
+    scope: str = "independent_asset"
+
+
+def _check_import(spec: CAPStructuredSpecification, metadata: dict[str, str]) -> bool:
+    legacy = json.loads(metadata.get(LEGACY_IMPORT_KEY, "{}"))
+    return (
+        isinstance(legacy, dict)
+        and legacy.get("specification_fingerprint") == spec.fingerprint()
+        and bool(spec.source_document_sha256)
+        and legacy.get("source_sha256") == spec.source_document_sha256
+        and legacy.get("image_authorized") is False
+        and legacy.get("canon_approved") is False
+    )
 
 
 def review_context_blockers(
@@ -180,6 +200,14 @@ class OpenAIMasterPreparationService:
         return self.prepare(plan.story_id, plan.asset_id)
 
     def prepare(self, story_id: str, asset_id: str) -> MasterPreparation:
+        """Production requests always require current governed Shot evidence."""
+        return self._prepare(story_id, asset_id, independent=False)
+
+    def prepare_independent(self, asset_id: str, *, story_id: str = "") -> MasterPreparation:
+        """Use only reviewed asset design as image authority, optionally grounding review in prose."""
+        return self._prepare(story_id, asset_id, independent=True)
+
+    def _prepare(self, story_id: str, asset_id: str, *, independent: bool) -> MasterPreparation:
         root = self.projects.project_directory
         if root is None:
             raise ValueError("Open a project before MASTER preparation")
@@ -187,13 +215,63 @@ class OpenAIMasterPreparationService:
         cap = self.references.caps.get(asset_id)
         asset = self.references.caps.assets.get(asset_id)
         visual = self.visual.prepare(asset_id)
-        context = self.context.prepare_context(story_id, asset_id)
         spec = self.specifications.get(asset_id)
         audit = cap.production_metadata.get(DESIGN_REVIEW_KEY, "")
-        context_blockers = review_context_blockers(
-            audit, context.story_fingerprint, context.fingerprint
-        )
-        blockers = [*visual.blockers, *context_blockers]
+        evidence = audit
+        blockers = list(visual.blockers)
+        if independent:
+            if (
+                asset.asset_id != asset_id
+                or cap.asset_id != asset_id
+                or asset.status is AssetStatus.ARCHIVED
+            ):
+                raise ValueError("An active registered asset with its own CAP is required")
+            if not visual.accepted_fields or spec is None:
+                blockers.append("Save a reviewed Draft with accepted design fields first")
+            if not visual.blockers and spec is not None:
+                review = json.loads(audit)
+                if review.get("story_fingerprint") or review.get("context_fingerprint"):
+                    blockers.append(
+                        "This design review is Story-bound. Use Production Shot preparation."
+                    )
+                imported = spec.origin == LEGACY_ORIGIN
+                if imported != (LEGACY_IMPORT_KEY in cap.production_metadata) or (
+                    imported and not _check_import(spec, cap.production_metadata)
+                ):
+                    blockers.append("Legacy import evidence is missing or stale. Review the CAP.")
+            story_hash = ""
+            prose = ""
+            if story_id:
+                batch = self.context.batch
+                story_hash = batch.current_story_fingerprint(story_id)
+                prose = batch.approved_story_context(story_id)
+                if batch.current_story_fingerprint(story_id) != story_hash:
+                    raise ValueError("Story changed during asset preparation")
+            identity = [
+                asset_id,
+                asset.name,
+                asset.category.value,
+                asset.status.value,
+                asset.description,
+                cap.title,
+                cap.version,
+                cap.visual_identity,
+                cap.production_notes,
+            ]
+            context_hash = hashlib.sha256(
+                json.dumps(["independent_asset_v1", identity, story_id, story_hash]).encode()
+            ).hexdigest()
+            if prose:
+                evidence = (
+                    "Approved Story for review only:\n" + prose + "\n\nDesign audit:\n" + audit
+                )
+            context_blockers: tuple[str, ...] = ()
+        else:
+            context = self.context.prepare_context(story_id, asset_id)
+            story_hash = context.story_fingerprint
+            context_hash = context.fingerprint
+            context_blockers = review_context_blockers(audit, story_hash, context_hash)
+            blockers.extend(context_blockers)
         related: list[RelatedMaster] = []
         if asset.category is AssetCategory.ENVIRONMENT and "geography" in visual.deferred_fields:
             blockers.append("Environment geography deferred. Review before MASTER generation.")
@@ -270,21 +348,24 @@ class OpenAIMasterPreparationService:
         negative = visual.negative_prompt
         if asset.category is AssetCategory.LOCATION:
             negative = negative.replace("cinematic scene, ", "")
-        plan = MasterPreparation(
+        plan_type = IndependentMasterPreparation if independent else MasterPreparation
+        plan = plan_type(
             story_id,
             asset_id,
-            context.story_fingerprint,
-            context.fingerprint,
+            story_hash,
+            context_hash,
             visual.specification_fingerprint,
             visual.review_fingerprint,
             visual.accepted_fields,
             visual.deferred_fields,
             tuple(related),
-            audit,
+            evidence,
             prompt,
             negative,
             tuple(dict.fromkeys(blockers)),
         )
+        if independent:
+            return plan
         if (
             not related
             or asset.category is not AssetCategory.ENVIRONMENT
@@ -300,18 +381,12 @@ class OpenAIMasterPreparationService:
             return plan
         # A legacy import has no Story authority. Never repair stale Story-bound audits.
         source = json.loads(audit)
-        legacy = json.loads(cap.production_metadata.get(LEGACY_IMPORT_KEY, "{}"))
         if (
             not isinstance(source, dict)
             or not source.get("fields")
             or source.get("story_fingerprint") != ""
             or source.get("context_fingerprint") != ""
-            or not isinstance(legacy, dict)
-            or legacy.get("specification_fingerprint") != spec.fingerprint()
-            or not spec.source_document_sha256
-            or legacy.get("source_sha256") != spec.source_document_sha256
-            or legacy.get("image_authorized") is not False
-            or legacy.get("canon_approved") is not False
+            or not _check_import(spec, cap.production_metadata)
         ):
             return plan
         evidence = json.dumps(

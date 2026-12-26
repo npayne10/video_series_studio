@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 from PIL import Image
 
 from vscs.application.caps.openai_master_preparation import (
+    IndependentMasterPreparation,
     MasterPreparation,
     OpenAIMasterPreparationService,
 )
@@ -160,6 +161,18 @@ class MasterCandidateService:
 
     def prepare(self, story_id: str, asset_id: str) -> MasterImageRequest:
         plan = self.preparation.prepare(story_id, asset_id)
+        return self._request(plan)
+
+    def refresh(self, plan: MasterPreparation) -> MasterImageRequest:
+        """Rebuild the same scope for inspection, generation and human approval."""
+        if isinstance(plan, IndependentMasterPreparation):
+            return self._request(
+                self.preparation.prepare_independent(plan.asset_id, story_id=plan.story_id)
+            )
+        return self.prepare(plan.story_id, plan.asset_id)
+
+    def _request(self, plan: MasterPreparation) -> MasterImageRequest:
+        asset_id = plan.asset_id
         settings = ImageSettings.resolve(self.preparation.projects.configuration)
         category = self.preparation.references.caps.assets.get(asset_id).category.value
         size = (
@@ -214,7 +227,7 @@ class MasterCandidateService:
         self, request: MasterImageRequest, consent: ImageConsent, provider: MasterImageProvider
     ) -> Path:
         plan = request.preparation
-        if not plan.ready or self.prepare(plan.story_id, plan.asset_id) != request:
+        if not plan.ready or self.refresh(plan) != request:
             raise ValueError("Prepared source or image Settings changed; prepare again")
         if consent.request_fingerprint != request.fingerprint or not consent.actor.strip():
             raise ValueError("Missing or stale generation consent")
@@ -257,7 +270,7 @@ class MasterCandidateService:
                     stream.write(output.content)
                 # Preserve a result even if source freshness cannot be established.
                 try:
-                    current = self.prepare(plan.story_id, plan.asset_id) == request
+                    current = self.refresh(plan) == request
                 except Exception:
                     current = False
                 result = {

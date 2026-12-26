@@ -286,7 +286,14 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 
 During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
 
-## AP3-01A-05A — Xorix Orbit qualification
+## AP3-01A-05B — Xorix Orbit before Episode planning
+
+1. Select CAP-ENV-004 in Canonical Profiles. Open **Prepare Visual Identity…** and keep **Independent asset — reviewed CAP only**.
+2. Click **Prepare OpenAI MASTER Prompt (Offline)…**. Expect no Story picker. Verify CAP-PLN-002, locked image identifier, version, digest and the reviewed geography. Check that planning and asset approvals are unchanged. Stop here for offline qualification.
+3. Optionally compare with **Independent asset — include approved Story for review**. Use the same selection when reopening a candidate. Changing the selected Story text invalidates that request.
+4. Use Production Shot for the checks below. Resolve planning errors in that scope before production. Independent preparation never certifies Shot suitability.
+
+## AP3-01A-05A — Xorix Orbit qualification in Production Shot scope
 
 An Approved or Locked Story can supply context from its linked source file alone. Leave Description blank if the source already contains the prose. A configured file must be readable and contain text. If both are absent, verify the selected Story and its source before changing any metadata. Retry offline preparation through **Canonical Profiles → Prepare Visual Identity…**. No CAP reimport is needed.
 

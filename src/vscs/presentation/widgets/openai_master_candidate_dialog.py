@@ -29,6 +29,7 @@ from vscs.application.caps.openai_master_candidates import (
     MasterCandidateService,
     MasterImageRequest,
 )
+from vscs.application.caps.openai_master_preparation import IndependentMasterPreparation
 from vscs.application.caps.openai_master_review import (
     FieldFinding,
     MasterCandidateReviewService,
@@ -73,7 +74,13 @@ class OpenAIMasterCandidateDialog(QDialog):
             f"Locked input {ref.asset_id} / {ref.reference_id} v{ref.version} — SHA256 {ref.sha256}\n"
             for ref in plan.related
         )
+        scope = (
+            "Independent asset"
+            if isinstance(plan, IndependentMasterPreparation)
+            else "Production Shot"
+        )
         summary.setPlainText(
+            f"{scope} | {plan.asset_id} | {plan.story_id or 'No Story'}\n"
             f"OpenAI Images API | {request.settings.model} | {request.settings.quality}\n"
             f"Size: {request.size} | Attempt limit: {request.settings.max_attempts}\n"
             "Cost unknown; separate API billing applies. Each attempt requires consent.\n\n"

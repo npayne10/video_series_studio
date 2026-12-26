@@ -47,7 +47,7 @@ class MasterCandidateReviewService:
 
     def _validate(self, request: MasterImageRequest, review: CandidateReview) -> None:
         plan = request.preparation
-        if not plan.ready or self.candidates.prepare(plan.story_id, plan.asset_id) != request:
+        if not plan.ready or self.candidates.refresh(plan) != request:
             raise ValueError("Prepared source changed; prepare again")
         raw = self.candidates.inspect_candidate(request, review.attempt_id)
         if review.request_fingerprint != request.fingerprint or review.image_sha256 != _digest(raw):
