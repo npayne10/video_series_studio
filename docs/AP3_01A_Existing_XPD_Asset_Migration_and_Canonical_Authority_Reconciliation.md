@@ -151,3 +151,7 @@ Legacy imports with blank context require a separate named Draft review against 
 ### AP3-01A-05A-C1 — Source-only Story context
 
 The Xorix Orbit offline test stopped before planet resolution because the fingerprint check rejected an empty Description before loading the linked source. Read the configured source first. Accept an Approved or Locked Story with readable prose even when Description is blank. Preserve existing fingerprints for populated descriptions and reject missing or empty configured files. Keep Shot binding, named review, authority and consent checks intact. Verify the Windows project separately.
+
+### AP3-01A-05A-C2 — Planning diagnostics
+
+The Windows retest reached Episode plan validation. The old generic message cannot establish whether the file exists. Report missing files, read failures, decoding or JSON errors, collection shape, invalid IDs and duplicate ownership separately. Keep discovery read-only and preserve the existing requirement for a governed Shot binding. A successful source check alone does not qualify inheritance.
