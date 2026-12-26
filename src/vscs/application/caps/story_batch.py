@@ -57,11 +57,12 @@ class StoryCAPBatchService:
         if story is None or story.status not in {StoryStatus.APPROVED, StoryStatus.LOCKED}:
             raise StoryBatchError("Story must exist in this project and be Approved or Locked")
         context = story.description.strip()
-        if not context:
-            raise StoryBatchError(
-                "Approved Story description is empty; no grounded prose is available"
-            )
         source = self._source_text(story)
+        if not context and not source.strip():
+            raise StoryBatchError(
+                "Approved Story description is empty and no Story source text is available. "
+                "Check the selected Story and its source file or review its Description."
+            )
         identity = story.story_id + "\n" + story.title + "\n" + context
         if source:
             source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
@@ -107,6 +108,8 @@ class StoryCAPBatchService:
         source = self._source_text(story)
         if not source:
             return description
+        if not description:
+            return "APPROVED STORY SOURCE TEXT:\n" + source
         return (
             "APPROVED STORY DESCRIPTION:\n"
             + description

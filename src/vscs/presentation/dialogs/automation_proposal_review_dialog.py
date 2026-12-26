@@ -33,6 +33,7 @@ from vscs.application.automation import (
     ProposalAcceptanceService,
     ProposalAutoCompilationOrchestrator,
 )
+from vscs.application.automation.spoken_content import has_no_speech_placeholder
 
 
 class AutomationProposalReviewDialog(QDialog):
@@ -100,6 +101,8 @@ class AutomationProposalReviewDialog(QDialog):
         layout.addLayout(governance_form)
 
         action_row = QHBoxLayout()
+        self.normalize_speech_button = QPushButton("Normalize No Speech (Offline)…", self)
+        self.normalize_speech_button.setObjectName("normalizeNoSpeech")
         self.review_selected_button = QPushButton("Mark Selected Reviewed", self)
         self.review_selected_button.setObjectName("markSelectedProposalReviewed")
         self.accept_selected_button = QPushButton("Accept Selected", self)
@@ -111,6 +114,7 @@ class AutomationProposalReviewDialog(QDialog):
         self.compile_button = QPushButton("Compile Accepted…", self)
         self.compile_button.setObjectName("compileAcceptedProposals")
         for button in (
+            self.normalize_speech_button,
             self.review_selected_button,
             self.accept_selected_button,
             self.reject_selected_button,
@@ -126,6 +130,7 @@ class AutomationProposalReviewDialog(QDialog):
         layout.addWidget(buttons)
 
         self.tree.currentItemChanged.connect(self._selection_changed)
+        self.normalize_speech_button.clicked.connect(self._normalize_no_speech)
         self.review_selected_button.clicked.connect(self._review_selected)
         self.accept_selected_button.clicked.connect(self._accept_selected)
         self.reject_selected_button.clicked.connect(self._reject_selected)
@@ -259,8 +264,19 @@ class AutomationProposalReviewDialog(QDialog):
     def _sync_action_state(self) -> None:
         proposal = self._selected_proposal()
         governance_available = self._acceptance is not None
+        needs_normalization = (
+            proposal is not None
+            and proposal.status is AutomationProposalStatus.PROPOSED
+            and has_no_speech_placeholder(
+                proposal,
+                self._proposal_by_id.get(proposal.metadata.get("parent_shot_proposal_id", "")),
+            )
+        )
+        self.normalize_speech_button.setVisible(needs_normalization)
+        self.normalize_speech_button.setEnabled(needs_normalization)
         self.review_selected_button.setEnabled(
             governance_available
+            and not needs_normalization
             and proposal is not None
             and proposal.status is AutomationProposalStatus.PROPOSED
         )
@@ -277,6 +293,34 @@ class AutomationProposalReviewDialog(QDialog):
         )
         self.accept_eligible_button.setEnabled(governance_available)
         self.compile_button.setEnabled(self._orchestrator is not None)
+
+    def _normalize_no_speech(self) -> None:
+        proposal = self._selected_proposal()
+        reviewer = self._reviewer()
+        if proposal is None or reviewer is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Normalize No Speech",
+            "The current Shot specifies no dialogue. Replace the explicit silence description "
+            "with empty spoken content? The original will remain in audit metadata. "
+            "No AI request, review or acceptance will be performed.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._proposals.normalize_no_speech(
+                proposal.proposal_id,
+                story_id=self.story_id,
+                source_revision=self.source_revision,
+                reviewer=reviewer,
+            )
+        except (AutomationProposalError, ValueError) as exc:
+            self._error(str(exc))
+            return
+        self.refresh(selected_proposal_id=proposal.proposal_id)
 
     def _review_selected(self) -> None:
         proposal = self._selected_proposal()

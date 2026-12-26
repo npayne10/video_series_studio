@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .canonical_review_state import reviewed_local_scope
 from .contracts import AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalService
 
@@ -73,7 +74,10 @@ class ProposalReviewGapDetectionService:
         for asset in (
             item for item in current if item.proposal_type is AutomationProposalType.ASSET
         ):
-            if str(asset.payload.get("canonical_status", "")) != "resolved":
+            if (
+                not reviewed_local_scope(asset)
+                and str(asset.payload.get("canonical_status", "")) != "resolved"
+            ):
                 gaps.append(
                     ReviewGap(
                         gap_id=f"asset:{asset.proposal_id}",

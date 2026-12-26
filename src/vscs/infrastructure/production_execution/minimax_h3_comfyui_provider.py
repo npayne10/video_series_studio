@@ -9,15 +9,19 @@ import shutil
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar
 
+from vscs.infrastructure.configuration.hardware_observation import parse_comfy_runtime
 from vscs.infrastructure.rendering import (
     ComfyUIClient,
     ComfyUITransport,
     UrllibComfyUITransport,
 )
 
+from .h3_hardware import H3HardwareReadiness, validate_h3_resources
+from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_span_adapter import MiniMaxH3SpanExecution
 
 
@@ -86,8 +90,18 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
         self.seed = seed
 
     def compile(self, execution: MiniMaxH3SpanExecution) -> MiniMaxH3ComfyUICompiledJob:
+        if execution.trajectory_review_fingerprint is not None:
+            raise MiniMaxH3ComfyUIProviderError(
+                "Multi-anchor authority requires its dedicated approved workflow compiler"
+            )
+        return self._compile_opening_workflow(execution)
+
+    def _compile_opening_workflow(
+        self, execution: MiniMaxH3SpanExecution
+    ) -> MiniMaxH3ComfyUICompiledJob:
         workflow = self._load()
         self._require_baseline(workflow)
+        self._require_resolution_route(workflow, execution.resolution)
         if len(execution.reference_slots) > len(self.REFERENCE_LOADER_IDS):
             raise MiniMaxH3ComfyUIProviderError(
                 "H3 baseline supports at most five active canonical references"
@@ -206,6 +220,39 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
             raise MiniMaxH3ComfyUIProviderError("Unexpected H3 scheduler configuration")
         if self._node_inputs(workflow, "136").get("ref_image_size") != "match":
             raise MiniMaxH3ComfyUIProviderError("H3 ref_image_size must remain match")
+
+    def _require_resolution_route(
+        self, workflow: dict[str, object], resolution: H3ResolutionPlan
+    ) -> None:
+        """Reject an unqualified canvas or bypass of the native decode path."""
+        if self._node_inputs(workflow, "115") != resolution.selector_inputs():
+            raise MiniMaxH3ComfyUIProviderError(
+                "H3 native resolution selector differs from the qualified 0.20 MP baseline. "
+                "Qualify the changed native canvas before execution."
+            )
+        # The output dimensions must originate from the verified selector, and
+        # the saved video must descend from that same latent without a hidden
+        # resize or unrelated video source.
+        links = (
+            ("136", "prompt", ["138", 0]),
+            ("136", "width", ["115", 0]),
+            ("136", "height", ["115", 1]),
+            ("144", "latent", ["136", 1]),
+            ("144", "image", ["145", 0]),
+            ("125", "latent_image", ["136", 1]),
+            ("122", "samples", ["125", 0]),
+            ("122", "vae", ["119", 0]),
+            ("130", "images", ["122", 0]),
+            ("92", "video", ["130", 0]),
+        )
+        for node_id, field, expected in links:
+            if self._node_inputs(workflow, node_id).get(field) != expected:
+                raise MiniMaxH3ComfyUIProviderError(
+                    f"H3 native resolution route changed at node {node_id}.{field}"
+                )
+        decode = workflow.get("122")
+        if not isinstance(decode, dict) or decode.get("class_type") != "VAEDecode":
+            raise MiniMaxH3ComfyUIProviderError("H3 native video decode route changed")
 
     def _resolve_source(self, raw_path: str) -> Path:
         candidate = Path(raw_path).expanduser()
@@ -345,17 +392,28 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             seed=seed,
         )
         self.evidence_root = self.project_directory / ".vscs" / "h3_provider_jobs"
+        self._terminal_provider_job = False
         self.submission_guard: (
             Callable[[MiniMaxH3SpanExecution, MiniMaxH3ComfyUICompiledJob], None] | None
         ) = None
 
-    def probe_readiness(self) -> tuple[str, ...]:
-        """Read-only ComfyUI and H3 dependency probe; never enqueue a prompt."""
+    def probe_readiness(self) -> H3HardwareReadiness:
+        """Fresh GET-only endpoint/dependency inventory; never allocate or enqueue."""
         try:
             report = self.client.health()
             if not report.healthy:
                 raise MiniMaxH3ComfyUIProviderError("ComfyUI health probe was not healthy")
+            runtime = parse_comfy_runtime(
+                {"system": report.system, "devices": list(report.devices)}
+            )
+            disk = validate_h3_resources(
+                runtime,
+                project=self.project_directory,
+                input_directory=self.compiler.comfyui_input_directory,
+                output_directory=self.comfyui_output_directory,
+            )
             raw = self.client.transport.request("GET", "/object_info")
+            queue = self.client.queue()
         except Exception as exc:
             raise MiniMaxH3ComfyUIProviderError(
                 f"H3 ComfyUI read-only readiness probe failed: {exc}"
@@ -363,26 +421,51 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         if not isinstance(raw, dict):
             raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI object_info response must be an object")
         required = set(MiniMaxH3ComfyUIWorkflowCompiler.REQUIRED_NODE_TYPES.values())
-        missing = sorted(required.difference(raw))
+        required.update(("VAEDecode", "VAEDecodeAudio"))
+        missing = sorted(node for node in required if not isinstance(raw.get(node), dict))
         if missing:
             raise MiniMaxH3ComfyUIProviderError(
                 f"H3 ComfyUI is missing required node types: {', '.join(missing)}"
             )
-        # The ComfyUI node schemas include model choice values. Verify every
-        # pinned H3 model is offered, not merely that generic loaders exist.
-        manifest = json.dumps(raw, ensure_ascii=False)
-        required_models = (
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
-            "minimax_h3_video_vae_fp16.safetensors",
-            "minimax_h3_audio_vae_fp32.safetensors",
+        # A filename mentioned anywhere in object_info is not loader availability.
+        # Verify exact pinned values in their respective loader inputs.
+        choices = (
+            (
+                "UNETLoader",
+                "unet_name",
+                r"minimax\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            ),
+            ("CLIPLoader", "clip_name", r"minimax\qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+            ("VAELoader", "vae_name", r"minimax\minimax_h3_video_vae_fp16.safetensors"),
+            ("VAELoader", "vae_name", r"minimax\minimax_h3_audio_vae_fp32.safetensors"),
         )
-        missing_models = [name for name in required_models if name not in manifest]
-        if missing_models:
-            raise MiniMaxH3ComfyUIProviderError(
-                f"H3 ComfyUI model choices are missing: {', '.join(missing_models)}"
-            )
-        return tuple(sorted(required))
+        for node, field, value in choices:
+            info = raw[node].get("input", {})
+            if not isinstance(info, dict):
+                info = {}
+            fields = info.get("required", {})
+            options = fields.get(field) if isinstance(fields, dict) else None
+            if (
+                not isinstance(options, list)
+                or not options
+                or not isinstance(options[0], list)
+                or value not in options[0]
+            ):
+                raise MiniMaxH3ComfyUIProviderError(
+                    f"H3 ComfyUI model choices are missing: {node}.{field} = {value}"
+                )
+        if not all(isinstance(queue.get(key), list) for key in ("queue_running", "queue_pending")):
+            raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI queue inventory is invalid")
+        if queue["queue_running"] or queue["queue_pending"]:
+            raise MiniMaxH3ComfyUIProviderError("H3 ComfyUI queue is not idle; wait and reverify")
+        return H3HardwareReadiness(
+            report.endpoint,
+            report.observed_at,
+            runtime,
+            tuple(sorted(required)),
+            tuple(value for _, _, value in choices),
+            disk,
+        )
 
     def render(self, execution: MiniMaxH3SpanExecution) -> Path:
         compiled = self.compiler.compile(execution)
@@ -401,24 +484,80 @@ class LiveMiniMaxH3ComfyUISpanProvider:
                 "H3 live submission requires an authorized per-span payload guard"
             )
         self.submission_guard(execution, compiled)
+        # Persist intent before the one POST. A connection failure can leave
+        # submission ambiguous; never retry or overwrite the receipt.
+        self._terminal_provider_job = False
+        self.evidence_root.mkdir(parents=True, exist_ok=True)
+        if any(
+            (self.evidence_root / f"{execution.job_id}{suffix}").exists()
+            for suffix in (".launch.json", ".submission.json", ".json")
+        ):
+            raise MiniMaxH3ComfyUIProviderError("H3 provider job already has durable evidence")
+        receipt: dict[str, object] = {
+            "job_id": execution.job_id,
+            "workflow_fingerprint": compiled.workflow_fingerprint,
+            "model_config_fingerprint": compiled.model_config_fingerprint,
+            "endpoint": self.client.endpoint,
+            "requested_at": datetime.now(UTC).isoformat(),
+        }
+        if execution.trajectory_review_fingerprint is not None:
+            receipt["trajectory_review_fingerprint"] = execution.trajectory_review_fingerprint
+        self._write_once(self.evidence_root / f"{execution.job_id}.launch.json", receipt)
+        started = time.monotonic()
         prompt_id = self.client.submit(payload)
-        deadline = time.monotonic() + self.execution_timeout_seconds
+        self._write_once(
+            self.evidence_root / f"{execution.job_id}.submission.json",
+            {**receipt, "prompt_id": prompt_id, "submitted_at": datetime.now(UTC).isoformat()},
+        )
+        deadline = started + self.execution_timeout_seconds
         while time.monotonic() < deadline:
             history = self.client.history(prompt_id)
             if history is not None:
                 status = history.get("status")
-                if isinstance(status, dict) and bool(status.get("completed")):
+                if isinstance(status, dict):
                     status_str = str(status.get("status_str") or "").strip().lower()
-                    if status_str not in {"success", "completed"}:
+                    messages = status.get("messages")
+                    messages = messages if isinstance(messages, list) else []
+                    terminal_error = status_str in {
+                        "error",
+                        "failed",
+                        "interrupted",
+                        "cancelled",
+                    } or any(
+                        isinstance(row, (tuple, list))
+                        and row
+                        and isinstance(row[0], str)
+                        and row[0] in {"execution_error", "execution_interrupted"}
+                        for row in messages
+                    )
+                    if terminal_error or (
+                        bool(status.get("completed")) and status_str not in {"success", "completed"}
+                    ):
+                        self._terminal_provider_job = True
                         raise MiniMaxH3ComfyUIProviderError(
                             f"H3 provider execution failed: {status}"
                         )
+                    if not bool(status.get("completed")):
+                        if self.poll_interval_seconds:
+                            time.sleep(self.poll_interval_seconds)
+                        continue
+                    self._terminal_provider_job = True
                     output = self._output_path(history)
+                    if execution.trajectory_review_fingerprint is not None and not (
+                        output.relative_to(self.comfyui_output_directory)
+                        .as_posix()
+                        .startswith(compiled.filename_prefix + "_")
+                        and output.suffix.lower() == ".mp4"
+                    ):
+                        raise MiniMaxH3ComfyUIProviderError(
+                            "Multi-anchor provider output does not belong to its exclusive filename prefix"
+                        )
                     self._persist_evidence(
                         execution,
                         compiled,
                         prompt_id=prompt_id,
                         output_path=output,
+                        elapsed_seconds=time.monotonic() - started,
                     )
                     return output
             if self.poll_interval_seconds:
@@ -426,7 +565,11 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         raise MiniMaxH3ComfyUIProviderError(f"H3 provider execution timed out: {execution.job_id}")
 
     def free_models_and_memory(self) -> None:
-        self.client.free_models_and_memory()
+        # Do not send /free after an ambiguous timeout, failed transport, or
+        # pre-submit guard: an unrelated or still-running job may own resources.
+        if self._terminal_provider_job:
+            self.client.free_models_and_memory()
+            self._terminal_provider_job = False
 
     def execution_evidence(self, execution: MiniMaxH3SpanExecution) -> dict[str, object]:
         path = self.evidence_root / f"{execution.job_id}.json"
@@ -486,6 +629,7 @@ class LiveMiniMaxH3ComfyUISpanProvider:
         *,
         prompt_id: str,
         output_path: Path,
+        elapsed_seconds: float,
     ) -> None:
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -495,6 +639,8 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "span_id": execution.span_id,
             "sequence_number": execution.sequence_number,
             "prompt_id": prompt_id,
+            "elapsed_seconds": elapsed_seconds,
+            "completed_at": datetime.now(UTC).isoformat(),
             "workflow_fingerprint": compiled.workflow_fingerprint,
             "model_config_fingerprint": compiled.model_config_fingerprint,
             "reference_slot_fingerprint": execution.reference_slot_fingerprint,
@@ -502,16 +648,27 @@ class LiveMiniMaxH3ComfyUISpanProvider:
             "prompt_fingerprint": execution.prompt_fingerprint,
             "guide_image_sha256": execution.guide_image_sha256,
             "provider_frame_count": execution.provider_frame_count,
+            "resolution_plan": execution.resolution.to_dict(),
             "governed_frame_count": execution.governed_frame_count,
             "staged_input_names": list(compiled.staged_input_names),
             "filename_prefix": compiled.filename_prefix,
             "output_path": str(output_path),
             "output_sha256": _sha256(output_path),
         }
-        (self.evidence_root / f"{execution.job_id}.json").write_text(
-            json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        if execution.trajectory_review_fingerprint is not None:
+            payload["trajectory_review_fingerprint"] = execution.trajectory_review_fingerprint
+        self._write_once(self.evidence_root / f"{execution.job_id}.json", payload)
+
+    @staticmethod
+    def _write_once(path: Path, payload: dict[str, object]) -> None:
+        try:
+            with path.open("x", encoding="utf-8") as stream:
+                json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=False)
+                stream.write("\n")
+        except OSError as exc:
+            raise MiniMaxH3ComfyUIProviderError(
+                f"Cannot persist exclusive H3 provider evidence: {path}: {exc}"
+            ) from exc
 
 
 def _safe_filename(value: str) -> str:

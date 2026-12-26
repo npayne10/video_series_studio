@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ class PREError(RuntimeError):
 class ProductionReadinessEngine:
     """Combine persisted CIEE and SIEE reports into one production decision."""
 
-    VERSION = "1.0"
+    VERSION = "1.1"
 
     def evaluate(
         self,
@@ -32,9 +33,18 @@ class ProductionReadinessEngine:
         technical_report_path: Path,
         semantic_report_path: Path,
         locked: bool = False,
+        locked_master: bool = False,
     ) -> ProductionReadinessReport:
         technical = self._load(technical_report_path, "CIEE")
         semantic = self._load(semantic_report_path, "SIEE")
+
+        if locked_master:
+            if not locked:
+                raise PREError("MASTER evaluation requires current locked authority.")
+            self._validate_master_reports(image_path, asset_id, reference_id, technical, semantic)
+        contextual = self._strings(technical, "contextual_warnings") if locked_master else ()
+        unverified = self._strings(semantic, "unverified_features") if locked_master else ()
+        advisories = self._strings(semantic, "recommendations") if locked_master else ()
 
         technical_score = self._score(technical, "overall_score", "CIEE")
         semantic_score = self._score(semantic, "overall_score", "SIEE")
@@ -52,6 +62,14 @@ class ProductionReadinessEngine:
         else:
             decision = ProductionDecision.PASS
 
+        if locked_master and (
+            decision is ProductionDecision.REGENERATE
+            or contextual
+            or unverified
+            or self._strings(semantic, "violations")
+        ):
+            decision = ProductionDecision.REVIEW
+
         if locked:
             state = ReadinessState.CANON_LOCKED
         elif decision is ProductionDecision.PASS:
@@ -61,7 +79,28 @@ class ProductionReadinessEngine:
         else:
             state = ReadinessState.DEVELOPMENT
 
-        recommendations = self._recommendations(technical, semantic, risk, blocking)
+        if locked_master:
+            recommendations = (
+                "Preserve the approved locked MASTER. This evaluation does not change canonical authority or approve a shot.",
+                *(
+                    f"Review technical finding: {warning}"
+                    for warning in self._strings(technical, "warnings")
+                ),
+            )
+            if contextual:
+                recommendations += (
+                    "Review subject visibility in context; whole-frame measurements alone do not establish a defect.",
+                )
+            if unverified:
+                recommendations += (
+                    "Verify unseen or obscured features only when required, using a separately reviewed reference view.",
+                )
+            if risk in {CanonRisk.HIGH, CanonRisk.CRITICAL} or blocking:
+                recommendations += (
+                    "Human review is required for potential canon conflicts or blocking quality findings; any MASTER revision requires separate governed approval.",
+                )
+        else:
+            recommendations = self._recommendations(technical, semantic, risk, blocking)
         return ProductionReadinessReport(
             image_path=image_path,
             asset_id=asset_id,
@@ -78,7 +117,43 @@ class ProductionReadinessEngine:
             technical_report_path=technical_report_path,
             semantic_report_path=semantic_report_path,
             engine_version=self.VERSION,
+            locked_master=locked_master,
+            contextual_warnings=contextual,
+            unverified_features=unverified,
+            provider_advisories=advisories,
         )
+
+    @staticmethod
+    def _strings(payload: dict[str, Any], field: str) -> tuple[str, ...]:
+        values = payload.get(field, [])
+        if not isinstance(values, list):
+            return ()
+        return tuple(str(value).strip() for value in values if str(value).strip())
+
+    @staticmethod
+    def _validate_master_reports(
+        image_path: Path,
+        asset_id: str,
+        reference_id: int,
+        technical: dict[str, Any],
+        semantic: dict[str, Any],
+    ) -> None:
+        try:
+            checksum = sha256(image_path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise PREError(f"Unable to read locked MASTER: {exc}") from exc
+        for label, report in (("CIEE", technical), ("SIEE", semantic)):
+            if (
+                report.get("locked_master") is not True
+                or report.get("engine_version") != "1.1"
+                or report.get("asset_id") != asset_id
+                or report.get("reference_id") != reference_id
+                or report.get("image_sha256") != checksum
+            ):
+                raise PREError(
+                    f"{label} report is not current MASTER-aware evidence for this exact image. "
+                    "Run the selected image evaluation again; existing canonical authority is unchanged."
+                )
 
     @staticmethod
     def _load(path: Path, label: str) -> dict[str, Any]:

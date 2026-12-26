@@ -47,6 +47,7 @@ def _source():
         shot_id="SHOT-1",
         source_fingerprint="SRC",
         package_fingerprint="PKG",
+        universal_description={},
     )
     return ReadOnlyTasks({"TASK-1": task}), ReadOnlyPackages([package])
 
@@ -181,3 +182,35 @@ def test_changed_source_fingerprint_fails_closed():
     packages.current_package = lambda shot_id: current
     with pytest.raises(H3ReferenceGovernanceError, match="not the current"):
         _loader(tasks, packages).load_current()
+
+
+def test_generated_opening_requires_current_explicit_approval(monkeypatch):
+    from vscs.application.governed_reference_suitability import (
+        GovernedReferenceSuitabilityService,
+    )
+
+    tasks, packages = _source()
+    packages.projects = SimpleNamespace()
+    packages.records[0].universal_description = {
+        "production": {
+            "reference_plan": {
+                "references": [
+                    {
+                        "source_path": "Shot References/SHOT-1/Opening Candidates/request/attempt/candidate.png"
+                    }
+                ]
+            }
+        }
+    }
+    called = []
+
+    def reject(self, package):
+        called.append(package.package_id)
+        raise ValueError("stale candidate provenance")
+
+    monkeypatch.setattr(
+        GovernedReferenceSuitabilityService, "verify_generated_openings_for_execution", reject
+    )
+    with pytest.raises(H3ReferenceGovernanceError, match="stale candidate provenance"):
+        _loader(tasks, packages).load_current()
+    assert called == ["PACKAGE-1"]

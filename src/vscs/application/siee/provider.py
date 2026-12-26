@@ -25,4 +25,5 @@ class SemanticEvaluationProvider(Protocol):
         production_notes: str,
         generation_prompt: str,
         primary_reference_path: Path | None = None,
+        locked_master: bool = False,
     ) -> SemanticModelResult: ...

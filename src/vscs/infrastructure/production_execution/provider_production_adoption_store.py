@@ -183,6 +183,51 @@ class ProviderProductionAdoptionStore:
         self._save_adoption(record)
         return record
 
+    def record_corrective_generated(
+        self,
+        readiness: ProviderExecutionReadiness,
+        *,
+        previous_readiness: dict[str, object],
+        previous_adoption: dict[str, object],
+        final_path: str,
+        final_frame_count: int,
+    ) -> ProviderProductionAdoptionRecord:
+        """Advance only a rejected predecessor's pending adoption, snapshotted by AP2-MOTION-02."""
+        old = self.readiness_for(readiness.task_id, readiness.execution_profile)
+        adoption = self.adoption_for(readiness.task_id, readiness.execution_profile)
+        if (
+            old is None
+            or adoption is None
+            or old.to_dict() != previous_readiness
+            or adoption.to_dict() != previous_adoption
+            or adoption.state != "generated_pending_visual_qc"
+            or adoption.approved_by is not None
+            or readiness.execution_adapter_id != "minimax_h3_automated_execution"
+            or readiness.provider_plan_fingerprint == old.provider_plan_fingerprint
+            or readiness.package_fingerprint != old.package_fingerprint
+            or not readiness.ready_to_execute
+            or not final_path
+            or final_frame_count <= 0
+        ):
+            raise ProviderProductionAdoptionError("Corrective adoption predecessor changed")
+        record = ProviderProductionAdoptionRecord(
+            task_id=readiness.task_id,
+            shot_id=readiness.shot_id,
+            execution_profile=readiness.execution_profile,
+            provider_profile_id=readiness.provider_profile_id,
+            provider_profile_fingerprint=readiness.provider_profile_fingerprint,
+            execution_adapter_id=readiness.execution_adapter_id,
+            package_fingerprint=readiness.package_fingerprint,
+            readiness_id=readiness.readiness_id,
+            readiness_fingerprint=readiness.fingerprint,
+            state="generated_pending_visual_qc",
+            final_path=final_path,
+            final_frame_count=final_frame_count,
+        )
+        self.save_readiness(readiness)
+        self._save_adoption(record)
+        return record
+
     def mark_accepted(
         self,
         task_id: str,

@@ -23,6 +23,7 @@ from vscs.application.production_execution.package_compilation import (
 from vscs.application.production_execution.span_scoped_provider_inputs import (
     SpanScopedProviderInputCompiler,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
     MiniMaxH3AutomatedExecutionError,
     MiniMaxH3AutomatedExecutionService,
@@ -44,6 +45,9 @@ def _ready_service(tmp_path: Path):
     span_inputs = SpanScopedProviderInputCompiler().compile(compiled)
     policy = default_provider_policy_profile_registry().require(MINIMAX_H3_POLICY_PROFILE_ID)
     execution = SimpleNamespace(
+        resolution=H3ResolutionPlan(compiled.width, compiled.height),
+        governed_frame_count=compiled.frame_count,
+        provider_frame_count=5 + 17 * ((compiled.frame_count + 11) // 17),
         span_id=span_inputs.spans[0].span_id,
         sequence_number=span_inputs.spans[0].sequence_number,
         source_span_input_plan_fingerprint=span_inputs.fingerprint,
@@ -53,7 +57,9 @@ def _ready_service(tmp_path: Path):
         job_id="ISOLATED-READY-SPAN",
         prompt_fingerprint="isolated-prompt",
         reference_slot_fingerprint="isolated-refs",
+        guide_image_sha256="test-governed-guide-sha",
         prompt_validation_fingerprint="isolated-prompt-validation",
+        prompt_validated_rules=("H3-007-camera-instructions-consistent",),
     )
     plan = SimpleNamespace(
         spans=(execution,),

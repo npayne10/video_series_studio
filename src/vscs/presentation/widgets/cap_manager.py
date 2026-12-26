@@ -440,7 +440,7 @@ class CAPManagerWidget(QWidget):
         self.batch_button.setToolTip("Review registered Shot asset requirements for Approved Story")
         self.story_spec_button = QPushButton("Story → CAP Draft…")
         self.story_spec_button.setToolTip("Generate a proposed structured CAP for human review")
-        self.import_button = QPushButton("Import CAP DOCX…")
+        self.import_button = QPushButton("Import CAP Document…")
         self.import_button.setToolTip("Review document sections and save to an existing Draft CAP")
         self.add_button = QPushButton("New CAP")
         self.edit_button = QPushButton("Edit Selected")
@@ -535,6 +535,19 @@ class CAPManagerWidget(QWidget):
             return None
         item = self.table.item(row, 0)
         return None if item is None else str(item.data(Qt.ItemDataRole.UserRole))
+
+    def open_profile(self, asset_id: str) -> bool:
+        """Select and open the requested CAP, independent of filters or prior selection."""
+        self.search_input.clear()
+        self.status_filter.setCurrentIndex(0)
+        self.refresh()
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                self.table.selectRow(row)
+                self._edit()
+                return True
+        return False
 
     def _generate(self) -> None:
         if self.generator is None:

@@ -43,7 +43,10 @@ class OpenAISemanticImageEvaluator:
         production_notes: str,
         generation_prompt: str,
         primary_reference_path: Path | None = None,
+        locked_master: bool = False,
     ) -> SemanticModelResult:
+        if locked_master and primary_reference_path is not None:
+            raise ValueError("A locked MASTER must not be compared to another primary.")
         candidate = image_path.expanduser().resolve(strict=True)
         content: list[dict[str, object]] = [
             {
@@ -57,6 +60,7 @@ class OpenAISemanticImageEvaluator:
                     production_notes=production_notes,
                     generation_prompt=generation_prompt,
                     has_primary=primary_reference_path is not None,
+                    locked_master=locked_master,
                 ),
             },
             {"type": "input_image", "image_url": self._data_url(candidate), "detail": "high"},
@@ -78,6 +82,19 @@ class OpenAISemanticImageEvaluator:
             "For visible_text, a score of 100 means no unwanted text is visible; lower scores mean increasingly serious unwanted lettering, captions, logos, watermarks or UI overlays. "
             "Do not invent details that cannot be seen. Keep evidence and recommendations concise and production-oriented."
         )
+        if locked_master:
+            instructions += (
+                " The supplied image is the human-approved locked MASTER, not a Candidate."
+                " Its visible identity is the authoritative visual reference."
+                " Do not penalize absence of another MASTER or recommend approving, replacing,"
+                " regenerating, or redesigning it. Report actual visible conflicts with reviewed"
+                " textual specifications as violations; keep obscured or not-visible features"
+                " in unverified_features, never count those as violations or blocking failures."
+                " In particular, a partial view cannot establish a precise engine count."
+                " Do not infer physical dimensions from a single image. Treat intentionally dark"
+                " cinematic backgrounds separately from subject visibility. Preserve genuine visible"
+                " defects and advise human reconciliation or a separately reviewed missing view."
+            )
         try:
             response = self._client.responses.parse(
                 model=self.model_name,
@@ -109,13 +126,27 @@ class OpenAISemanticImageEvaluator:
         production_notes: str,
         generation_prompt: str,
         has_primary: bool,
+        locked_master: bool = False,
     ) -> str:
+        if locked_master:
+            subject = (
+                "Approved locked MASTER to assess for production suitability. "
+                "No separate comparison is applicable; the selected image is the visual authority."
+            )
+            comparison = "Separate primary comparison: not applicable (selected MASTER)"
+            prompt_label = (
+                "Registered reference description (may not be an original generation prompt)"
+            )
+        else:
+            subject = "Candidate image to evaluate."
+            comparison = f"Approved primary reference supplied: {'yes' if has_primary else 'no'}"
+            prompt_label = "Final generation prompt"
         return (
-            f"Candidate image to evaluate.\nAsset ID: {asset_id}\nAsset name: {asset_name}\n"
+            f"{subject}\nAsset ID: {asset_id}\nAsset name: {asset_name}\n"
             f"Category: {category.value}\n\nCanonical description:\n{canonical_description or '(none)'}\n\n"
             f"Visual identity:\n{visual_identity or '(none)'}\n\nProduction notes:\n{production_notes or '(none)'}\n\n"
-            f"Final generation prompt:\n{generation_prompt or '(unavailable)'}\n\n"
-            f"Approved primary reference supplied: {'yes' if has_primary else 'no'}\n\n"
+            f"{prompt_label}:\n{generation_prompt or '(unavailable)'}\n\n"
+            f"{comparison}\n\n"
             "Evaluate prompt adherence, category validity, unwanted visible text, canon consistency, engineering plausibility, and cinematic production quality. "
             "For ships, explicitly distinguish spacecraft from terrestrial maritime vessels. For characters, inspect face, hands, anatomy, wardrobe and identity."
         )

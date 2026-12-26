@@ -42,6 +42,7 @@ class GovernedReferenceCandidate:
     suggested_subject_type: ReferenceSubjectType
     suggested_priority: ReferencePriority
     file_checksum: str | None
+    supplementary: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +78,8 @@ class SuitabilityReferenceReview:
     contains_props: tuple[str, ...] = ()
     contains_environments: tuple[str, ...] = ()
     review_note: str = ""
+    expected_file_checksum: str | None = None
+    reviewed_by: str = ""
 
 
 class GovernedReferenceSuitabilityAuthoringService:
@@ -119,12 +122,17 @@ class GovernedReferenceSuitabilityAuthoringService:
             canonical_values = self._canonical_paths(view)
             if not canonical_values:
                 canonical_values = self._reference_paths_for_asset(package, asset_id)
+            primary_path = self._resolve_path(
+                str(view.get("canonical_reference") or "").strip()
+                or (canonical_values[0] if canonical_values else "")
+            )
             for raw_path in canonical_values:
                 source = self._resolve_path(raw_path)
                 key = (asset_id, os.path.normcase(str(source)))
                 if key in seen:
                     continue
                 seen.add(key)
+                supplementary = key[1] != os.path.normcase(str(primary_path))
                 candidates.append(
                     GovernedReferenceCandidate(
                         asset_id=asset_id,
@@ -132,12 +140,21 @@ class GovernedReferenceSuitabilityAuthoringService:
                         category=category,
                         source_path=str(source),
                         canonical_source_id=asset_id,
-                        label=self._candidate_label(asset_id, semantic_role),
+                        label=(
+                            f"{self._candidate_label(asset_id, semantic_role)} — {source.name}"
+                            if supplementary
+                            else self._candidate_label(asset_id, semantic_role)
+                        ),
                         suggested_role=self._suggested_role(category, semantic_role),
-                        suggested_reference_class=ReferenceClass.CANONICAL_MASTER,
+                        suggested_reference_class=(
+                            ReferenceClass.PROVIDER_READY_DERIVATIVE
+                            if supplementary
+                            else ReferenceClass.CANONICAL_MASTER
+                        ),
                         suggested_subject_type=self._subject_type(category),
                         suggested_priority=ReferencePriority.REQUIRED,
                         file_checksum=self._sha256_file(source) if source.is_file() else None,
+                        supplementary=supplementary,
                     )
                 )
 
@@ -151,6 +168,7 @@ class GovernedReferenceSuitabilityAuthoringService:
             key = (asset_id, os.path.normcase(str(source)))
             if key in seen:
                 continue
+            supplementary = any(candidate.asset_id == asset_id for candidate in candidates)
             seen.add(key)
             view = asset_views.get(asset_id, {})
             semantic_role = str(view.get("role") or "").strip()
@@ -162,12 +180,21 @@ class GovernedReferenceSuitabilityAuthoringService:
                     category=category,
                     source_path=str(source),
                     canonical_source_id=asset_id,
-                    label=self._candidate_label(asset_id, semantic_role),
+                    label=(
+                        f"{self._candidate_label(asset_id, semantic_role)} — {source.name}"
+                        if supplementary
+                        else self._candidate_label(asset_id, semantic_role)
+                    ),
                     suggested_role=self._suggested_role(category, semantic_role),
-                    suggested_reference_class=ReferenceClass.CANONICAL_MASTER,
+                    suggested_reference_class=(
+                        ReferenceClass.PROVIDER_READY_DERIVATIVE
+                        if supplementary
+                        else ReferenceClass.CANONICAL_MASTER
+                    ),
                     suggested_subject_type=self._subject_type(category),
                     suggested_priority=ReferencePriority.REQUIRED,
                     file_checksum=self._sha256_file(source) if source.is_file() else None,
+                    supplementary=supplementary,
                 )
             )
 
@@ -253,6 +280,15 @@ class GovernedReferenceSuitabilityAuthoringService:
             provider_profiles = tuple(
                 value.strip() for value in review.provider_profiles if value.strip()
             )
+            checksum = self._sha256_file(source)
+            if (
+                review.role is ReferenceRole.START_FRAME_REFERENCE
+                and review.expected_file_checksum is not None
+                and review.expected_file_checksum != checksum
+            ):
+                raise GovernedReferenceSuitabilityAuthoringError(
+                    "Shot opening frame changed since it was displayed; reopen and review it again"
+                )
             payload_references.append(
                 {
                     "reference_id": reference_id,
@@ -266,7 +302,7 @@ class GovernedReferenceSuitabilityAuthoringService:
                     "label": review.label.strip(),
                     "width": review.width,
                     "height": review.height,
-                    "file_checksum": self._sha256_file(source),
+                    "file_checksum": checksum,
                     "provider_ready": review.provider_ready,
                     "provider_profiles": list(provider_profiles),
                     "coverage": {
@@ -280,6 +316,11 @@ class GovernedReferenceSuitabilityAuthoringService:
                     "contains_props": list(review.contains_props),
                     "contains_environments": list(review.contains_environments),
                     "review_note": review.review_note.strip(),
+                    **(
+                        {"reviewed_by": review.reviewed_by.strip()}
+                        if review.reviewed_by.strip()
+                        else {}
+                    ),
                 }
             )
 
@@ -330,13 +371,16 @@ class GovernedReferenceSuitabilityAuthoringService:
         asset_id: str | None,
         source_path: str,
         role: ReferenceRole,
+        supplementary: bool = False,
     ) -> str:
         asset = self._normalized_asset_id(asset_id)
-        if asset:
+        if asset and not supplementary:
             return f"LIVE-{role.value.upper()}-{asset}"
         digest = hashlib.sha256(str(self._resolve_path(source_path)).encode("utf-8")).hexdigest()[
             :12
         ]
+        if asset:
+            return f"LIVE-{role.value.upper()}-{asset}-{digest.upper()}"
         return f"LIVE-{role.value.upper()}-{digest.upper()}"
 
     def _asset_views(self, package: ProductionPackage) -> dict[str, dict[str, Any]]:
@@ -360,7 +404,8 @@ class GovernedReferenceSuitabilityAuthoringService:
             for item in many:
                 if isinstance(item, dict):
                     value = str(
-                        item.get("path")
+                        item.get("file_path")
+                        or item.get("path")
                         or item.get("canonical_reference")
                         or item.get("source_path")
                         or ""

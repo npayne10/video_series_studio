@@ -7,7 +7,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from vscs.application.acpp.reference_roles import ReferencePriority, ReferenceRole
+from PIL import Image
+
+from vscs.application.acpp.reference_roles import ReferenceClass, ReferencePriority, ReferenceRole
 from vscs.application.production_execution.introduction_keyframes import (
     GovernedIntroductionKeyframeError,
     GovernedIntroductionKeyframeStore,
@@ -34,11 +36,14 @@ from vscs.application.production_execution.span_scoped_provider_inputs import (
 from vscs.application.provider_reference_capacity import (
     project_provider_reference_capacity,
 )
+from vscs.application.timed_asset_presence import TimedAssetPresencePlan
 
 from .governed_shot_boundaries import (
     GovernedShotBoundaryError,
     GovernedShotBoundaryResolver,
 )
+from .h3_motion_contract import compile_h3_motion_contract
+from .h3_resolution import H3ResolutionError, H3ResolutionPlan
 from .minimax_h3_prompt_policy import MiniMaxH3PromptPolicyCompiler
 from .minimax_h3_prompt_validation import MiniMaxH3PromptMetadataValidator
 from .provider_policy_profiles import (
@@ -86,11 +91,13 @@ class MiniMaxH3SpanExecution:
     prompt_validation_id: str
     prompt_validation_fingerprint: str
     prompt_validated_rules: tuple[str, ...]
+    resolution: H3ResolutionPlan
     deferred_reference_ids: tuple[str, ...] = ()
     provider_id: str = "minimax-h3-ref2va"
     mode: str = "governed_isolated_span_ref2va"
     normalization_policy: str = "retain_first_governed_frames"
     reference_image_size: str = "match"
+    trajectory_review_fingerprint: str | None = None
 
     def __post_init__(self) -> None:
         if not self.span_id.strip():
@@ -165,6 +172,15 @@ class MiniMaxH3SpanExecution:
                 "H3 deferred references cannot also consume direct provider slots"
             )
         object.__setattr__(self, "deferred_reference_ids", deferred)
+        if self.trajectory_review_fingerprint is not None and (
+            len(self.trajectory_review_fingerprint) != 64
+            or any(c not in "0123456789abcdef" for c in self.trajectory_review_fingerprint)
+            or self.sequence_number != 1
+            or self.global_start_frame != 0
+            or self.governed_frame_count != 360
+            or self.provider_frame_count != 362
+        ):
+            raise MiniMaxH3SpanAdapterError("Invalid qualified H3 trajectory review authority")
 
     @property
     def provider_trim_frames(self) -> int:
@@ -212,10 +228,13 @@ class MiniMaxH3SpanExecution:
             "prompt_validation_fingerprint": self.prompt_validation_fingerprint,
             "prompt_validated_rules": list(self.prompt_validated_rules),
             "normalization_policy": self.normalization_policy,
+            "resolution": self.resolution.to_dict(),
             "reference_image_size": self.reference_image_size,
         }
         if self.deferred_reference_ids:
             payload["deferred_reference_ids"] = list(self.deferred_reference_ids)
+        if self.trajectory_review_fingerprint is not None:
+            payload["trajectory_review_fingerprint"] = self.trajectory_review_fingerprint
         return payload
 
     def to_dict(self) -> dict[str, object]:
@@ -375,7 +394,7 @@ class MiniMaxH3SpanAdapterCompiler:
             )
 
         if sequence_number == 1:
-            guide_path, guide_sha256 = self._resolve_opening_authority(compiled)
+            guide_path, guide_sha256 = self._resolve_opening_authority(compiled, span_input)
             guide_kind = "shot_opening_authority"
         else:
             requirements = self._requirements(compiled)
@@ -436,7 +455,7 @@ class MiniMaxH3SpanAdapterCompiler:
                     f"No temporal execution authority exists for H3 span {span_input.span_id}"
                 )
             if span_input.sequence_number == 1:
-                guide_path, guide_sha256 = self._resolve_opening_authority(compiled)
+                guide_path, guide_sha256 = self._resolve_opening_authority(compiled, span_input)
                 guide_kind = "shot_opening_authority"
             else:
                 requirement = requirement_by_target.get(span_input.span_id)
@@ -520,13 +539,23 @@ class MiniMaxH3SpanAdapterCompiler:
             raise MiniMaxH3SpanAdapterError(
                 f"No provider-span governance exists for H3 span {span_input.span_id}"
             )
-        prompt_policy = MiniMaxH3PromptPolicyCompiler().compile(
-            governance=governance,
-            reference_slots=reference_slots,
-            base_positive_prompt=positive_prompt,
-            base_negative_prompt=span_input.negative_prompt,
-            base_motion_prompt=span_input.motion_prompt,
-        )
+        try:
+            motion_contract = compile_h3_motion_contract(
+                compiled,
+                governance,
+                reference_slots,
+            )
+            prompt_policy = motion_contract or MiniMaxH3PromptPolicyCompiler().compile(
+                governance=governance,
+                reference_slots=reference_slots,
+                base_positive_prompt=positive_prompt,
+                base_negative_prompt=span_input.negative_prompt,
+                base_motion_prompt=span_input.motion_prompt,
+            )
+        except ValueError as exc:
+            raise MiniMaxH3SpanAdapterError(
+                f"H3 governed motion compilation failed: {exc}"
+            ) from exc
         _require_h3_direct_duration(
             governed_frames,
             frames_per_second=compiled.frames_per_second,
@@ -541,6 +570,7 @@ class MiniMaxH3SpanAdapterCompiler:
                 guide_frame_idx=0,
                 guide_semantics="frame_state_anchor",
                 temporal_asset_gate=False,
+                expected_motion_contract=motion_contract,
             )
         except ProviderPromptValidationError as exc:
             raise MiniMaxH3SpanAdapterError(f"H3 prompt/metadata validation failed: {exc}") from exc
@@ -549,7 +579,12 @@ class MiniMaxH3SpanAdapterCompiler:
         negative_prompt = prompt_policy.negative_prompt
         motion_prompt = prompt_policy.motion_prompt
 
+        try:
+            resolution = H3ResolutionPlan(compiled.width, compiled.height)
+        except H3ResolutionError as exc:
+            raise MiniMaxH3SpanAdapterError(str(exc)) from exc
         return MiniMaxH3SpanExecution(
+            resolution=resolution,
             span_id=span_input.span_id,
             sequence_number=span_input.sequence_number,
             global_start_frame=global_start_frame,
@@ -1024,7 +1059,25 @@ class MiniMaxH3SpanAdapterCompiler:
     def _resolve_opening_authority(
         self,
         compiled: CompiledProductionPackage,
+        span_input: SpanScopedProviderInputs,
     ) -> tuple[Path, str]:
+        # Explicit boundary mode is authoritative: a cut/new composition may
+        # have a previous Shot, but it must never inherit that Shot's image.
+        continuity: dict[str, object] = next(
+            (
+                source["continuity"]
+                for source in (compiled.production_authority, compiled.composition_plan)
+                if isinstance(source.get("continuity"), dict)
+            ),
+            {},
+        )
+        mode = self._text(continuity.get("shot_boundary_mode")).casefold()
+        inheritance = self._text(continuity.get("inheritance_mode")).casefold()
+        if mode == "new_composition" or (not mode and inheritance == "series-entry"):
+            return self._resolve_reviewed_start_frame(compiled, span_input)
+
+        # Existing continuous and legacy opening-frame paths remain unchanged.
+        # A new start-frame record never substitutes for inherited continuity.
         value = str(compiled.previous_approved_final_frame or "").strip()
         if value:
             candidate = Path(value).expanduser()
@@ -1046,6 +1099,118 @@ class MiniMaxH3SpanAdapterCompiler:
                 f"H3 first span requires governed Shot opening image authority: {exc}"
             ) from exc
         return resolved.image_path, resolved.image_sha256
+
+    def _resolve_reviewed_start_frame(
+        self,
+        compiled: CompiledProductionPackage,
+        span_input: SpanScopedProviderInputs,
+    ) -> tuple[Path, str]:
+        """Resolve a Shot-specific, reviewed frame-zero guide, not a picture slot."""
+        plan = compiled.reference_plan
+        if not isinstance(plan, dict) or plan.get("status") != "passed":
+            raise MiniMaxH3SpanAdapterError("H3 new composition requires a passing ReferencePlan")
+        matches = tuple(
+            record
+            for record in self._reference_records(compiled)
+            if record.get("role") == ReferenceRole.START_FRAME_REFERENCE.value
+        )
+        if len(matches) != 1:
+            raise MiniMaxH3SpanAdapterError(
+                "H3 new composition requires exactly one approved start_frame_reference; "
+                f"found {len(matches)}. Use Add Opening Frame in Reference Suitability, "
+                "then rebuild affected production authority"
+            )
+        reference = matches[0]
+        if (
+            reference.get("priority") != ReferencePriority.REQUIRED.value
+            or reference.get("provider_ready") is not True
+            or reference.get("reference_class") != ReferenceClass.SHOT_COMPOSITE.value
+            or reference.get("asset_id")
+            or reference.get("canonical_source_id")
+        ):
+            raise MiniMaxH3SpanAdapterError(
+                "H3 opening frame must be an explicitly provider-ready required Shot composite, "
+                "not a canonical asset reference"
+            )
+        target = plan.get("target")
+        profiles = reference.get("provider_profiles")
+        if (
+            not isinstance(target, dict)
+            or target.get("provider_id") != "minimax-h3-ref2va"
+            or not self._text(target.get("profile_id"))
+            or not isinstance(profiles, list | tuple)
+            or target.get("profile_id") not in profiles
+        ):
+            raise MiniMaxH3SpanAdapterError(
+                "H3 opening frame is not reviewed for the target profile"
+            )
+        expected = (compiled.width, compiled.height)
+        if (target.get("width"), target.get("height")) != expected or (
+            reference.get("width"),
+            reference.get("height"),
+        ) != expected:
+            raise MiniMaxH3SpanAdapterError(
+                f"H3 opening frame requires exact target dimensions {expected[0]}x{expected[1]}"
+            )
+        coverage = reference.get("coverage")
+        if not isinstance(coverage, dict) or any(
+            coverage.get(field) is not True
+            for field in (
+                "required_features_visible",
+                "identity_visible",
+                "full_required_asset_visible",
+            )
+        ):
+            raise MiniMaxH3SpanAdapterError("H3 opening frame requires explicit reviewed coverage")
+        contained: set[str] = set()
+        for field in ("contains_subjects", "contains_props", "contains_environments"):
+            items = reference.get(field)
+            if not isinstance(items, list | tuple) or any(
+                not isinstance(item, str) or not item.strip() for item in items
+            ):
+                raise MiniMaxH3SpanAdapterError(f"H3 opening frame has invalid {field} coverage")
+            contained.update(item.strip().upper() for item in items)
+        # The already-validated timed plan defines which objects may be visible
+        # at frame zero. Required opening objects must be accounted for; future
+        # introductions must not be baked into this guide.
+        timed = TimedAssetPresencePlan.from_dict(compiled.timed_asset_presence or {})
+        required = {
+            item.asset_id.upper()
+            for item in timed.presences
+            if item.required and item.from_frame == 0
+        }
+        active = {asset_id.upper() for asset_id in span_input.active_asset_ids}
+        if not required.issubset(contained) or not contained.issubset(active):
+            raise MiniMaxH3SpanAdapterError(
+                "H3 opening frame coverage must include required frame-zero assets and no "
+                "future or inactive assets; review Contains subjects/props/environments"
+            )
+        source = self._text(reference.get("source_path"))
+        if not source:
+            raise MiniMaxH3SpanAdapterError("H3 opening frame has no reviewed source image")
+        image = Path(source).expanduser()
+        if not image.is_absolute():
+            image = self.project_directory / image
+        image = image.resolve(strict=False)
+        if not image.is_relative_to(self.project_directory) or not image.is_file():
+            raise MiniMaxH3SpanAdapterError(
+                "H3 opening frame must be an existing image inside the current project"
+            )
+        checksum = self._text(reference.get("file_checksum"))
+        try:
+            with Image.open(image) as decoded:
+                if decoded.size != expected or getattr(decoded, "n_frames", 1) != 1:
+                    raise MiniMaxH3SpanAdapterError(
+                        f"H3 opening frame must be a single {expected[0]}x{expected[1]} image"
+                    )
+                decoded.load()
+            if not checksum or _file_sha256(image) != checksum:
+                raise MiniMaxH3SpanAdapterError(
+                    "H3 opening frame SHA-256 differs from reviewed authority; review again"
+                )
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise MiniMaxH3SpanAdapterError("H3 opening frame is not a readable image") from exc
+        return image, checksum
 
 
 def _require_h3_direct_duration(

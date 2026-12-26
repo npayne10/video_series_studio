@@ -24,6 +24,7 @@ from vscs.application.story import (
     build_scene_id,
 )
 
+from .canonical_review_state import reviewed_local_scope
 from .contracts import AutomationProposal, AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalError, AutomationProposalService
 
@@ -165,6 +166,8 @@ class ProposalAcceptanceService:
     @staticmethod
     def _eligibility_blocker(proposal: AutomationProposal) -> str:
         if proposal.proposal_type is AutomationProposalType.ASSET:
+            if reviewed_local_scope(proposal):
+                return ""
             canonical_status = str(proposal.payload.get("canonical_status", "")).strip()
             human_resolution = bool(proposal.payload.get("human_resolution_required"))
             if canonical_status != "resolved" or human_resolution:
@@ -324,6 +327,9 @@ class ProposalAutoCompilationOrchestrator:
             }:
                 continue
             mapped_target = authority_map.get(proposal.target_id, proposal.target_id)
+            if reviewed_local_scope(proposal):
+                # Human-approved local scope is not a global asset or a deferred binding.
+                continue
             if proposal.proposal_type is AutomationProposalType.ASSET:
                 reason = (
                     "canonical entity resolution is accepted, but Shot-scoped asset binding remains "

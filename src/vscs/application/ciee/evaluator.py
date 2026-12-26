@@ -21,12 +21,11 @@ class CIEEError(RuntimeError):
 class CanonicalImageEvaluationEngine:
     """Evaluate image integrity and technical production readiness.
 
-    Version 1.0 deliberately performs deterministic local checks. Semantic prompt
-    adherence and canon consistency remain explicit manual review items until a
-    vision-capable evaluator is configured in a later phase.
+    Deterministic local checks retain full-frame measurement evidence. Context
+    and canonical authority do not override image-integrity or visual review.
     """
 
-    VERSION = "1.0"
+    VERSION = "1.1"
 
     def evaluate(
         self,
@@ -34,7 +33,11 @@ class CanonicalImageEvaluationEngine:
         *,
         asset_id: str,
         category: AssetCategory,
+        locked_master: bool = False,
+        intentional_dark_background: bool = False,
     ) -> CanonicalImageEvaluation:
+        if intentional_dark_background and not locked_master:
+            raise CIEEError("Dark-background context requires a governed locked MASTER.")
         path = image_path.expanduser().resolve(strict=False)
         if not path.is_file():
             raise CIEEError(f"Canonical image does not exist: {path}")
@@ -66,8 +69,33 @@ class CanonicalImageEvaluationEngine:
         else:
             decision = EvaluationDecision.PASS
 
-        warnings = tuple(metric.summary for metric in metrics if metric.score < 70)
+        # These measurements sample the whole frame, not a segmented subject.
+        # A human-confirmed dark background makes nonblocking photometric findings
+        # contextual, not proof of a defect. Never discard raw scores or blockers.
+        contextual_metrics = {"Exposure", "Contrast", "Highlight/shadow clipping", "Local detail"}
+        contextual = tuple(
+            metric
+            for metric in metrics
+            if intentional_dark_background
+            and metric.name in contextual_metrics
+            and metric.score < 70
+            and not metric.blocking
+        )
+        warnings = tuple(
+            metric.summary for metric in metrics if metric.score < 70 and metric not in contextual
+        )
+        contextual_warnings = tuple(
+            f"{metric.name}: {metric.summary} Whole-frame measurement; review subject detail."
+            for metric in contextual
+        )
         manual_checks = self._manual_checks(category)
+        if locked_master:
+            manual_checks = (
+                *manual_checks,
+                "Preserve the approved locked MASTER. Review actual defects and shot suitability separately.",
+            )
+            if decision is EvaluationDecision.REGENERATE or contextual_warnings:
+                decision = EvaluationDecision.REVIEW
         return CanonicalImageEvaluation(
             image_path=path,
             asset_id=asset_id,
@@ -80,6 +108,9 @@ class CanonicalImageEvaluationEngine:
             warnings=warnings,
             manual_checks=manual_checks,
             engine_version=self.VERSION,
+            locked_master=locked_master,
+            intentional_dark_background=intentional_dark_background,
+            contextual_warnings=contextual_warnings,
         )
 
     @staticmethod

@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from vscs.application.production_execution.package_compilation import CompiledProductionPackage
 
+from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_span_adapter import (
     MiniMaxH3SpanAdapterCompiler,
     MiniMaxH3SpanAdapterError,
@@ -48,6 +49,7 @@ class MiniMaxH3SpanNormalizer(Protocol):
         provider_frame_count: int,
         governed_frame_count: int,
         frames_per_second: int,
+        resolution: H3ResolutionPlan,
     ) -> Path: ...
 
 
@@ -115,6 +117,7 @@ class FFmpegMiniMaxH3SpanNormalizer:
         provider_frame_count: int,
         governed_frame_count: int,
         frames_per_second: int,
+        resolution: H3ResolutionPlan,
     ) -> Path:
         if provider_frame_count <= 0 or governed_frame_count <= 0:
             raise MiniMaxH3SpanOrchestrationError("H3 normalization frame counts must be positive")
@@ -128,6 +131,7 @@ class FFmpegMiniMaxH3SpanNormalizer:
         source = Path(source_path).expanduser().resolve(strict=False)
         if not source.is_file():
             raise MiniMaxH3SpanOrchestrationError(f"H3 provider output does not exist: {source}")
+        self.require_dimensions(source, resolution.native_width, resolution.native_height)
         observed_source_frames = self._frame_count(source)
         if observed_source_frames != provider_frame_count:
             raise MiniMaxH3SpanOrchestrationError(
@@ -153,7 +157,7 @@ class FFmpegMiniMaxH3SpanNormalizer:
             "-i",
             str(source),
             "-vf",
-            f"trim=end_frame={governed_frame_count},setpts=PTS-STARTPTS",
+            f"trim=end_frame={governed_frame_count},setpts=PTS-STARTPTS,{resolution.spatial_filter}",
             "-an",
             "-r",
             str(frames_per_second),
@@ -174,6 +178,7 @@ class FFmpegMiniMaxH3SpanNormalizer:
 
         if not destination.is_file() or destination.stat().st_size <= 0:
             raise MiniMaxH3SpanOrchestrationError("H3 span normalization produced no output")
+        self.require_dimensions(destination, resolution.target_width, resolution.target_height)
         observed_normalized_frames = self._frame_count(destination)
         if observed_normalized_frames != governed_frame_count:
             raise MiniMaxH3SpanOrchestrationError(
@@ -181,6 +186,44 @@ class FFmpegMiniMaxH3SpanNormalizer:
                 f"governed authority requires exactly {governed_frame_count}."
             )
         return destination
+
+    def require_dimensions(self, path: Path, width: int, height: int) -> None:
+        """Observe encoded raster and square-pixel display authority with ffprobe."""
+        command = (
+            self.ffprobe,
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,sample_aspect_ratio:stream_side_data=rotation",
+            "-of",
+            "json",
+            str(path),
+        )
+        try:
+            result = subprocess.run(command, check=True, capture_output=True, text=True)
+            stream = json.loads(result.stdout)["streams"][0]
+            observed = (int(stream["width"]), int(stream["height"]))
+            sar = stream.get("sample_aspect_ratio")
+            rotations = [int(item.get("rotation", 0)) for item in stream.get("side_data_list", [])]
+        except (
+            OSError,
+            subprocess.CalledProcessError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+        ) as exc:
+            raise MiniMaxH3SpanOrchestrationError(
+                f"Unable to verify H3 spatial output dimensions: {path}"
+            ) from exc
+        if observed != (width, height) or sar not in ("1:1", "N/A", None) or any(rotations):
+            raise MiniMaxH3SpanOrchestrationError(
+                f"H3 output spatial authority mismatch: observed {observed[0]}x{observed[1]} "
+                f"(SAR {sar}, rotations {rotations}); expected {width}x{height} "
+                "with square pixels and no rotation. No media approved."
+            )
 
     def _frame_count(self, path: Path) -> int:
         command = (
@@ -292,12 +335,16 @@ class GovernedMiniMaxH3SpanOrchestrationService:
                     provider_frame_count=execution.provider_frame_count,
                     governed_frame_count=execution.governed_frame_count,
                     frames_per_second=compiled.frames_per_second,
+                    resolution=execution.resolution,
                 )
                 normalized = Path(normalized).expanduser().resolve(strict=False)
                 if not normalized.is_file():
                     raise MiniMaxH3SpanOrchestrationError(
                         f"H3 normalizer returned a missing span output: {normalized}"
                     )
+                FFmpegMiniMaxH3SpanNormalizer(self.project_directory).require_dimensions(
+                    normalized, compiled.width, compiled.height
+                )
                 normalized_paths.append(normalized)
 
             final_target = self._final_output_path(
@@ -335,6 +382,9 @@ class GovernedMiniMaxH3SpanOrchestrationService:
                     f"governed authority requires exactly {compiled.frame_count}."
                 )
 
+            FFmpegMiniMaxH3SpanNormalizer(self.project_directory).require_dimensions(
+                final, compiled.width, compiled.height
+            )
             self._persist_manifest(
                 compiled,
                 plan,
@@ -443,6 +493,8 @@ class GovernedMiniMaxH3SpanOrchestrationService:
             ],
             "final_path": str(final_path),
             "final_frame_count": compiled.frame_count,
+            "verified_final_width": compiled.width,
+            "verified_final_height": compiled.height,
             "frames_per_second": compiled.frames_per_second,
         }
         destination = root / "orchestration.json"

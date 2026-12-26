@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .canonical_review_state import identity_blocked
 from .contracts import AutomationProposal, AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalService
 
@@ -254,6 +255,8 @@ class FunctionalAcceptanceService:
             resolved = bool(
                 payload.get("resolution_kind") == "existing_canonical_asset"
                 and payload.get("matched_asset_id")
+                and not identity_blocked(payload)
+                and item.status is not AutomationProposalStatus.REJECTED
             )
             if not resolved and scope not in cls._NON_GLOBAL_SCOPES:
                 blockers.append(str(payload.get("name", item.target_id)))

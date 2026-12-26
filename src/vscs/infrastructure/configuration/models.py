@@ -28,6 +28,16 @@ class AISettings(BaseModel):
 
     provider: AIProvider = AIProvider.TEMPLATE
     openai_model: str = "gpt-5.5"
+    openai_image_model: str = ""
+    openai_image_quality: str = "medium"
+    openai_master_max_attempts: int = Field(default=2, ge=1, le=5)
+
+    @field_validator("openai_image_quality")
+    @classmethod
+    def validate_image_quality(cls, value: str) -> str:
+        if value not in {"low", "medium", "high"}:
+            raise ValueError("Image quality must be low, medium or high")
+        return value
 
     @field_validator("openai_model")
     @classmethod
@@ -115,6 +125,7 @@ class WorkspaceSettings(BaseModel):
     default_workspace: str = "Dashboard"
     restore_last_project: bool = True
     confirm_before_exit: bool = False
+    comfyui_feedback_enabled: bool = False
     media_output_directory: str = "Media Output"
 
     @field_validator("media_output_directory")

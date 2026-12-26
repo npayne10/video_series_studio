@@ -14,8 +14,10 @@ from vscs.application.universal_approval_provenance import (
 from vscs.application.universal_validation_refinement import install_universal_validation_refinement
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
 from vscs.infrastructure.configuration import ConfigurationError
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 from vscs.presentation.widgets import cap_manager as cap_manager_module
 from vscs.presentation.widgets.cap_asset_reference_sync import install_cap_asset_reference_sync
+from vscs.presentation.widgets.cap_contract_action_grid import install_cap_contract_action_grid
 from vscs.presentation.widgets.cap_reference_deletion import (
     install_canonical_reference_deletion,
 )
@@ -54,6 +56,7 @@ install_semantic_image_evaluation()
 install_visual_candidate_quality_review()
 install_production_readiness_evaluation()
 install_feedback_regeneration()
+install_cap_contract_action_grid()
 install_universal_validation_refinement()
 install_universal_approval_provenance()
 install_universal_approval_provenance_workspace(UniversalProductionDescriptionCompilerWorkspace)
@@ -105,6 +108,7 @@ def main() -> int:
             + "\n".join(f"• {message}" for message in context.environment_messages),
         )
 
+    context.services.require(HardwareObservationService).request_refresh()
     window = context.create_main_window()
     window.show()
     exit_code = application.exec()

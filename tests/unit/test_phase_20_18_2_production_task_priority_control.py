@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
@@ -23,6 +24,7 @@ from vscs.application.production_tasks import (
     ProductionTaskState,
     ProductionTaskType,
 )
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.application.projects import ProjectService
 from vscs.bootstrap import (
     ApplicationContext,
@@ -56,7 +58,9 @@ def _task(
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id=f"UPD-{shot_id}",
             revision=1,
-            fingerprint=f"authority-{task_id}",
+            fingerprint=upd_authority_fingerprint(
+                {"production": {"qualification": "priority", "task_id": task_id}}
+            ),
             approved=True,
             approved_by="planner",
         ),
@@ -214,6 +218,13 @@ def test_priority_control_updates_table_and_persists_across_workspace_reload(
         "PT-VIDEO-GENERATION-SHT002",
         _SHOT_ID,
         created_at=_NOW,
+    )
+    workspace.production_scheduling._current_package = lambda shot: SimpleNamespace(
+        shot_id=shot,
+        validation={"universal_description_complete": True, "cross_authority_consistent": True},
+        universal_description={
+            "production": {"qualification": "priority", "task_id": task.task_id}
+        },
     )
     workspace.production_scheduling.register_compiled_tasks((task,))
     workspace.production_scheduling.refresh_readiness("PROD-PRIORITY")

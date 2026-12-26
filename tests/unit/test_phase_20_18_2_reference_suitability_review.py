@@ -199,3 +199,107 @@ def test_complete_composition_review_can_approve_and_persist(tmp_path: Path) -> 
 
     assert plan["status"] == "passed"
     assert plan["references"][0]["role"] == "scene_composition_anchor"
+
+
+def test_opening_frame_button_preserves_explicit_review_and_detects_changed_file(
+    tmp_path: Path, qapp, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    from PIL import Image
+    from PySide6.QtWidgets import QFileDialog
+
+    from vscs.presentation.widgets.governed_reference_suitability_guided_dialog import (
+        GovernedReferenceSuitabilityGuidedDialog,
+    )
+
+    _ = qapp
+    package = _package()
+    image = tmp_path / "opening.png"
+    Image.new("RGB", (1280, 720), "gray").save(image)
+    service = GovernedReferenceSuitabilityReviewService(_Projects(tmp_path))  # type: ignore[arg-type]
+    dialog = GovernedReferenceSuitabilityGuidedDialog(service, package)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(image), "Images"))
+    dialog.add_opening_frame_button.click()
+    draft = next(
+        item
+        for item in dialog._selected_reviews()
+        if item.role is ReferenceRole.START_FRAME_REFERENCE
+    )
+    assert draft.asset_id is None and draft.canonical_source_id is None
+    assert draft.reference_class is ReferenceClass.SHOT_COMPOSITE
+    assert draft.priority is ReferencePriority.REQUIRED
+    assert (draft.width, draft.height) == (1280, 720)
+    assert not draft.provider_ready and not draft.required_features_visible
+    target = SuitabilityReviewTarget(provider_id="minimax-h3-ref2va")
+    reviewed = replace(
+        draft,
+        provider_ready=True,
+        required_features_visible=True,
+        identity_visible=True,
+        full_required_asset_visible=True,
+        contains_subjects=("CAP-CHR-001", "CAP-CHR-003"),
+        contains_environments=("CAP-LOC-008",),
+    )
+    service.save_review(package, target=target, references=(reviewed,))
+    Image.new("RGB", (1280, 720), "blue").save(image)
+    with pytest.raises(
+        GovernedReferenceSuitabilityAuthoringError, match="changed since it was displayed"
+    ):
+        service.save_review(package, target=target, references=(reviewed,))
+    reopened = GovernedReferenceSuitabilityGuidedDialog(service, package)
+    stale = next(
+        item
+        for item in reopened._selected_reviews()
+        if item.role is ReferenceRole.START_FRAME_REFERENCE
+    )
+    assert not stale.provider_ready and not stale.required_features_visible
+    dialog.close()
+    reopened.close()
+
+
+def test_h3_opening_review_does_not_consume_direct_capacity(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from PIL import Image
+
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        default_provider_policy_profile_registry,
+    )
+
+    package = _package()
+    opening = tmp_path / "opening.png"
+    supporting = tmp_path / "supporting.png"
+    for image in (opening, supporting):
+        Image.new("RGB", (1280, 720), "gray").save(image)
+    service = GovernedReferenceSuitabilityReviewService(
+        _Projects(tmp_path),  # type: ignore[arg-type]
+        provider_policies=default_provider_policy_profile_registry(),
+    )
+    target = SuitabilityReviewTarget(provider_id="minimax-h3-ref2va")
+    start = replace(
+        _review(
+            opening,
+            role=ReferenceRole.START_FRAME_REFERENCE,
+            contains_subjects=("CAP-CHR-001", "CAP-CHR-003"),
+            contains_environments=("CAP-LOC-008",),
+        ),
+        reference_id="OPENING",
+    )
+    direct = _review(
+        supporting,
+        contains_subjects=("CAP-CHR-001", "CAP-CHR-003"),
+        contains_environments=("CAP-LOC-008",),
+    )
+    plan = service.approve_and_resolve(package, target=target, references=(start, direct))
+    assert plan["status"] == "passed"
+    assert plan["provider_capacity_projection"]["selected_reference_ids"] == [direct.reference_id]
+    assert {ref["reference_id"] for ref in plan["references"]} == {"OPENING", direct.reference_id}
+    with pytest.raises(
+        GovernedReferenceSuitabilityAuthoringError, match="exactly one Shot opening frame"
+    ):
+        service.approve_and_resolve(
+            package,
+            target=target,
+            references=(start, replace(start, reference_id="OPENING-2"), direct),
+        )

@@ -82,6 +82,7 @@ from vscs.infrastructure.configuration import (
     ConfigurationService,
     EnvironmentManager,
 )
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 from vscs.infrastructure.database import DatabaseManager
 from vscs.infrastructure.logging import LoggingService
 from vscs.infrastructure.plugins import PluginManager
@@ -169,6 +170,7 @@ def build_application_context(
     services = ApplicationServices()
     services.register(ConfigurationService, configuration)
     services.register(EnvironmentManager, environment)
+    services.register(HardwareObservationService, HardwareObservationService(configuration))
 
     logging_service: LoggingService | None = None
     logger: logging.Logger | None = None

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog
@@ -17,6 +18,8 @@ from vscs.bootstrap import (
     StartupMode,
     build_application_context,
 )
+from vscs.domain.assets import AssetCategory, AssetCreate
+from vscs.domain.caps import CAPCreate
 from vscs.infrastructure.configuration import ConfigurationService
 from vscs.infrastructure.plugins import PluginManager
 
@@ -67,6 +70,47 @@ def test_main_window_opens_default_workspace(
 
     assert window.navigation.currentItem().text() == "Assets"
     assert window.content_stack.currentIndex() == 3
+
+
+def test_open_canonical_profile_routes_exact_asset_id(
+    qtbot: object,
+    qapp: QApplication,
+    application_context: ApplicationContext,
+) -> None:
+    window = application_context.create_main_window()
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    window.cap_manager.open_profile = Mock(return_value=True)  # type: ignore[method-assign]
+
+    window._open_canonical_profile("CAP-PRP-001")
+
+    assert window.navigation.currentItem().text() == "Canonical Profiles"
+    window.cap_manager.open_profile.assert_called_once_with("CAP-PRP-001")
+
+
+def test_canonical_profile_direct_open_ignores_filters_and_prior_selection(
+    qtbot: object,
+    qapp: QApplication,
+    tmp_path: Path,
+    application_context: ApplicationContext,
+) -> None:
+    projects = application_context.services.require(ProjectService)
+    projects.create(tmp_path / "CanonicalNavigation", name="CanonicalNavigation")
+    assets = application_context.services.require(AssetService)
+    caps = application_context.services.require(CAPService)
+    for asset_id in ("CAP-PRP-001", "CAP-PRP-002"):
+        assets.create(AssetCreate(asset_id=asset_id, name=asset_id, category=AssetCategory.PROP))
+        caps.create(CAPCreate(asset_id=asset_id, title=asset_id, canonical_description=asset_id))
+    window = application_context.create_main_window()
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    manager = window.cap_manager
+    manager.search_input.setText("CAP-PRP-002")
+    manager._edit = Mock()  # type: ignore[method-assign]
+
+    assert manager.open_profile("CAP-PRP-001")
+    assert manager._selected_asset_id() == "CAP-PRP-001"
+    manager._edit.assert_called_once_with()
+    assert not manager.open_profile("CAP-PRP-999")
+    manager._edit.assert_called_once_with()
 
 
 def test_main_window_uses_registered_services(

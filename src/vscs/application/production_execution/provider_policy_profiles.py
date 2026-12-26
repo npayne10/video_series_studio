@@ -6,6 +6,8 @@ import hashlib
 import json
 from dataclasses import dataclass
 
+from vscs.application.acpp.reference_roles import ReferenceRole
+
 
 class ProviderPolicyProfileError(ValueError):
     """Raised when provider policy-profile authority is invalid or ambiguous."""
@@ -28,6 +30,7 @@ class ProviderPolicyProfile:
     execution_adapter_id: str
     enabled: bool = True
     schema_version: str = "1.0"
+    independent_reference_aspect_roles: frozenset[ReferenceRole] = frozenset()
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -57,7 +60,7 @@ class ProviderPolicyProfile:
         return _fingerprint(self._authority_payload())
 
     def _authority_payload(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "schema_version": self.schema_version,
             "profile_id": self.profile_id,
             "provider_id": self.provider_id,
@@ -72,6 +75,13 @@ class ProviderPolicyProfile:
             "execution_adapter_id": self.execution_adapter_id,
             "enabled": self.enabled,
         }
+        # Legacy conservative profiles retain their existing authority fingerprint.
+        # An enabled independent-aspect capability must invalidate older projections.
+        if self.independent_reference_aspect_roles:
+            payload["independent_reference_aspect_roles"] = sorted(
+                role.value for role in self.independent_reference_aspect_roles
+            )
+        return payload
 
     def to_dict(self) -> dict[str, object]:
         payload = self._authority_payload()
