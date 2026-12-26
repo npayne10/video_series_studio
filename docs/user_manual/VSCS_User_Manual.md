@@ -3269,6 +3269,8 @@ Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying j
 
 ### Xorix Orbit and its planet MASTER (AP3-01A-05A)
 
+An Approved or Locked Story can supply context from its linked source file alone. Leave Description blank if the source already contains the prose. A configured file must be readable and contain text. If both are absent, verify the selected Story and its source before changing any metadata. Retry offline preparation through **Canonical Profiles → Prepare Visual Identity…**. No CAP reimport is needed.
+
 1. Save the reviewed environment Draft. Keep the Associated Planet heading and CAP-PLN-002 in geography. No retyping is needed if already present. Leave the Xorix MASTER with the planet.
 2. With an approved Story and a governed Shot using the environment, choose **Prepare OpenAI MASTER Prompt (Offline)…**. Check the related planet ID, reference, version, SHA-256 and reviewed fields. This inspection is read-only. A Story entity match alone cannot establish Shot context.
 3. If the only blocker asks for context review, open **OpenAI MASTER Candidate Workflow…** and inspect the report. Close it and confirm with your name only if the current Story, Shot and planet agree. Cancel leaves the review unchanged. A saved review applies only to this preparation.

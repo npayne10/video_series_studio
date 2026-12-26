@@ -288,6 +288,8 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 ## AP3-01A-05A — Xorix Orbit qualification
 
+An Approved or Locked Story can supply context from its linked source file alone. Leave Description blank if the source already contains the prose. A configured file must be readable and contain text. If both are absent, verify the selected Story and its source before changing any metadata. Retry offline preparation through **Canonical Profiles → Prepare Visual Identity…**. No CAP reimport is needed.
+
 - Save and reopen CAP-ENV-004 as Draft. Verify the reviewed geography associates CAP-PLN-002. Keep its approved locked image under the planet.
 - Check the approved Story and governed Shot binding. Run Prepare OpenAI MASTER Prompt (Offline). Compare the parent ID, reference, version and digest. Resolve missing or conflicting evidence before any request.
 - For a legacy import, cancel the named review once and verify no change. Repeat in OpenAI MASTER Candidate Workflow, confirm the correct context, close before generation and reopen to verify reuse. Check that the original audit, both assets and parent image remain unchanged.
