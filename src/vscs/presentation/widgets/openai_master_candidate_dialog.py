@@ -31,6 +31,7 @@ from vscs.application.caps.openai_master_candidates import (
 )
 from vscs.application.caps.openai_master_preparation import IndependentMasterPreparation
 from vscs.application.caps.openai_master_review import (
+    CandidateReview,
     FieldFinding,
     MasterCandidateReviewService,
 )
@@ -98,6 +99,8 @@ class OpenAIMasterCandidateDialog(QDialog):
         layout.addWidget(self.preview, 1)
         self.state = QLabel()
         self.state.setWordWrap(True)
+        self.state.setTextFormat(Qt.TextFormat.PlainText)
+        self.current_review: CandidateReview | None = None
         layout.addWidget(self.state)
         self.generate_button = QPushButton("Generate One MASTER Candidate")
         self.generate_button.clicked.connect(self._generate)
@@ -135,6 +138,8 @@ class OpenAIMasterCandidateDialog(QDialog):
     def _show_candidate(self) -> None:
         attempt = self.attempt.currentText()
         self.preview.clear()
+        self.current_review = None
+        self.review_button.setText("Review Selected Candidate")
         self.review_button.setEnabled(False)
         self.regenerate_button.setEnabled(False)
         self.approve_button.setEnabled(False)
@@ -160,9 +165,23 @@ class OpenAIMasterCandidateDialog(QDialog):
                 self.review_button.setEnabled(True)
                 self.state.setText("Candidate only — human review required.")
                 return
+            self.current_review = review
+            self.review_button.setText("Revise Human Review…")
+            self.review_button.setEnabled(True)
+            pending = [
+                f"{item.field_id}: {item.decision}"
+                for item in review.findings
+                if item.decision != "accept"
+            ]
+            status = (
+                "Approval blocked by "
+                + ", ".join(pending)
+                + ". Revise the review to correct a mistake."
+                if pending
+                else "All fields accepted. Awaiting explicit MASTER approval."
+            )
             self.state.setText(
-                "Human review saved: "
-                + "; ".join(f"{item.field_id}: {item.decision}" for item in review.findings)
+                f"Human review saved (revision {review.revision}, {review.reviewer}). " + status
             )
             self.regenerate_button.setEnabled(not review.all_accepted)
             self.approve_button.setEnabled(review.all_accepted)
@@ -215,8 +234,12 @@ class OpenAIMasterCandidateDialog(QDialog):
         if not actor or not attempt:
             QMessageBox.warning(self, "MASTER Review", "Select a candidate and enter a reviewer.")
             return
+        previous = self.current_review
+        saved = {item.field_id: item for item in previous.findings} if previous else {}
         dialog = QDialog(self)
-        dialog.setWindowTitle("Compare candidate against accepted CAP fields")
+        dialog.setWindowTitle(
+            "Revise Human Review" if previous else "Compare candidate against accepted CAP fields"
+        )
         dialog.resize(800, 740)
         outer = QVBoxLayout(dialog)
         preview = QLabel()
@@ -244,13 +267,57 @@ class OpenAIMasterCandidateDialog(QDialog):
             evidence.setPlaceholderText("Specific visible evidence")
             evidence.setAccessibleName(f"{group.title()} visual evidence")
             evidence.setMinimumHeight(80)
+            if field_id in saved:
+                decision.setCurrentText(saved[field_id].decision)
+                evidence.setPlainText(saved[field_id].evidence)
             form.addRow("Evidence / reason", evidence)
             fields.addWidget(group)
             controls.append((field_id, decision, evidence))
         fields.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
-        save = QPushButton("Save Human Review (not MASTER approval)")
+        reason = QPlainTextEdit()
+        if previous:
+            prior = QLabel(
+                f"Revision {previous.revision} by {previous.reviewer} • {previous.reviewed_at}"
+            )
+            prior.setTextFormat(Qt.TextFormat.PlainText)
+            prior.setWordWrap(True)
+            if previous.correction_reason:
+                prior.setText(prior.text() + "\nPrevious reason: " + previous.correction_reason)
+            outer.addWidget(prior)
+            outer.addWidget(
+                QLabel("Correction reason (required). The previous review will be retained.")
+            )
+            reason.setObjectName("masterReviewCorrectionReason")
+            reason.setAccessibleName("Correction reason")
+            reason.setMaximumHeight(72)
+            outer.addWidget(reason)
+        save = QPushButton(
+            "Save Review Correction (no generation or approval)"
+            if previous
+            else "Save Human Review (not MASTER approval)"
+        )
+
+        def validate_form() -> None:
+            complete = all(note.toPlainText().strip() for _, _, note in controls)
+            if previous:
+                complete = (
+                    complete
+                    and bool(reason.toPlainText().strip())
+                    and any(
+                        saved[key].decision != choice.currentText()
+                        or saved[key].evidence != note.toPlainText()
+                        for key, choice, note in controls
+                    )
+                )
+            save.setEnabled(complete)
+
+        for _, choice, note in controls:
+            choice.currentTextChanged.connect(validate_form)
+            note.textChanged.connect(validate_form)
+        reason.textChanged.connect(validate_form)
+        validate_form()
         save.clicked.connect(dialog.accept)
         outer.addWidget(save)
         if not dialog.exec():
@@ -264,15 +331,28 @@ class OpenAIMasterCandidateDialog(QDialog):
             for key, decision, evidence in controls
         )
         try:
-            self.reviews.record(self.request, attempt, actor, findings)
+            if previous:
+                self.reviews.revise(self.request, previous, actor, findings, reason.toPlainText())
+            else:
+                self.reviews.record(self.request, attempt, actor, findings)
             self._show_candidate()
         except (OSError, RuntimeError, ValueError) as exc:
             QMessageBox.warning(self, "MASTER Review", str(exc))
+            self._show_candidate()
 
     def _approve(self) -> None:
         actor = self.operator.text().strip()
         attempt = self.attempt.currentText()
         if not actor or not attempt:
+            QMessageBox.warning(
+                self, "MASTER Approval", "Select a candidate and enter your name before approval."
+            )
+            return
+        expected = self.current_review
+        if not expected or not expected.all_accepted or expected.attempt_id != attempt:
+            QMessageBox.warning(
+                self, "MASTER Approval", "Accept all fields in a saved human review first."
+            )
             return
         answer = QMessageBox.question(
             self,
@@ -287,10 +367,11 @@ class OpenAIMasterCandidateDialog(QDialog):
             return
         try:
             entry = MasterApprovalService(self.candidates).approve_and_lock(
-                self.request, attempt, actor
+                self.request, attempt, actor, expected_review=expected
             )
         except (OSError, RuntimeError, ValueError) as exc:
             QMessageBox.warning(self, "MASTER Approval", str(exc))
+            self._show_candidate()
             return
         QMessageBox.information(
             self, "MASTER Locked", f"{entry.reference_id} locked. Review shot-required views next."

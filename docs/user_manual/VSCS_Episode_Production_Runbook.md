@@ -286,6 +286,13 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 
 During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
 
+## AP3-01A-05D — Correct a mistaken review on the retained image
+
+1. For CAP-ENV-004, reopen the independent reviewed CAP workflow. Verify the second Xorix Orbit candidate and the locked Xorix planet input. Do not generate or regenerate.
+2. Enter your name and choose **Revise Human Review…**. Confirm the existing Atmosphere and Illumination decisions. Check the southern formation against the intended city ruins. If this resolves the Geography objection, select Accept and update the visual evidence. Record the reason for withdrawing the rejection.
+3. Save the correction. Check the revision and remaining blockers. The same candidate should reopen with the corrected evidence and unchanged attempt count.
+4. Only after all decisions pass, explicitly approve and lock. Record the MASTER reference ID and verify the locked image in the reopened Canonical Reference Gallery. Stop on stale inputs, damaged history or an unresolved approval attempt. No Shot or production approval follows from this check.
+
 ## AP3-01A-05C — Inspect the image prompt before spending
 
 - Preserve the first CAP-ENV-004 sheet and its attempt directory. Leave the accepted metadata and CAP-PLN-002 MASTER unchanged.

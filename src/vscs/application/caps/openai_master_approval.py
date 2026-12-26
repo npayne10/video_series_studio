@@ -13,7 +13,7 @@ from vscs.application.caps.openai_master_candidates import (
     _release_attempt_lock,
     _safe_path,
 )
-from vscs.application.caps.openai_master_review import MasterCandidateReviewService
+from vscs.application.caps.openai_master_review import CandidateReview, MasterCandidateReviewService
 from vscs.application.caps.reference_library import ReferenceLibraryService, ReferenceLibraryStore
 from vscs.domain.assets import AssetUpdate
 from vscs.domain.caps import (
@@ -35,7 +35,12 @@ class MasterApprovalService:
         self.reviews = MasterCandidateReviewService(candidates)
 
     def approve_and_lock(
-        self, request: MasterImageRequest, attempt_id: str, approver: str
+        self,
+        request: MasterImageRequest,
+        attempt_id: str,
+        approver: str,
+        *,
+        expected_review: CandidateReview | None = None,
     ) -> ReferenceLibraryEntry:
         approver = approver.strip()
         if not approver:
@@ -45,7 +50,7 @@ class MasterApprovalService:
         lock = directory / ".active-attempt"
         lock.mkdir()
         try:
-            return self._approve(request, attempt_id, approver, root)
+            return self._approve(request, attempt_id, approver, root, expected_review)
         finally:
             _release_attempt_lock(lock)
 
@@ -70,9 +75,16 @@ class MasterApprovalService:
             raise ValueError("Historical MASTER requires governed version replacement")
 
     def _approve(
-        self, request: MasterImageRequest, attempt_id: str, approver: str, root: Path
+        self,
+        request: MasterImageRequest,
+        attempt_id: str,
+        approver: str,
+        root: Path,
+        expected_review: CandidateReview | None,
     ) -> ReferenceLibraryEntry:
         review = self.reviews.reopen(request, attempt_id)
+        if expected_review is not None and review != expected_review:
+            raise ValueError("Review changed. Inspect the latest review before approval.")
         if not review.all_accepted:
             raise ValueError("All accepted CAP fields must pass human image review")
         raw = self.candidates.inspect_candidate(request, attempt_id)
@@ -96,7 +108,7 @@ class MasterApprovalService:
         note = (
             f"OpenAI API MASTER; human review by {review.reviewer}; approver {approver}; "
             f"attempt {attempt_id}; SHA256 {review.image_sha256}; "
-            f"request {request.fingerprint}; review {attempt.relative_to(root)}/human_review.json"
+            f"request {request.fingerprint}; review {attempt.relative_to(root)}/{review.filename}"
         )
         with journal.open("xb") as stream:
             stream.write(_json({"note": note, "master_path": str(master.relative_to(root))}))

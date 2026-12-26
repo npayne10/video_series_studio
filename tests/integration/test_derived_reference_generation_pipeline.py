@@ -167,7 +167,10 @@ def test_geometry_camera_provenance_is_retained_in_candidate_notes(tmp_path: Pat
     context.shutdown()
 
 
-def test_reviewed_api_master_drives_existing_production_references(tmp_path: Path) -> None:
+@pytest.mark.parametrize("corrected", [False, True])
+def test_reviewed_api_master_drives_existing_production_references(
+    tmp_path: Path, corrected: bool
+) -> None:
     context = build_application_context(_options(tmp_path))
     try:
         projects = context.services.require(ProjectService)
@@ -220,17 +223,33 @@ def test_reviewed_api_master_drives_existing_production_references(tmp_path: Pat
         assert not library.list_for_cap(asset_id)
         with pytest.raises(FileNotFoundError):
             approvals.approve_and_lock(request, consent.attempt_id, "Operator")
-        review = MasterCandidateReviewService(candidate_service).record(
+        reviews = MasterCandidateReviewService(candidate_service)
+        accepted = (FieldFinding("geometry", "accept", "Housing matches"),)
+        first = reviews.record(
             request,
             consent.attempt_id,
             "Operator",
-            (FieldFinding("geometry", "accept", "Housing matches"),),
+            (FieldFinding("geometry", "reject", "Check housing"),) if corrected else accepted,
         )
-        entry = approvals.approve_and_lock(request, consent.attempt_id, "Operator")
+        review = first
+        if corrected:
+            with pytest.raises(ValueError, match="All accepted"):
+                approvals.approve_and_lock(request, consent.attempt_id, "Operator")
+            review = reviews.revise(request, first, "Operator", accepted, "Confirmed housing")
+            with pytest.raises(ValueError, match="Review changed"):
+                approvals.approve_and_lock(
+                    request, consent.attempt_id, "Operator", expected_review=first
+                )
+            assert not library.list_for_cap(asset_id)
+        entry = approvals.approve_and_lock(
+            request, consent.attempt_id, "Operator", expected_review=review
+        )
+        provider.generate.assert_called_once()
         assert entry.origin is CanonicalReferenceOrigin.OPENAI_API_MASTER
         assert entry.lifecycle is CanonicalReferenceLifecycle.LOCKED
         assert entry.source_sha256 == review.image_sha256
         record = references.get(entry.reference_record_id)
+        assert review.filename in record.notes
         master = root / record.file_path
         assert master != original
         assert master.read_bytes() == original.read_bytes() == raw

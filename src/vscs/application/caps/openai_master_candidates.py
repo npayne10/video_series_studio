@@ -233,18 +233,20 @@ class MasterCandidateService:
             raise ValueError("Missing or stale generation consent")
         if UUID(consent.attempt_id).hex != consent.attempt_id:
             raise ValueError("Invalid attempt ID")
-        if consent.parent_attempt_id:
-            from vscs.application.caps.openai_master_review import MasterCandidateReviewService
-
-            parent = MasterCandidateReviewService(self).reopen(request, consent.parent_attempt_id)
-            if parent.all_accepted:
-                raise ValueError("Regeneration requires a rejected or deferred candidate")
         images = self._inputs(request)
         directory = self._directory(request)
         directory.mkdir(parents=True, exist_ok=True)
         lock = directory / ".active-attempt"
         lock.mkdir()
         try:
+            if consent.parent_attempt_id:
+                from vscs.application.caps.openai_master_review import MasterCandidateReviewService
+
+                parent = MasterCandidateReviewService(self).reopen(
+                    request, consent.parent_attempt_id
+                )
+                if parent.all_accepted:
+                    raise ValueError("Regeneration requires a rejected or deferred candidate")
             attempts = tuple(path for path in directory.iterdir() if path.is_dir() and path != lock)
             if len(attempts) >= request.settings.max_attempts:
                 raise ValueError("Configured per-asset attempt limit reached")

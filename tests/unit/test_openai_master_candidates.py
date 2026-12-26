@@ -305,3 +305,146 @@ def test_review_ui_labels_fields_and_preserves_multiline_evidence(qtbot, tmp_pat
     assert all(item.evidence == "First observation\nSecond observation" for item in saved.findings)
     assert dialog.approve_button.isEnabled()
     provider.generate.assert_called_once()
+
+
+@pytest.fixture
+def rejected_orbit(tmp_path):
+    prepared = request(tmp_path)
+    fields = (("atmosphere", "Thin rim"), ("geography", "Coastlines"), ("illumination", "Day"))
+    prepared = replace(prepared, preparation=replace(prepared.preparation, accepted_fields=fields))
+    worker = service(tmp_path, prepared)
+    provider = Mock()
+    provider.generate.return_value = ImageOutput(png())
+    consent = ImageConsent.confirmed(prepared, "Operator")
+    path = worker.generate(prepared, consent, provider)
+    reviews = MasterCandidateReviewService(worker)
+    original = reviews.record(
+        prepared,
+        consent.attempt_id,
+        "Operator",
+        (
+            FieldFinding("atmosphere", "accept", "Thin rim"),
+            FieldFinding("geography", "reject", "Southern rings"),
+            FieldFinding("illumination", "accept", "Day"),
+        ),
+    )
+    updated = (
+        original.findings[0],
+        FieldFinding("geography", "accept", "Intentional ruins"),
+        original.findings[2],
+    )
+    return worker, prepared, provider, path, reviews, original, updated
+
+
+def test_revise_legacy_review_preserves_candidate_and_attempt(rejected_orbit):
+    import json
+
+    worker, req, provider, image, reviews, first, updated = rejected_orbit
+    original = image.with_name("human_review.json")
+    data = json.loads(original.read_bytes())
+    for key in ("revision", "previous_sha256", "correction_reason"):
+        data.pop(key, None)
+    original.write_text(json.dumps(data), encoding="utf-8")
+    before = original.read_bytes()
+    assert reviews.reopen(req, first.attempt_id) == first
+    second = reviews.revise(req, first, "Reviewer", updated, "Confirmed ruins")
+    assert second.all_accepted and second.revision == 1 and second.reviewer == "Reviewer"
+    assert MasterCandidateReviewService(worker).reopen(req, first.attempt_id) == second
+    with pytest.raises(ValueError, match="Review changed"):
+        reviews.revise(req, first, "Other", updated, "Stale")
+    consent = ImageConsent.confirmed(req, "Reviewer", parent_attempt_id=first.attempt_id)
+    with pytest.raises(ValueError, match="Regeneration"):
+        worker.generate(req, consent, provider)
+    third = reviews.revise(
+        req, second, "Other", (replace(updated[0], decision="defer"), *updated[1:]), "Check rim"
+    )
+    assert third.revision == 2 and not reviews.reopen(req, first.attempt_id).all_accepted
+    assert original.read_bytes() == before and image.read_bytes() == png()
+    provider.generate.assert_called_once()
+    middle = image.with_name(second.filename)
+    raw = middle.read_bytes()
+    middle.write_bytes(raw.replace(b"Confirmed", b"Changed"))
+    with pytest.raises(ValueError, match="checksum"):
+        reviews.reopen(req, first.attempt_id)
+    middle.write_bytes(raw + b" ")
+    with pytest.raises(ValueError, match="history"):
+        reviews.reopen(req, first.attempt_id)
+    middle.unlink()
+    with pytest.raises(ValueError, match="history"):
+        reviews.reopen(req, first.attempt_id)
+
+
+def test_review_correction_guards(rejected_orbit):
+    worker, req, provider, image, reviews, first, updated = rejected_orbit
+    for actor, findings, reason in (
+        (" ", updated, "Reason"),
+        ("Reviewer", updated, " "),
+        ("Reviewer", first.findings, "No change"),
+        ("Reviewer", updated[1:], "Missing"),
+        ("Reviewer", (*updated, updated[0]), "Duplicate"),
+        ("Reviewer", (replace(updated[0], evidence=" "), *updated[1:]), "Blank evidence"),
+    ):
+        with pytest.raises(ValueError):
+            reviews.revise(req, first, actor, findings, reason)
+    journal = image.with_name("approval_intent.json")
+    journal.touch()
+    with pytest.raises(ValueError, match="approval has started"):
+        reviews.revise(req, first, "Reviewer", updated, "Reason")
+    journal.unlink()
+    worker.prepare.return_value = replace(req, size="other")
+    with pytest.raises(ValueError, match="source changed"):
+        reviews.revise(req, first, "Reviewer", updated, "Reason")
+    worker.prepare.return_value = req
+    image.write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        reviews.revise(req, first, "Reviewer", updated, "Reason")
+    assert not list(image.parent.glob("human_review.*.json"))
+    provider.generate.assert_called_once()
+
+
+def test_correction_dialog_prefills_and_requires_separate_lock(qtbot, monkeypatch, rejected_orbit):
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QGroupBox,
+        QPlainTextEdit,
+        QPushButton,
+        QWidget,
+    )
+
+    from vscs.presentation.widgets.openai_master_candidate_dialog import OpenAIMasterCandidateDialog
+
+    worker, req, provider, image, reviews, first, updated = rejected_orbit
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    dialog = OpenAIMasterCandidateDialog(worker, req, parent)
+    qtbot.addWidget(dialog)
+    dialog.operator.setText("Reviewer")
+    assert "geography: reject" in dialog.state.text()
+    assert dialog.review_button.isEnabled() and not dialog.approve_button.isEnabled()
+
+    def edit(form):
+        groups = form.findChildren(QGroupBox)
+        assert len(groups) == 3
+        for group, item in zip(groups, first.findings, strict=True):
+            assert group.findChild(QComboBox).currentText() == item.decision
+            assert group.findChild(QPlainTextEdit).toPlainText() == item.evidence
+        save = next(b for b in form.findChildren(QPushButton) if b.text().startswith("Save"))
+        groups[1].findChild(QComboBox).setCurrentText("accept")
+        groups[1].findChild(QPlainTextEdit).setPlainText("Intentional ruins")
+        assert not save.isEnabled()
+        form.findChild(QPlainTextEdit, "masterReviewCorrectionReason").setPlainText(
+            "Story confirmed"
+        )
+        assert save.isEnabled()
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QDialog, "exec", lambda form: QDialog.DialogCode.Rejected)
+    dialog._review()
+    assert reviews.reopen(req, first.attempt_id) == first
+    monkeypatch.setattr(QDialog, "exec", edit)
+    dialog._review()
+    assert dialog.approve_button.isEnabled() and not dialog.regenerate_button.isEnabled()
+    assert reviews.reopen(req, first.attempt_id).findings == updated
+    assert not image.with_name("approval_intent.json").exists()
+    provider.generate.assert_called_once()

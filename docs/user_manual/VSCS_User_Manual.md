@@ -53,7 +53,7 @@ Practical first-MASTER route qualified in AP1 on 2026-12-08; repeat readiness ch
 2. In Canonical Profiles select the asset, then **Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…**. Use the same scope and optional Story as the offline inspection. Inspect the offline prompt, evidence, blockers and related MASTER IDs/hashes. Continue only with current reviewed CAP evidence.
 3. Enter a named operator; click **Generate One MASTER Candidate** and inspect the exact model, quality, size, prompt and cost disclosure. Confirm only when specifically authorised for one paid request. The output is an isolated candidate, not Canon or production authority.
 4. Select the saved attempt; click **Review Selected Candidate**. Compare its preview with each accepted CAP field. Enter explicit Accept/Reject/Defer decisions and specific visual evidence. Save the human review; no provider request is made.
-5. If any field is rejected or deferred, retain that attempt. **Regenerate Rejected / Deferred Candidate** creates another attempt with fresh consent and the same reviewed prompt; its lineage and the original review remain. Attempt limits include failed attempts.
+5. For a mistaken decision use **Revise Human Review…** on the saved attempt. For a genuine image defect retain the rejected or deferred attempt. **Regenerate Rejected / Deferred Candidate** creates another attempt with fresh consent and the same reviewed prompt; its lineage and the original review remain. Attempt limits include failed attempts.
 6. If all fields pass, select **Approve & Lock MASTER**, enter the approver name and confirm the separate action. The candidate stays archived; the MASTER copy, review hash, API origin, legacy Primary/Approved/Locked record and library Locked entry must agree. This route refuses existing or historical MASTER authority; use the governed replacement process instead.
 7. Return to Production Preparation and refresh. Reuse the locked MASTER for shot-required reference coverage, generate only missing shot-specific views via **Generate required shot view…** in Production Preparation where supported, with separate consent; use **Generate Production References** for category library coverage. Independently review/approve supplementary candidates. A modified MASTER fails the source-hash checks; investigate, do not overwrite.
 8. Before any live trial, verify exact-head GitHub CI and complete the consolidated disposable Windows qualification. Reopen current candidate/review without a provider call; check original and MASTER hashes, persisted approval and derived lineage. A failed or interrupted approval retains its intent/source for investigation; no automatic retry or video generation.
@@ -3266,6 +3266,15 @@ audio/mastering still require qualification. See the [acceptance record](../AP2_
 
 Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
 
+
+### Correct a saved MASTER candidate review (AP3-01A-05D)
+
+1. Open **Canonical Profiles → Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…** for the same asset, scope and settings. Enter your name and select the saved attempt. Check the preview and the fields blocking approval.
+2. Choose **Revise Human Review…**. Compare the image with the prefilled decisions and evidence. Change only the mistaken entries and explain why in **Correction reason**. Closing without saving leaves the review unchanged.
+3. Choose **Save Review Correction**. A named reviewer, complete evidence, a reason and a change are required. The original and earlier revisions remain on file. This step uses no provider calls or generation attempts.
+4. Check the new revision. Any Reject or Defer still blocks approval. Once all fields pass, separately choose **Approve & Lock MASTER** and confirm the exact image. Verify the reference ID after reopening the gallery.
+
+If another window changed the review, inspect the latest revision before proceeding. If inputs changed or approval already started, investigate the source or approval record. Keep the archived files intact.
 
 ### Automated Visual Prompt Compilation (AP3-01A-05C)
 

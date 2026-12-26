@@ -173,3 +173,14 @@ On 2026-12-26 the Xorix Orbit offline report showed the expected locked CAP-PLN-
 Use the same deterministic compiler for the local visual preparation and both OpenAI scopes. Select reviewed visible fields by category. Remove known nonvisual data, labels and IDs, preserve meaningful proportions and exclusions and select one recognised lighting block. Supply verified parent images as separate inputs with neutral upload names. The offline report, candidate dialog and Images adapter use the same provider prompt. Retain the full accepted fields, design evidence, relationship IDs and hashes locally. No automatic regeneration, approval or reset of attempts.
 
 Qualification covers local and OpenAI preparation, simulated edit and generation payloads, variant ordering, category mapping and preservation of original review evidence. Windows acceptance requires inspecting the compiled request and then separately evaluating a new candidate for single-frame daylight composition, geography and absence of graphics. Unstructured prose still requires operator inspection.
+
+## AP3-01A-05D — Governed Human Review Correction
+
+The retained Xorix Orbit image has a saved Geography rejection. The operator confirmed that the concentric formation on the southern continent represents city ruins. A review mistake must be correctable without purchasing another image or discarding the original decision.
+
+- Open the same attempt with the current reviewed inputs. Show each blocking decision, prefill all comparisons and keep approval disabled for Reject or Defer.
+- Save an actual change with the operator name, per-field evidence and correction reason. Preserve human_review.json as revision zero, including older records. Append numbered JSON records with time, image and request identity, previous file digest and record checksum.
+- Check the history, candidate and current preparation before correction. Serialise correction with generation and approval. Reject stale edits, an existing approval intent, invalid records and changed inputs. Check the displayed revision again at approval.
+- Only a separate explicit approval can register a MASTER. Link the resulting reference to the effective review. Leave CAP approval, Shot authority and production readiness independent.
+
+Qualification covers original and corrected approval, cancelled edits, late edits, incomplete evidence, a changed image or source, damaged history, regeneration eligibility and downstream reference use. Live Xorix correction and gallery verification remain with the operator.
