@@ -281,3 +281,7 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 2. Use **Prepare from Reviewed CAP (Offline)**. Inspect the proposed entries, Visual Identity and Production Notes for unintended reveals or unsupported claims. Accept only reviewed content, save the profile and reopen it to check persistence.
 3. Review CAP approval independently. Refresh **Story → Canonical Library → Resolve Story Entities** after authority changes. Verify readiness before binding shots.
 4. Continue the teaser with reviewed existing documents. AP3-01A-06 is planned for the interval between teaser qualification and full episode production.
+
+### Teaser qualification and operator effort
+
+During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
