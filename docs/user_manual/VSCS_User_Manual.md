@@ -351,6 +351,38 @@ In the current hierarchical sidebar, **Story → Automation** exposes **Story An
 
 The **Shot Proposals…** action produces reviewable Shot proposals. The completion message explicitly says **No governed Shot Plan was created**. Review and accept, compile accepted proposals through the proper workflow, then inspect **Story → Episode Planner → Scene Planner… → Shot Planner…** for actual persisted Shot records. The older B.5.22 test had a separate 35-second Scene; do not carry its duration into the C4B.2B Story.
 
+<a id="xorix-two-compilations"></a>
+
+#### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
+
+**Resume point for STORY-001 on 26 December 2026** — Three Shot proposals exist. Go to step 6 in **Story → Proposal Review**. Running **Shot Proposals** again could incur another provider charge.
+
+**First compilation — Episode and Scenes**
+
+1. Select the correct Story and revision. If you have just run **Story → Canonical Library → Resolve Story Entities**, close the fixed summary with **OK**. Open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select individual rows to read their diagnostics. Record any unresolved identity for follow-up.
+2. Check the Episode and Scene proposals in **Automation Proposal Review & Acceptance**. For a new plan, use **Story → Automation → Planning Proposals** once if proposals are missing, then review and accept the intended records. For this teaser, Story Interpretation, EP-001 and all three Scenes already showed **accepted**. Reuse them.
+3. If the accepted plans are missing from the planners, choose **Compile Accepted…**. Read **Compile Accepted Proposals**, verify the scope and select **Yes**. Inspect **Accepted Proposal Compilation Complete**, including **Blockers / exclusions**. This run created one Episode and three Scenes, created zero Shots and reported four Ready promotions. One canonical asset still required human review. Record that issue even when the Episode and Scenes were created successfully.
+4. Open **Story → Episode Planner**, select **EP-001 — XORIX — The Perimeter** and choose **Scene Planner…**. Check **Upstream Episode: Ready**, each Scene status and the runtime budget. The verified planner showed 0:45 allocated against 0:45, with 0:00 remaining.
+
+| Scene Planner ID | Scene | Runtime | Status |
+|---|---|---|---|
+| EP-001-SCN-001 | Arrival | 0:15 | Ready |
+| EP-001-SCN-002 | Encounter | 0:15 | Ready |
+| EP-001-SCN-003 | Containment | 0:15 | Ready |
+
+**Generate Shot proposals once**
+
+5. Check for existing Shot proposals and Shot Plans before making a provider request. If absent and authorised, close the planners and choose **Story → Automation → Shot Proposals** once. In this run, **Shot Proposals Generated** reported three Shot proposals across three Scene proposals and **No governed Shot Plan was created**. Click **OK**. The proposals are ready for inspection.
+
+**Second compilation — Shots (pending for this teaser)**
+
+6. Return to **Story → Proposal Review**. Expand **EP-001** and each Scene. Select each Shot and confirm its parent Scene, duration, subject, action, viewpoint and continuity. For this teaser, check the approach direction from Arrival through Encounter and the stable ending for the title in Containment. Verify the proposed timing against each 15-second budget. The generation count alone cannot confirm the distribution or duration.
+7. Enter the reviewer name and any required notes. For each satisfactory Shot, use **Mark Selected Reviewed** and **Accept Selected**. Leave unresolved proposals for correction. Review the accepted set before choosing **Compile Accepted…** again. Confirm only the intended scope.
+8. Read the created and reused counts, promotions and blockers. Reopen **Story → Episode Planner → Scene Planner…**, select each Scene and open **Shot Planner…**. Verify the saved Shot IDs, parent Scenes, runtimes and statuses. Investigate any missing or duplicate records before requesting more proposals.
+9. Use **Story → Canonical Library → Bind Shot Assets…** to check the actual Shot requirements. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
+
+#### 4.3.2 Earlier Shot workflow qualification
+
 **C4B.2B observed checkpoint (2026-11-18):** For Story `STORY-001`, `EP-001`, `EP-001-SC-001`, the operator accepted the 18-second AI Shot proposal `AUT-SHOT-D7FC62B73D16`, compiled it and independently observed `EP-001-SC-001-SHT-001` as **Ready, 0:18**, within a Ready 0:18 Scene and Episode. The compiler reported **Shots: 1 created**, **Ready promotions: 1**, **Blockers: 5** (the five unresolved Draft canonical assets); no final Production Approval or provider generation submission occurred.
 
 **Governed Shot-duration rule (GitHub correction; Windows acceptance pending):** AI Scene/Shot proposals already require **15–20 seconds** per proposed Shot. The provider-neutral governed Shot Planner default now permits **up to 20 seconds**, so the legitimate 18-second Ready Shot is within policy. A Draft Shot exceeding 20 seconds cannot be promoted Ready. At the default 20-second ceiling, a cinematic replan of semantic source beats at least 15 seconds only proposes splits whose segments each fit the 15–20-second window; if that is impossible without changing approved runtime, it stops for human revision. A 35-second semantic Shot may propose 18+17 seconds. Legacy shorter governed Shots may remain in the project; actual provider direct-generation limits are separate, provider-specific and checked downstream.
@@ -3268,6 +3300,8 @@ Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying j
 
 
 ### Find an outstanding Story asset and check Shot use
+
+See [the two compilation steps for the Xorix teaser](#xorix-two-compilations) for the full sequence.
 
 Close the fixed **Resolve Story Entities** summary with **OK**. For the same Story and revision, open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select each relevant entity and read its matched ID, canonical status and diagnostics. The proposal status alone cannot identify the outstanding asset.
 

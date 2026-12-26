@@ -288,6 +288,8 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 ## D-039 — Resume teaser planning after resolving Story identities
 
+**26 December 2026** — The first compilation created EP-001 and three Scenes. The planner confirmed Ready status and the full 45-second budget. Three Shot proposals were generated across three Scenes. Resume in **Story → Proposal Review** at [step 6 of the User Manual procedure](VSCS_User_Manual.md#xorix-two-compilations). Review the Shots before the second compilation. Keep the outstanding asset under human review.
+
 1. Close the summary. Select the same Story and open **Story → Proposal Review**. Read individual asset diagnostics under **Canonical Entity & Asset Resolution**. Record the outstanding ID and reason.
 2. Verify accepted EP-001 and its three Scenes in the planners. If missing, inspect **Compile Accepted…** and verify persistence. Reuse existing plans.
 3. Check for existing Shot proposals and plans. Only request missing proposals through **Story → Automation → Shot Proposals** with appropriate consent. Review, accept, compile and verify Shot timing and continuity.
