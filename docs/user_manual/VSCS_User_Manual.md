@@ -3267,6 +3267,12 @@ audio/mastering still require qualification. See the [acceptance record](../AP2_
 Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
 
 
+### Find an outstanding Story asset and check Shot use
+
+Close the fixed **Resolve Story Entities** summary with **OK**. For the same Story and revision, open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select each relevant entity and read its matched ID, canonical status and diagnostics. The proposal status alone cannot identify the outstanding asset.
+
+Check the accepted Episode and Scenes in **Story → Episode Planner → Scene Planner…** before requesting more proposals. If missing, inspect **Compile Accepted…** in Proposal Review and verify the result. Check the Shot Planner for persisted Shots. After reviewing and compiling Shot proposals, use **Story → Canonical Library → Bind Shot Assets…** and verify required references in Production Preparation. Document why unused assets can wait. Resolve any issue that affects a required Shot or continuity before use.
+
 ### Correct a saved MASTER candidate review (AP3-01A-05D)
 
 1. Open **Canonical Profiles → Prepare Visual Identity… → OpenAI MASTER Candidate Workflow…** for the same asset, scope and settings. Enter your name and select the saved attempt. Check the preview and the fields blocking approval.

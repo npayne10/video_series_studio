@@ -286,6 +286,13 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 
 During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
 
+## D-039 — Resume teaser planning after resolving Story identities
+
+1. Close the summary. Select the same Story and open **Story → Proposal Review**. Read individual asset diagnostics under **Canonical Entity & Asset Resolution**. Record the outstanding ID and reason.
+2. Verify accepted EP-001 and its three Scenes in the planners. If missing, inspect **Compile Accepted…** and verify persistence. Reuse existing plans.
+3. Check for existing Shot proposals and plans. Only request missing proposals through **Story → Automation → Shot Proposals** with appropriate consent. Review, accept, compile and verify Shot timing and continuity.
+4. Use **Story → Canonical Library → Bind Shot Assets…**. Resolve required gaps, document unused assets and verify Shot readiness in Production Preparation. Keep production approval separate.
+
 ## AP3-01A-05D — Correct a mistaken review on the retained image
 
 1. For CAP-ENV-004, reopen the independent reviewed CAP workflow. Verify the second Xorix Orbit candidate and the locked Xorix planet input. Do not generate or regenerate.
