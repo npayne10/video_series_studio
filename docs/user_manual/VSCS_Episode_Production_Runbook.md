@@ -286,6 +286,12 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 
 During this pilot, retain examples of repeated corrections separately from creative decisions. For CAP-SHP-006 the offline proposal repeats defensive systems in both summaries. Check the forward crest, unique vessel registries and camera-dependent engine visibility. Keep the inward-facing formation and no-fire direction specific to The Perimeter. Leave the MASTER locked. Check persistence after saving before reporting completion. AP3-01A-06 will use this case to test automatic preparation without routine text repairs.
 
+## AP3-01A-05C — Inspect the image prompt before spending
+
+- Preserve the first CAP-ENV-004 sheet and its attempt directory. Leave the accepted metadata and CAP-PLN-002 MASTER unchanged.
+- Repeat independent offline preparation. Check the image prompt alone for a single daylight scene, no other lighting instructions and no IDs. The audit should still show all three lighting states. Check the locked input against CAP-PLN-002-REF-0002 v1.0.
+- Existing attempts still count. Verify model, cost and remaining attempts before separate consent. For the new request use Generate One MASTER Candidate. Compare the resulting single view to the locked parent and reject panels or inappropriate visual changes. Never infer approval from a successful request.
+
 ## AP3-01A-05B — Xorix Orbit before Episode planning
 
 1. Select CAP-ENV-004 in Canonical Profiles. Open **Prepare Visual Identity…** and keep **Independent asset — reviewed CAP only**.

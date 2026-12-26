@@ -84,7 +84,7 @@ class OpenAIMasterCandidateDialog(QDialog):
             f"OpenAI Images API | {request.settings.model} | {request.settings.quality}\n"
             f"Size: {request.size} | Attempt limit: {request.settings.max_attempts}\n"
             "Cost unknown; separate API billing applies. Each attempt requires consent.\n\n"
-            f"{inherited}{plan.prompt}\nNegative constraints: {plan.negative_prompt}"
+            f"{inherited}{plan.provider_prompt}"
         )
         layout.addWidget(summary)
         self.operator = QLineEdit()

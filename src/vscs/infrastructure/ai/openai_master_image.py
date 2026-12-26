@@ -34,7 +34,7 @@ class OpenAIMasterImageProvider:
         plan = request.preparation
         parameters = {
             "model": request.settings.model,
-            "prompt": f"{plan.prompt}\nNegative constraints: {plan.negative_prompt}",
+            "prompt": plan.provider_prompt,
             "n": 1,
             "quality": request.settings.quality,
             "size": request.size,
@@ -44,7 +44,10 @@ class OpenAIMasterImageProvider:
             if images:
                 response = self.client.images.edit(
                     **parameters,
-                    image=[(image.filename, image.content) for image in images],
+                    image=[
+                        (f"input-{index}.{image.filename.rsplit('.', 1)[-1]}", image.content)
+                        for index, image in enumerate(images, 1)
+                    ],
                 )
             else:
                 response = self.client.images.generate(**parameters)

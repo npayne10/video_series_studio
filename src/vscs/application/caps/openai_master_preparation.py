@@ -25,6 +25,7 @@ from vscs.application.caps.structured_specification import (
     DependencyRelation,
 )
 from vscs.application.caps.visual_candidate_generation import VisualCandidateGenerationService
+from vscs.application.caps.visual_prompt import compile_visual_prompt
 from vscs.application.story.lifecycle import StoryLifecycleService
 from vscs.domain.assets.models import AssetCategory, AssetStatus
 from vscs.domain.caps import CanonicalReferenceView, CAPStatus
@@ -61,6 +62,13 @@ class MasterPreparation:
     def fingerprint(self) -> str:
         payload = json.dumps([POLICY, asdict(self)], sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    @property
+    def provider_prompt(self) -> str:
+        """Identical text for operator preview and the single-prompt Images API."""
+        return (
+            f"{self.prompt} Avoid {self.negative_prompt}." if self.negative_prompt else self.prompt
+        )
 
     @property
     def ready(self) -> bool:
@@ -317,37 +325,10 @@ class OpenAIMasterPreparationService:
                         )
                     )
         related.sort(key=lambda item: item.asset_id)
-        prompt = visual.master_candidate_prompt
-        if asset.category is AssetCategory.LOCATION:
-            prompt = (
-                f"Unapproved MASTER candidate for {asset.name} (location). "
-                "Show the complete environment and reviewed spatial relationships. "
-                "Photorealistic reference, stable geometry and materials. "
-                "Use only these reviewed Draft fields: "
-                + "; ".join(f"{key}: {value}" for key, value in visual.accepted_fields)
-                + ". Deferred or rejected fields are not physical authority: "
-                + ", ".join(visual.deferred_fields)
-                + ". Related assets retain their separate canonical identities. "
-                "Do not invent unreviewed dimensions, temporary Shot actions or extra equipment."
-            )
-        if related and asset.category is AssetCategory.ENVIRONMENT:
-            prompt = (
-                f"Create a clean environment reference for {asset.name}. "
-                "Use the supplied planet image as visual authority. Preserve coastlines, "
-                "continental shapes, oceans, colour, atmospheric limb and natural proportions. "
-                "Use the canonical daylight state when multiple lighting variants are listed. "
-                "Exclude ships, fleets, artificial satellites, stations, debris, text and overlays. "
-                "Do not reveal hidden technology or include temporary shot actions. "
-                + "\n".join(f"{key}: {value}" for key, value in visual.accepted_fields)
-            )
-        if related:
-            prompt += "\nRelated approved MASTER image requirements:\n" + "\n".join(
-                f"{item.asset_id}: {item.reference_id}; preserve this related asset."
-                for item in related
-            )
-        negative = visual.negative_prompt
-        if asset.category is AssetCategory.LOCATION:
-            negative = negative.replace("cinematic scene, ", "")
+        compiled = compile_visual_prompt(
+            asset.category, cap.title, visual.accepted_fields, inherited=bool(related)
+        )
+        blockers.extend(compiled.blockers)
         plan_type = IndependentMasterPreparation if independent else MasterPreparation
         plan = plan_type(
             story_id,
@@ -360,8 +341,8 @@ class OpenAIMasterPreparationService:
             visual.deferred_fields,
             tuple(related),
             evidence,
-            prompt,
-            negative,
+            compiled.positive,
+            compiled.negative,
             tuple(dict.fromkeys(blockers)),
         )
         if independent:

@@ -204,11 +204,9 @@ class VisualIdentityPreparationDialog(QDialog):
                 + ("READY FOR REVIEW" if plan.ready else "BLOCKED")
                 + "\n"
                 + "\n".join(plan.blockers)
-                + "\n\nPrompt:\n"
-                + plan.prompt
-                + "\n\nNegative constraints:\n"
-                + plan.negative_prompt
-                + "\n\nField evidence:\n"
+                + "\n\nImage prompt sent on confirmation:\n"
+                + plan.provider_prompt
+                + "\n\nLocal audit only — field evidence:\n"
                 + plan.field_evidence
                 + "\n\nRelated locked MASTERs:\n"
                 + "\n".join(

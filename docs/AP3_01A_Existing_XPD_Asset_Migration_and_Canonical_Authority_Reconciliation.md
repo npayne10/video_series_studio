@@ -165,3 +165,11 @@ Approved 2026-12-26 following the empty Episode Planner for Xorix – The Perime
 - Preserve the verified locked planet reference and prior location inheritance. Record independent scope in the candidate reservation and revalidate it on generation, after the response, at review and at approval. A changed parent, selected Story or reviewed input invalidates the old request. Existing production request fingerprints stay compatible.
 - Missing or invalid production evidence remains a production blocker. Never fall back automatically. No reference approval, production readiness or Shot assignment follows from preparation.
 - Windows qualification requires offline readback of CAP-ENV-004 with CAP-PLN-002 before planning. Confirm no planner files or approvals are created. A live image request and visual acceptance remain separate decisions.
+
+## AP3-01A-05C — Automated Visual Prompt Compilation
+
+On 2026-12-26 the Xorix Orbit offline report showed the expected locked CAP-PLN-002-REF-0002 v1.0. The first generated image contained a title, metadata, swatches and three smaller views. Keep it as regression evidence. Its rejection in the visual evaluation does not establish a saved in-app rejection.
+
+Use the same deterministic compiler for the local visual preparation and both OpenAI scopes. Select reviewed visible fields by category. Remove known nonvisual data, labels and IDs, preserve meaningful proportions and exclusions and select one recognised lighting block. Supply verified parent images as separate inputs with neutral upload names. The offline report, candidate dialog and Images adapter use the same provider prompt. Retain the full accepted fields, design evidence, relationship IDs and hashes locally. No automatic regeneration, approval or reset of attempts.
+
+Qualification covers local and OpenAI preparation, simulated edit and generation payloads, variant ordering, category mapping and preservation of original review evidence. Windows acceptance requires inspecting the compiled request and then separately evaluating a new candidate for single-frame daylight composition, geography and absence of graphics. Unstructured prose still requires operator inspection.

@@ -3267,6 +3267,15 @@ audio/mastering still require qualification. See the [acceptance record](../AP2_
 Do not add unnecessary new assets, duplicate the timeline, or rerun qualifying jobs merely to create evidence. Follow the [Master Delivery Backlog](../roadmap/VSCS_MASTER_DELIVERY_BACKLOG.md) for active status.
 
 
+### Automated Visual Prompt Compilation (AP3-01A-05C)
+
+VSCS compiles reviewed visual fields into one photographic view for local and OpenAI MASTER candidates. For recognised lighting headings it selects the first explicitly canonical or default block, otherwise daylight, otherwise the first labelled block. Inspect free-form descriptions for competing instructions. If no usable visual description remains, review the source fields before generating.
+
+1. In **Canonical Profiles → Prepare Visual Identity…** choose the intended scope and **Prepare OpenAI MASTER Prompt (Offline)…**. The image prompt shows the exact text for that request. The local audit below it retains source text, unselected variants and IDs. Related image bytes are separate provider inputs.
+2. For Xorix Orbit, check for one full planetary disc in daylight and one continuous scene. Check the related locked planet separately. Stop if the image prompt includes alternate views, raw metadata or a different visual identity. Leave the saved specification intact.
+3. A changed prompt creates a different request fingerprint. Earlier attempts remain on disk and count toward the asset limit. They may be absent from the current request list. Use **Generate One MASTER Candidate** only after verifying the new prompt and authorising the cost. Keep the prior candidate for comparison.
+4. Accept only a single uninterrupted image. Reject information panels, lettering, diagrams or multiple views. Compare coastlines, proportions and lighting with the parent before approval.
+
 ### Independent Canonical Asset Preparation (AP3-01A-05B)
 
 Open **Canonical Profiles**, select the saved reviewed Draft and click **Prepare Visual Identity…**. Choose the OpenAI MASTER preparation scope above the two OpenAI buttons.
