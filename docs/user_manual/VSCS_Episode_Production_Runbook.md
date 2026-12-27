@@ -290,7 +290,7 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 **Arrival visibility review** — The operator reviewed the journey through Kallambar toward Xorix, confirmed setting context and then marked the visible planet and carrier Ready individually. See [Review Visibility](VSCS_User_Manual.md#system-context).
 
-**Current checkpoint, 27 December 2026** — Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
+**Arrival checkpoint, 27 December 2026** — Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
 
 **Encounter procedure** — In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN-002-SHT-001** and open **Asset Resolver…**. Inspect the saved rows and offline preview first. If the table is empty, review the proposed requirements through **Analyze Requirements** before applying Drafts. Semantic analysis may call the configured provider.
 
@@ -305,6 +305,10 @@ During this pilot, retain examples of repeated corrections separately from creat
 **Continue with Containment** — In Scene Planner select Containment, open **Shot Planner…**, select **EP-001-SCN-003-SHT-001** and open **Asset Resolver…**. Inspect saved bindings and the offline preview. If the table is empty, use **Analyze Requirements** to inspect the proposals before applying Drafts. Check for Xorix and the Zagkron Battleship design. Keep the inward-facing layers as Shot direction. Check any additional subject against the Shot evidence. Continuity alone does not establish that Mauritania appears in frame.
 
 **Containment preview verified, 27 December 2026** — The Containment preview (EP-001-SCN-003-SHT-001) showed two resolved visible assets, Xorix (CAP-PLN-002) and Zagkron Battleship (CAP-SHP-006), each at 100%. It proposed two new Drafts, zero refreshes and zero retirements. Choose **Yes** for this batch. Review the planet and vessel design separately. If each is correct, select its row and choose **Mark Ready**. Close and reopen the Asset Resolver. Verify two production-ready bindings and zero outstanding before recording completion.
+
+**Episode asset resolution verified, 27 December 2026** — The reopened Containment resolver showed CAP-PLN-002 and CAP-SHP-006 as Resolved and Ready. Across EP-001, the three resolvers showed eight declared requirements, seven production-ready visible bindings and one reviewed nonvisual context binding. No resolver items remain outstanding.
+
+**Next step** — In the open Containment resolver select **Production Preparation…**. Enter the reviewer and select **Assess / Refresh**. Check the Shot ID, MASTER coverage, required views and any blockers. Repeat for Arrival and Encounter. Keep the reviewed Kallambar travel context in Arrival. Record reference gaps before requesting generation. Asset resolution alone grants no final Production Approval.
 
 **27 December 2026** — The first compilation created EP-001 and three Ready Scenes totalling 45 seconds. All three Shot proposals were accepted. The second compilation reused the Episode and Scenes, created three Shots and reported three Ready promotions. Shot Planner confirmed one Ready 15-second Shot per Scene. [Continue with steps 9–11](VSCS_User_Manual.md#xorix-two-compilations). Record the Story binding summary, inspect each selected Shot in Asset Resolver and trace `AUT-ASSET-2023F113C4A4` before binding affected assets.
 
