@@ -390,7 +390,12 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
     | Encounter | EP-001-SCN-002-SHT-001 | 0:15 | Ready |
     | Containment | EP-001-SCN-003-SHT-001 | 0:15 | Ready |
 
-    All three showed **Coverage Role** as **Unspecified**. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
+    All three showed **Coverage Role** as **Unspecified**.
+
+12. In **Asset Resolver** for Arrival, compare the two summary lines. The initial view showed zero declared requirements and three automated proposals, all matched. An empty table is expected until bindings are saved. Opening the resolver and choosing **Analyze Requirements** can each run inference. The configured semantic provider may be called if local matching leaves gaps, before Draft confirmation.
+13. Choose **Analyze Requirements** once to open **Automated Asset Requirement Inference**. Compare each role, category, matched ID, status and suggested visibility with the Shot action. Check the proposed create, refresh and retire counts. Choose **Yes** only for a correct set. Verify saved Drafts separately before marking any requirement Ready.
+
+**Observed Story summary, 27 December 2026** — Three Shots inspected, eight distinct Shot/asset pairs, zero unresolved global identities. The identity check does not establish CAP completeness. Keep the compilation exclusion under review until the exact proposal diagnostics are checked. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
 
 #### 4.3.2 Earlier Shot workflow qualification
 
