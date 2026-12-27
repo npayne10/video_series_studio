@@ -371,6 +371,8 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 **Continue with Containment** — In Scene Planner select Containment, open **Shot Planner…**, select **EP-001-SCN-003-SHT-001** and open **Asset Resolver…**. Inspect saved bindings and the offline preview. If the table is empty, use **Analyze Requirements** to inspect the proposals before applying Drafts. Check for Xorix and the Zagkron Battleship design. Keep the inward-facing layers as Shot direction. Check any additional subject against the Shot evidence. Continuity alone does not establish that Mauritania appears in frame.
 
+**Containment preview verified, 27 December 2026** — The Containment preview (EP-001-SCN-003-SHT-001) showed two resolved visible assets, Xorix (CAP-PLN-002) and Zagkron Battleship (CAP-SHP-006), each at 100%. It proposed two new Drafts, zero refreshes and zero retirements. Choose **Yes** for this batch. Review the planet and vessel design separately. If each is correct, select its row and choose **Mark Ready**. Close and reopen the Asset Resolver. Verify two production-ready bindings and zero outstanding before recording completion.
+
 **First compilation — Episode and Scenes**
 
 1. Select the correct Story and revision. If you have just run **Story → Canonical Library → Resolve Story Entities**, close the fixed summary with **OK**. Open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select individual rows to read their diagnostics. Record any unresolved identity for follow-up.
