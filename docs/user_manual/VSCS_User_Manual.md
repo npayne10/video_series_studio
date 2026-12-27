@@ -355,7 +355,7 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 #### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
 
-**Resume point for STORY-001 on 26 December 2026** — Three Shot proposals exist. Go to step 6 in **Story → Proposal Review**. Running **Shot Proposals** again could incur another provider charge.
+**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Continue at step 8. Skip repeat generation and compilation.
 
 **First compilation — Episode and Scenes**
 
@@ -374,12 +374,14 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 5. Check for existing Shot proposals and Shot Plans before making a provider request. If absent and authorised, close the planners and choose **Story → Automation → Shot Proposals** once. In this run, **Shot Proposals Generated** reported three Shot proposals across three Scene proposals and **No governed Shot Plan was created**. Click **OK**. The proposals are ready for inspection.
 
-**Second compilation — Shots (pending for this teaser)**
+**Second compilation — Shots**
 
 6. Return to **Story → Proposal Review**. Expand **EP-001** and each Scene. Select each Shot and confirm its parent Scene, duration, subject, action, viewpoint and continuity. For this teaser, check the approach direction from Arrival through Encounter and the stable ending for the title in Containment. Verify the proposed timing against each 15-second budget. The generation count alone cannot confirm the distribution or duration.
 7. Enter the reviewer name and any required notes. For each satisfactory Shot, use **Mark Selected Reviewed** and **Accept Selected**. Leave unresolved proposals for correction. Review the accepted set before choosing **Compile Accepted…** again. Confirm only the intended scope.
-8. Read the created and reused counts, promotions and blockers. Reopen **Story → Episode Planner → Scene Planner…**, select each Scene and open **Shot Planner…**. Verify the saved Shot IDs, parent Scenes, runtimes and statuses. Investigate any missing or duplicate records before requesting more proposals.
-9. Use **Story → Canonical Library → Bind Shot Assets…** to check the actual Shot requirements. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
+8. Read the created and reused counts, promotions and blockers. For this teaser the compiler reused one Episode and three Scenes, created three Shots, reused zero Shots and reported three Ready promotions. It deferred zero specialist proposals and excluded one unresolved asset. Reopen **Story → Episode Planner → Scene Planner…**, select each Scene and open **Shot Planner…**. Verify the saved Shot IDs, parent Scenes, runtimes and statuses. Investigate any missing or duplicate records before requesting more proposals.
+9. To identify an exclusion, open **Story → Proposal Review → Canonical Entity & Asset Resolution**. Select the entity whose **Proposal ID** matches the compiler message (here `AUT-ASSET-2023F113C4A4`). Read the matched asset ID, canonical status and diagnostics. The proposal ID identifies a review record. Use the matched CAP ID for the asset.
+
+10. Use **Story → Canonical Library → Bind Shot Assets…** to check the actual Shot requirements. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
 
 #### 4.3.2 Earlier Shot workflow qualification
 
