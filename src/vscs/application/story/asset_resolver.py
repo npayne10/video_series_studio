@@ -21,7 +21,8 @@ from vscs.application.asset_resolution import (
     AssetResolutionStatus,
 )
 from vscs.application.projects import ProjectNotOpenError, ProjectService
-from vscs.domain.assets import AssetCategory
+from vscs.domain.assets import AssetCategory, AssetStatus
+from vscs.domain.assets.environment_context import associated_planet, transit_destination
 from vscs.domain.caps import ProductionProjection
 
 from .shot_planning import GovernedShotPlanningService, ShotPlan
@@ -1065,9 +1066,119 @@ class GovernedAssetResolutionService:
             role = "Other Production Asset"
         return replace(proposal, role=role)
 
-    @classmethod
+    def _transit_planet(
+        self, proposal: ShotAssetRequirementProposal, shot: ShotPlan, scene_text: str
+    ) -> tuple[str, str] | None:
+        if proposal.expected_category not in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}:
+            return None
+        name = self._normalize_text(proposal.matched_asset_name)
+        if not name.endswith(" system"):
+            return None
+        assets = self.browser.assets.list()
+        systems = [
+            item
+            for item in assets
+            if self._normalize_text(item.name) == name
+            and item.category in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}
+        ]
+        if (
+            len(systems) != 1
+            or systems[0].asset_id != proposal.matched_asset_id
+            or systems[0].category is not proposal.expected_category
+            or systems[0].status is AssetStatus.ARCHIVED
+        ):
+            return None
+        planets = [
+            item
+            for item in assets
+            if item.category is AssetCategory.PLANET and item.status is not AssetStatus.ARCHIVED
+        ]
+        # A Scene may store just the parent name as its setting. Other mentions
+        # remain part of the contract, including conflicting visual directions.
+        scene = self.shots.scenes.plan(shot.scene_id)
+        setting = getattr(scene, "setting_requirement", "")
+        if setting and self._normalize_text(setting) == name:
+            head, _, tail = scene_text.rpartition(setting)
+            scene_text = head + " " + tail
+        destination = transit_destination(
+            name,
+            self._normalize_text(shot.required_action),
+            self._normalize_text(scene_text),
+            tuple(self._normalize_text(item.name) for item in planets),
+        )
+        for planet in planets:
+            if (
+                self._normalize_text(planet.name) == destination
+                and planet.status is AssetStatus.APPROVED
+            ):
+                return planet.asset_id, planet.name
+        return None
+
+    def related_orbits(self, binding: ShotAssetBinding) -> tuple[str, ...]:
+        """Offer approved orbital references for comparison only, never auto-bind them."""
+        from vscs.application.caps.structured_specification import (
+            CAPStructuredSpecificationService,
+            DependencyRelation,
+        )
+
+        shot = self._require_ready_shot(binding.shot_id)
+        scene = self.shots.scenes.plan(shot.scene_id)
+        proposal = self.scope_suggestion_for_binding(binding)
+        planet = self._transit_planet(proposal, shot, self._scene_shot_text(shot, scene))
+        if not planet:
+            return ()
+        target, name = planet
+        results = []
+        for item in self.browser.assets.list(
+            category=AssetCategory.ENVIRONMENT, status=AssetStatus.APPROVED
+        ):
+            label = self._normalize_text(item.name)
+            if item.asset_id == binding.asset_id or not {"orbit", "orbital"}.intersection(
+                label.split()
+            ):
+                continue
+            resolved = self.resolver.resolve(
+                AssetResolutionRequest(item.asset_id, expected_category=item.category)
+            )
+            if not resolved.resolved or not resolved.cap or not resolved.references:
+                continue
+            try:
+                spec = CAPStructuredSpecificationService(self.resolver.caps).get(item.asset_id)
+                linked = associated_planet(
+                    spec.canonical_attributes.get("geography", "") if spec else "",
+                    tuple(
+                        dep.target_asset_id
+                        for dep in spec.dependency_constraints
+                        if dep.relation is DependencyRelation.REFERENCES
+                    )
+                    if spec
+                    else (),
+                )
+            except ValueError:
+                continue
+            planet_name = self._normalize_text(name)
+            if linked != target and (
+                linked
+                or label
+                not in {
+                    f"{planet_name} orbit",
+                    f"orbit above {planet_name}",
+                    f"orbit of {planet_name}",
+                }
+            ):
+                continue
+            refs = ", ".join(
+                ref.reference_id
+                for ref in resolved.references
+                if ref.reference_type.casefold() == "image"
+            )
+            if refs:
+                basis = "planet association" if linked else "name match only"
+                results.append(f"{item.asset_id} — {item.name} ({basis}) — {refs}")
+        return tuple(sorted(results))
+
     def _suggest_visual_scope(
-        cls,
+        self,
         proposal: ShotAssetRequirementProposal,
         shot: ShotPlan,
         scene_text: str,
@@ -1078,14 +1189,21 @@ class GovernedAssetResolutionService:
         Shot occurs but cannot silently turn camera motion into a visible robot or
         make an exterior vessel silhouette necessary in an interior-only Shot.
         """
-        name = cls._normalize_text(proposal.matched_asset_name)
+        planet = self._transit_planet(proposal, shot, scene_text)
+        if planet:
+            return replace(
+                proposal,
+                suggested_scope=ShotAssetVisualScope.SETTING_CONTEXT,
+                scope_evidence=f"{shot.required_action}\nTransit through {proposal.matched_asset_name} toward {planet[1]} ({planet[0]}).",
+            )
+        name = self._normalize_text(proposal.matched_asset_name)
         shot_fields = (
             shot.required_action,
             shot.production_objective,
             shot.narrative_purpose,
             *shot.shot_constraints,
         )
-        shot_text = cls._normalize_text(" ".join(shot_fields))
+        shot_text = self._normalize_text(" ".join(shot_fields))
         if proposal.expected_category in {AssetCategory.PROP, AssetCategory.TECHNOLOGY}:
             camera_name = "camera" in name.split()
             camera_motion = (
@@ -1126,7 +1244,7 @@ class GovernedAssetResolutionService:
                     (
                         value.strip()
                         for value in shot_fields
-                        if any(phrase in cls._normalize_text(value) for phrase in camera_motion)
+                        if any(phrase in self._normalize_text(value) for phrase in camera_motion)
                     ),
                     "",
                 )
@@ -1138,7 +1256,7 @@ class GovernedAssetResolutionService:
                     )
 
         if proposal.expected_category in {AssetCategory.SHIP, AssetCategory.VEHICLE} and name:
-            scene_scope = cls._normalize_text(scene_text)
+            scene_scope = self._normalize_text(scene_text)
             contextual = any(
                 f"{prefix} {name}" in scene_scope
                 for prefix in (
@@ -1263,6 +1381,11 @@ class GovernedAssetResolutionService:
         try:
             suggestion = self.scope_suggestion_for_binding(binding)
         except GovernedAssetResolutionError:
+            return False
+        if (
+            binding.expected_category in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}
+            and suggestion.scope_evidence != binding.scope_source_evidence
+        ):
             return False
         return suggestion.suggested_scope is binding.visual_scope
 

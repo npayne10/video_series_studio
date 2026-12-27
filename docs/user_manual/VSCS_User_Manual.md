@@ -355,7 +355,7 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 #### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
 
-**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Continue at steps 9 and 10 without repeating generation or compilation.
+**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Arrival has three Draft bindings. Continue with [Review Visibility](#system-context) on the existing system row.
 
 **First compilation — Episode and Scenes**
 
@@ -392,8 +392,19 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
     All three showed **Coverage Role** as **Unspecified**.
 
-12. In **Asset Resolver** for Arrival, compare the two summary lines. The initial view showed zero declared requirements and three automated proposals, all matched. An empty table is expected until bindings are saved. Opening the resolver and choosing **Analyze Requirements** can each run inference. The configured semantic provider may be called if local matching leaves gaps, before Draft confirmation.
+12. In **Asset Resolver** for Arrival, compare the two summary lines. The initial view showed zero declared requirements and three automated proposals, all matched. An empty table is expected until bindings are saved. The initial proposal preview uses local evidence. **Analyze Requirements** can call the configured semantic provider before Draft confirmation. Existing Ready AI bindings can require separate freshness checks.
 13. Choose **Analyze Requirements** once to open **Automated Asset Requirement Inference**. Compare each role, category, matched ID, status and suggested visibility with the Shot action. Check the proposed create, refresh and retire counts. Choose **Yes** only for a correct set. Verify saved Drafts separately before marking any requirement Ready.
+
+<a id="system-context"></a>
+
+##### AP3-AUTO-02 — Review a system used as travel context
+
+1. In **Shot Planner → Asset Resolver…**, read the diagnostic above the table or hover over the Resolution cell. A Partial result describes the missing authority for a visible asset. It cannot establish whether the system is visible.
+2. For Arrival select the existing **CAP-ENV-011 — Kallambar System** Draft and click **Review Visibility…**. Skip **Analyze Requirements** when these Drafts already exist. Review the governed action, planet ID and suggested classification. This inspection uses local evidence.
+3. A passage through one named system toward a uniquely identified approved planet can suggest **Setting context — no separate system image**. The planet and ship retain their visible requirements. If the system itself must be depicted, keep it visible and resolve its dependencies. Ambiguous or unsupported evidence cannot authorise an exemption.
+4. Check any related orbital reference IDs. An explicit planet association and a name-only match have different evidence. These are comparison suggestions only. Decide separately whether this Shot needs an orbital environment. No automatic substitution, attachment or new image occurs.
+5. If the route is contextual, review the reason, tick the Operator confirmation and **Save**. Cancel preserves the prior state. A successful review shows **Setting context (reviewed)** and **Visibility Reviewed**. The row stays Draft and counts as reviewed nonvisual. A changed Shot or lost destination evidence can invalidate the review. Reopen to verify.
+6. Inspect the visible planet and ship separately. The decision applies only to this Shot. It grants no CAP approval and cannot clear the global Story exclusion. Never use the contextual classification solely to bypass a missing CAP.
 
 **Observed Story summary, 27 December 2026** — Three Shots inspected, eight distinct Shot/asset pairs, zero unresolved global identities. The identity check does not establish CAP completeness. Keep the compilation exclusion under review until the exact proposal diagnostics are checked. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
 

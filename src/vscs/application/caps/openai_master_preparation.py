@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +26,7 @@ from vscs.application.caps.structured_specification import (
 from vscs.application.caps.visual_candidate_generation import VisualCandidateGenerationService
 from vscs.application.caps.visual_prompt import compile_visual_prompt
 from vscs.application.story.lifecycle import StoryLifecycleService
+from vscs.domain.assets.environment_context import associated_planet as associated_planet
 from vscs.domain.assets.models import AssetCategory, AssetStatus
 from vscs.domain.caps import CanonicalReferenceView, CAPStatus
 from vscs.infrastructure.ai.provider import TemplateCAPGenerationProvider
@@ -118,25 +118,6 @@ def review_context_blockers(
 
 PLANET_REVIEW = "vscs.environment_planet_context.v1"
 REVIEW_REQUIRED = "Review the imported environment against the current Story and Shot context"
-_PLANET = re.compile(r"CAP-PLN-\d{3,}", re.I)
-
-
-def associated_planet(geography: str, dependencies: tuple[str, ...]) -> str | None:
-    """Only a reviewed association or explicit planet reference can supply pixels."""
-    targets = {item.upper() for item in dependencies if _PLANET.fullmatch(item)}
-    lines = [line.strip() for line in geography.splitlines() if line.strip()]
-    for index, line in enumerate(lines):
-        match = re.fullmatch(r"Associated Planet(?:\s*:\s*(.*))?", line, re.I)
-        if not match:
-            continue
-        value = match[1] or (lines[index + 1] if index + 1 < len(lines) else "")
-        identity = re.fullmatch(r"(CAP-PLN-\d{3,})(?:\s+[-\u2013\u2014]\s+.+)?", value, re.I)
-        if not identity or len(_PLANET.findall(value)) != 1:
-            raise ValueError("Review Associated Planet in geography: expected one planet ID")
-        targets.add(identity[1].upper())
-    if len(targets) > 1:
-        raise ValueError("Conflicting associated planets: review the environment geography")
-    return next(iter(targets), None)
 
 
 def planet_master(root: Path, references: CanonicalReferenceService, target: str) -> RelatedMaster:

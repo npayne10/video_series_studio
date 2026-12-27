@@ -126,6 +126,7 @@ class AssetBindingEditorDialog(QDialog):
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
             self,
         )
+
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
 
@@ -237,6 +238,10 @@ class AssetVisualScopeReviewDialog(QDialog):
         self.setMinimumSize(700, 430)
         proposal = service.scope_suggestion_for_binding(binding)
 
+        environment = proposal.expected_category in {
+            AssetCategory.ENVIRONMENT,
+            AssetCategory.LOCATION,
+        }
         guidance = QLabel(
             "Review what the current governed Shot actually depicts. A camera viewpoint "
             "belongs to Camera Planning, not a visible wheeled robot. An enclosing vessel "
@@ -244,6 +249,10 @@ class AssetVisualScopeReviewDialog(QDialog):
             "the original binding and does not approve a CAP, MASTER or production asset.",
             self,
         )
+        if environment:
+            guidance.setText(
+                "Check whether the Shot depicts the wider setting. A travel route may provide context while the destination stays visible. Keep visible requirements for any depicted system features."
+            )
         guidance.setWordWrap(True)
         self.suggestion_label = QLabel(
             f"Offline suggestion: {proposal.suggested_scope.value} — not yet reviewed",
@@ -260,7 +269,9 @@ class AssetVisualScopeReviewDialog(QDialog):
             "Offscreen camera viewpoint — Camera Planning", ShotAssetVisualScope.CAMERA_VIEWPOINT
         )
         self.scope_combo.addItem(
-            "Enclosing setting context — no exterior reference",
+            "Setting context — no separate system image"
+            if environment
+            else "Enclosing setting context — no exterior reference",
             ShotAssetVisualScope.SETTING_CONTEXT,
         )
         selected = binding.visual_scope if binding.scope_reviewed_by else proposal.suggested_scope
@@ -296,7 +307,9 @@ class AssetVisualScopeReviewDialog(QDialog):
                     "The governed Shot describes the moving viewpoint, not an on-screen camera device."
                 ),
                 ShotAssetVisualScope.SETTING_CONTEXT: (
-                    "The vessel establishes the interior setting, not a required exterior view."
+                    "The named system describes the travel route. The Shot requires no separate depiction of the wider system."
+                    if environment
+                    else "The vessel establishes the interior setting, not a required exterior view."
                 ),
                 ShotAssetVisualScope.VISIBLE_ASSET: "",
             }[selected]
@@ -313,6 +326,12 @@ class AssetVisualScopeReviewDialog(QDialog):
         save = buttons.button(QDialogButtonBox.StandardButton.Save)
         save.setEnabled(False)
         self.confirm_box.toggled.connect(save.setEnabled)
+
+        def reset_confirmation() -> None:
+            self.confirm_box.setChecked(False)
+            self.reason_edit.clear()
+
+        self.scope_combo.currentIndexChanged.connect(reset_confirmation)
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
 
@@ -324,6 +343,18 @@ class AssetVisualScopeReviewDialog(QDialog):
         root = QVBoxLayout(self)
         root.addWidget(guidance)
         root.addWidget(self.suggestion_label)
+        if environment and proposal.suggested_scope is ShotAssetVisualScope.SETTING_CONTEXT:
+            related = service.related_orbits(binding)
+            if related:
+                comparison = QLabel(
+                    "Related orbital references for comparison only. No automatic binding.\n"
+                    + "\n".join(related),
+                    self,
+                )
+                comparison.setObjectName("relatedOrbitReferences")
+                comparison.setTextFormat(Qt.TextFormat.PlainText)
+                comparison.setWordWrap(True)
+                root.addWidget(comparison)
         root.addLayout(form)
         root.addWidget(self.confirm_box)
         root.addWidget(buttons)
@@ -430,6 +461,11 @@ class GovernedAssetResolverDialog(QDialog):
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.resolution_details = QLabel(self)
+        self.resolution_details.setObjectName("assetResolutionDiagnostics")
+        self.resolution_details.setTextFormat(Qt.TextFormat.PlainText)
+        self.resolution_details.setWordWrap(True)
+        root.addWidget(self.resolution_details)
         root.addWidget(self.table, 1)
 
         close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
@@ -474,6 +510,7 @@ class GovernedAssetResolverDialog(QDialog):
 
     def refresh(self) -> None:
         """Reload current governed bindings and dependency readiness."""
+        self.resolution_details.clear()
         shot = self.service.shots.plan(self.shot_id)
         if shot is None:
             self.upstream_label.setText("Shot Plan is unavailable.")
@@ -499,6 +536,7 @@ class GovernedAssetResolverDialog(QDialog):
                 include_ai=any(
                     getattr(binding, "inference_source", None)
                     is ShotAssetInferenceSource.AI_SEMANTIC
+                    and binding.status is AssetBindingStatus.READY
                     for binding in inferred
                 ),
             )
@@ -520,6 +558,7 @@ class GovernedAssetResolverDialog(QDialog):
             f"{scoped_label}"
         )
         self.table.setRowCount(len(bindings))
+        diagnostics: list[str] = []
         for row, binding in enumerate(bindings):
             scope_exempt = binding.binding_id in scoped
             resolution = None if scope_exempt else self.service.resolution(binding)
@@ -539,6 +578,11 @@ class GovernedAssetResolverDialog(QDialog):
                     and not self.service.is_asset_current(binding)
                 ):
                     resolution_status += " / Changed"
+            detail = ""
+            if resolution is not None and resolution.status is not AssetResolutionStatus.RESOLVED:
+                detail = " ".join(item.message for item in getattr(resolution, "diagnostics", ()))
+                if detail:
+                    diagnostics.append(f"{binding.asset_id} — {resolution_status} — {detail}")
             governance = binding.status.value.title()
             if scope_exempt:
                 governance += " / Visibility Reviewed"
@@ -570,7 +614,11 @@ class GovernedAssetResolverDialog(QDialog):
                 item = QTableWidgetItem(value)
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, binding.binding_id)
+                if column == 5 and detail:
+                    item.setToolTip(detail)
                 self.table.setItem(row, column, item)
+        self.resolution_details.setText("\n".join(diagnostics))
+        self.resolution_details.setVisible(bool(diagnostics))
         self._update_actions()
 
     def _selected(self) -> ShotAssetBinding | None:
@@ -611,7 +659,9 @@ class GovernedAssetResolverDialog(QDialog):
             and row < len(self.service.list_bindings(shot_id=self.shot_id)) - 1
         )
 
-    def _refresh_inference_summary(self) -> None:
+    def _refresh_inference_summary(
+        self, *, current: tuple[ShotAssetRequirementProposal, ...] | None = None
+    ) -> None:
         shot = self.service.shots.plan(self.shot_id)
         if shot is None or not self.service.shots.is_production_ready(shot):
             self._inference_proposals = ()
@@ -620,7 +670,12 @@ class GovernedAssetResolverDialog(QDialog):
             )
             return
         try:
-            proposals = self.service.infer_requirements(self.shot_id)
+            if current is not None:
+                proposals = current
+            elif isinstance(self.service, GovernedAssetResolutionService):
+                proposals = self.service.infer_requirements(self.shot_id, include_ai=False)
+            else:
+                proposals = self.service.infer_requirements(self.shot_id)
         except GovernedAssetResolutionError as exc:
             self._inference_proposals = ()
             self.inference_label.setText(f"Automated requirement analysis unavailable — {exc}")
@@ -634,8 +689,9 @@ class GovernedAssetResolverDialog(QDialog):
             if proposal.suggested_scope is not ShotAssetVisualScope.VISIBLE_ASSET
         )
         ai_enabled = self.service.semantic_provider is not None
+        prefix = "Offline preview" if current is None and ai_enabled else "Automated analysis"
         self.inference_label.setText(
-            f"Automated analysis: {len(proposals)} requirement proposal(s) • "
+            f"{prefix}: {len(proposals)} requirement proposal(s) • "
             f"{matched} canonical match(es) • {unresolved} unresolved • "
             f"AI semantic inference {'enabled' if ai_enabled else 'not configured'}. "
             "Use Analyze Requirements to review proposals before creating Draft bindings."
@@ -671,7 +727,7 @@ class GovernedAssetResolverDialog(QDialog):
                     )
                 ),
             )
-            self._refresh_inference_summary()
+            self._refresh_inference_summary(current=proposals)
             return
 
         preview = "\n".join(self._proposal_line(proposal) for proposal in proposals[:12])
@@ -710,7 +766,7 @@ class GovernedAssetResolverDialog(QDialog):
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
-            self._refresh_inference_summary()
+            self._refresh_inference_summary(current=proposals)
             return
         try:
             self.service.apply_inferred_requirements(self.shot_id, proposals)
@@ -727,7 +783,7 @@ class GovernedAssetResolverDialog(QDialog):
             ),
         )
         self.refresh()
-        self._refresh_inference_summary()
+        self._refresh_inference_summary(current=proposals)
 
     @staticmethod
     def _proposal_line(proposal: ShotAssetRequirementProposal) -> str:
