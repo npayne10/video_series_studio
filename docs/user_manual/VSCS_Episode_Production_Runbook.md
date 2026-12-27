@@ -288,7 +288,7 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 ## D-039 — Resume teaser planning after resolving Story identities
 
-**27 December 2026** — The first compilation created EP-001 and three Ready Scenes totalling 45 seconds. All three Shot proposals were accepted. The second compilation reused the Episode and Scenes, created three Shots and reported three Ready promotions. Resume at [step 8 in the User Manual](VSCS_User_Manual.md#xorix-two-compilations). Verify each saved Shot in Shot Planner and trace `AUT-ASSET-2023F113C4A4` before binding affected assets.
+**27 December 2026** — The first compilation created EP-001 and three Ready Scenes totalling 45 seconds. All three Shot proposals were accepted. The second compilation reused the Episode and Scenes, created three Shots and reported three Ready promotions. Shot Planner confirmed one Ready 15-second Shot per Scene. [Continue with steps 9–11](VSCS_User_Manual.md#xorix-two-compilations). Record the Story binding summary, inspect each selected Shot in Asset Resolver and trace `AUT-ASSET-2023F113C4A4` before binding affected assets.
 
 1. Close the summary. Select the same Story and open **Story → Proposal Review**. Read individual asset diagnostics under **Canonical Entity & Asset Resolution**. Record the outstanding ID and reason.
 2. Verify accepted EP-001 and its three Scenes in the planners. If missing, inspect **Compile Accepted…** and verify persistence. Reuse existing plans.

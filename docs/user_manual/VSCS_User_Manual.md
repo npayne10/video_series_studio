@@ -355,7 +355,7 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 #### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
 
-**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Continue at step 8. Skip repeat generation and compilation.
+**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Continue at steps 9 and 10 without repeating generation or compilation.
 
 **First compilation — Episode and Scenes**
 
@@ -381,7 +381,16 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 8. Read the created and reused counts, promotions and blockers. For this teaser the compiler reused one Episode and three Scenes, created three Shots, reused zero Shots and reported three Ready promotions. It deferred zero specialist proposals and excluded one unresolved asset. Reopen **Story → Episode Planner → Scene Planner…**, select each Scene and open **Shot Planner…**. Verify the saved Shot IDs, parent Scenes, runtimes and statuses. Investigate any missing or duplicate records before requesting more proposals.
 9. To identify an exclusion, open **Story → Proposal Review → Canonical Entity & Asset Resolution**. Select the entity whose **Proposal ID** matches the compiler message (here `AUT-ASSET-2023F113C4A4`). Read the matched asset ID, canonical status and diagnostics. The proposal ID identifies a review record. Use the matched CAP ID for the asset.
 
-10. Use **Story → Canonical Library → Bind Shot Assets…** to check the actual Shot requirements. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
+10. Select the same Story and choose **Story → Canonical Library → Bind Shot Assets…**. Record the three counts in **Canonical Shot Asset Bindings**. This summary matches names and aliases in current Shot proposals and counts unique Shot/asset pairs. A match count cannot establish complete coverage or asset readiness. The action creates no governed Asset Plan.
+11. Return to **Shot Planner**, select the Shot row and open **Asset Resolver…** for that Shot. Compare the required assets with the accepted action and continuity. Use the planner IDs below when recording results. The proposals use SC while these planner records use SCN.
+
+    | Scene | Verified Shot Planner ID | Runtime | Status |
+    |---|---|---|---|
+    | Arrival | EP-001-SCN-001-SHT-001 | 0:15 | Ready |
+    | Encounter | EP-001-SCN-002-SHT-001 | 0:15 | Ready |
+    | Containment | EP-001-SCN-003-SHT-001 | 0:15 | Ready |
+
+    All three showed **Coverage Role** as **Unspecified**. Resolve the outstanding identity before any use that depends on it. Document a deferral if it has no Shot or continuity impact. Verify references and readiness in Production Preparation. Compilation grants no final Production Approval and submits no media request.
 
 #### 4.3.2 Earlier Shot workflow qualification
 
