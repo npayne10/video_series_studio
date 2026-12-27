@@ -288,9 +288,11 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 ## D-039 — Resume teaser planning after resolving Story identities
 
-**AP3-AUTO-02-C1 retest** — Close the unsaved visibility dialog. After updating, select the existing Arrival system Draft and reopen **Review Visibility…**. Inspect the route or the specific blocking evidence. Keep the original Draft unchanged if the classification remains unclear. No reanalysis is required.
+**Arrival visibility review** — The operator reviewed the journey through Kallambar toward Xorix, confirmed setting context and then marked the visible planet and carrier Ready individually. See [Review Visibility](VSCS_User_Manual.md#system-context).
 
-**Current checkpoint** — Three Arrival Drafts were created. CAP-PLN-002 and CAP-SHP-001 resolved. CAP-ENV-011 is Partial because it lacks a CAP. Select its existing Draft and follow [Review Visibility](VSCS_User_Manual.md#system-context). Inspect the route evidence and related orbital references before deciding. Keep any genuinely visible system subject to the full checks. Verify the saved scope and remaining visible requirements after reopening. No regeneration or reanalysis is required for the existing Drafts.
+**Current checkpoint, 27 December 2026** — Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
+
+In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN-002-SHT-001** and open **Asset Resolver…**. Inspect the saved rows and offline preview first. If the table is empty, review the proposed requirements through **Analyze Requirements** before applying Drafts. Semantic analysis may call the configured provider. Repeat for Containment using its own Shot evidence.
 
 **27 December 2026** — The first compilation created EP-001 and three Ready Scenes totalling 45 seconds. All three Shot proposals were accepted. The second compilation reused the Episode and Scenes, created three Shots and reported three Ready promotions. Shot Planner confirmed one Ready 15-second Shot per Scene. [Continue with steps 9–11](VSCS_User_Manual.md#xorix-two-compilations). Record the Story binding summary, inspect each selected Shot in Asset Resolver and trace `AUT-ASSET-2023F113C4A4` before binding affected assets.
 

@@ -355,7 +355,11 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 #### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
 
-**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Arrival has three Draft bindings. Continue with [Review Visibility](#system-context) on the existing system row.
+**Resume point for STORY-001 on 27 December 2026** — The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
+
+**Reading the preview** — The offline preview counts suggested scopes independently of saved decisions. Check the binding and the reviewed nonvisual total. If the current decision is recorded, leave the system row unchanged. Revisit [Review Visibility](#system-context) if the Shot evidence changes or the review becomes stale.
+
+In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN-002-SHT-001** and open **Asset Resolver…**. Inspect the saved rows and offline preview first. If the table is empty, review the proposed requirements through **Analyze Requirements** before applying Drafts. Semantic analysis may call the configured provider. Repeat for Containment using its own Shot evidence.
 
 **First compilation — Episode and Scenes**
 
