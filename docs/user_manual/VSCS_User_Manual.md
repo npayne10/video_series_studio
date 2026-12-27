@@ -359,7 +359,9 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 **Reading the preview** — The offline preview counts suggested scopes independently of saved decisions. Check the binding and the reviewed nonvisual total. If the current decision is recorded, leave the system row unchanged. Revisit [Review Visibility](#system-context) if the Shot evidence changes or the review becomes stale.
 
-In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN-002-SHT-001** and open **Asset Resolver…**. Inspect the saved rows and offline preview first. If the table is empty, review the proposed requirements through **Analyze Requirements** before applying Drafts. Semantic analysis may call the configured provider. Repeat for Containment using its own Shot evidence.
+In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN-002-SHT-001** and open **Asset Resolver…**. Inspect the saved rows and offline preview first. If the table is empty, review the proposed requirements through **Analyze Requirements** before applying Drafts. Semantic analysis may call the configured provider.
+
+**Encounter checkpoint, 27 December 2026** — Select **No** if the preview offers CAP-CHR-017 (Zagkron Ambassador) for “Zagkron warship formations”. This cancels the proposed batch before Draft creation. Keep Arrival unchanged. Check the Story mapping to CAP-SHP-006 (Zagkron Battleship) for the vessel design, alongside CAP-PLN-002 and CAP-SHP-001. Preserve formation layout as Shot direction. Review any environment requirement against the Shot evidence. Verify Containment independently.
 
 **First compilation — Episode and Scenes**
 

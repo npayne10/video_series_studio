@@ -182,3 +182,7 @@ See the [visibility procedure](user_manual/VSCS_User_Manual.md#system-context). 
 On 27 December 2026 the Windows review showed visible_asset with no specific reason. A test repeated the accepted route in a Scene location and reproduced the generic fallback. The exact live Scene fields are unverified. The correction keeps named travel evidence in the Shot action mandatory, checks Scene fields individually for conflicts and reports rejected evidence. The Windows retest suggested setting_context because the carrier travels through Kallambar toward Xorix. CAP-ENV-004-REF-0004 appeared for comparison only.
 
 Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot. Encounter, Containment and downstream Production Preparation remain open. No final Production Approval is implied.
+
+### Encounter inference discrepancy • 27 December 2026
+
+EP-001-SCN-002-SHT-001 preview offered three new Drafts. Xorix and Mauritania resolved, but CAP-CHR-017 appeared as a partial Supporting Character at 97%. CAP-SHP-006 was absent despite the Story mapping. The deterministic matcher strips “Ambassador” and accepts “Zagkron” alone at 0.97. Verify the cause of the missing vessel separately. The screenshot precedes confirmation. No applied binding or operator decision is inferred.
