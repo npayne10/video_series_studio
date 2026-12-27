@@ -288,6 +288,8 @@ During this pilot, retain examples of repeated corrections separately from creat
 
 ## D-039 — Resume teaser planning after resolving Story identities
 
+**AP3-AUTO-02-C1 retest** — Close the unsaved visibility dialog. After updating, select the existing Arrival system Draft and reopen **Review Visibility…**. Inspect the route or the specific blocking evidence. Keep the original Draft unchanged if the classification remains unclear. No reanalysis is required.
+
 **Current checkpoint** — Three Arrival Drafts were created. CAP-PLN-002 and CAP-SHP-001 resolved. CAP-ENV-011 is Partial because it lacks a CAP. Select its existing Draft and follow [Review Visibility](VSCS_User_Manual.md#system-context). Inspect the route evidence and related orbital references before deciding. Keep any genuinely visible system subject to the full checks. Verify the saved scope and remaining visible requirements after reopening. No regeneration or reanalysis is required for the existing Drafts.
 
 **27 December 2026** — The first compilation created EP-001 and three Ready Scenes totalling 45 seconds. All three Shot proposals were accepted. The second compilation reused the Episode and Scenes, created three Shots and reported three Ready promotions. Shot Planner confirmed one Ready 15-second Shot per Scene. [Continue with steps 9–11](VSCS_User_Manual.md#xorix-two-compilations). Record the Story binding summary, inspect each selected Shot in Asset Resolver and trace `AUT-ASSET-2023F113C4A4` before binding affected assets.

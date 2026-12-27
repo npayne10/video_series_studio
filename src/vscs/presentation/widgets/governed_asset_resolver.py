@@ -282,6 +282,7 @@ class AssetVisualScopeReviewDialog(QDialog):
         self.evidence_edit.setReadOnly(True)
         self.evidence_edit.setPlainText(
             proposal.scope_evidence
+            or proposal.scope_diagnostic
             or "No current governed Shot evidence establishes a nonvisual exception. "
             "Keep this as a visible asset unless the Shot contract is reviewed."
         )

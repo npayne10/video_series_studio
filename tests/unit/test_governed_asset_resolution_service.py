@@ -50,7 +50,7 @@ def _options(tmp_path: Path) -> BootstrapOptions:
     )
 
 
-def _planning(tmp_path: Path):
+def _planning(tmp_path: Path, *, setting: str = "Xorix orbit"):
     context = build_application_context(_options(tmp_path))
     projects = context.services.require(ProjectService)
     projects.create(tmp_path / "Demo", name="Demo")
@@ -74,7 +74,7 @@ def _planning(tmp_path: Path):
         story_scope="Mauritania settles into orbit.",
         production_objective="Establish planetary scale.",
         target_runtime_seconds=60,
-        setting_requirement="Xorix orbit",
+        setting_requirement=setting,
         required_events=("Xorix fills the forward view",),
     )
     scene = scenes.mark_ready(scene.scene_id)
@@ -1593,7 +1593,9 @@ def test_system_transit_review_preserves_existing_drafts_and_suggests_orbit(
         GovernedAssetResolverDialog,
     )
 
-    context, shots, service, shot = _planning(tmp_path)
+    context, shots, service, shot = _planning(
+        tmp_path, setting="Exterior orbital approach in the Kallambar System toward Xorix."
+    )
     try:
         assets = context.services.require(AssetService)
         system = "CAP-ENV-011"
@@ -1677,6 +1679,10 @@ def test_system_transit_review_preserves_existing_drafts_and_suggests_orbit(
         provider.infer_requirements.assert_not_called()
         assets.update("CAP-PLN-002", AssetUpdate(name="Different planet"))
         assert not service.is_scope_exempt(reviewed)
+        blocked = AssetVisualScopeReviewDialog(service, draft)
+        qtbot.addWidget(blocked)
+        assert "Matches: none" in blocked.evidence_edit.toPlainText()
+        assert blocked.scope_combo.currentData() == "visible_asset"
         with pytest.raises(GovernedAssetResolutionError, match="does not establish"):
             service.review_visual_scope(
                 draft.binding_id,
@@ -1707,3 +1713,47 @@ def test_system_route_requires_specific_unambiguous_evidence():
     assert transit_destination("vela system", "show merin", action, ("merin",)) is None
     assert transit_destination("vela system", action, action, ("merin", "merin")) is None
     assert transit_destination("vela system", action, action, ()) is None
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "vela system",
+        "orbital approach in the vela system",
+        "deep space within the vela system",
+        "orbital space vela system",
+    ],
+)
+def test_system_scene_setting_alone_is_not_a_depiction(setting):
+    from vscs.domain.assets.environment_context import transit_assessment
+
+    action = "carrier travels through the vela system toward merin"
+    context = (("Scene setting", setting), ("Scene scope", "arrival in the vela system"))
+    assert transit_assessment("vela system", action, action, ("merin",), context) == ("merin", "")
+    assert (
+        transit_assessment("vela system", "approach merin", "approach merin", ("merin",), context)[
+            0
+        ]
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "cue",
+    [
+        "show the vela system",
+        "show all planets in the vela system",
+        "a map of the vela system",
+        "reveal its stars",
+        "within the vela system the system remains visible",
+        "the ship is heading toward toria",
+    ],
+)
+def test_contextual_scene_does_not_hide_conflicts(cue):
+    from vscs.domain.assets.environment_context import transit_assessment
+
+    action = "carrier travels through the vela system toward merin"
+    context = (("Scene setting", "deep space in the vela system"), ("Scene objective", cue))
+    planet, reason = transit_assessment("vela system", action, action, ("merin", "toria"), context)
+    assert planet is None
+    assert "Scene objective" in reason and cue in reason

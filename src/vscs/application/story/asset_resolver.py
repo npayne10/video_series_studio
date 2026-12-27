@@ -22,7 +22,7 @@ from vscs.application.asset_resolution import (
 )
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.domain.assets import AssetCategory, AssetStatus
-from vscs.domain.assets.environment_context import associated_planet, transit_destination
+from vscs.domain.assets.environment_context import associated_planet, transit_assessment
 from vscs.domain.caps import ProductionProjection
 
 from .shot_planning import GovernedShotPlanningService, ShotPlan
@@ -82,6 +82,7 @@ class ShotAssetRequirementProposal:
     canonical_status: str = "unresolved"
     suggested_scope: ShotAssetVisualScope = ShotAssetVisualScope.VISIBLE_ASSET
     scope_evidence: str = ""
+    scope_diagnostic: str = ""
 
     @property
     def matched(self) -> bool:
@@ -1067,13 +1068,13 @@ class GovernedAssetResolutionService:
         return replace(proposal, role=role)
 
     def _transit_planet(
-        self, proposal: ShotAssetRequirementProposal, shot: ShotPlan, scene_text: str
-    ) -> tuple[str, str] | None:
+        self, proposal: ShotAssetRequirementProposal, shot: ShotPlan
+    ) -> tuple[tuple[str, str] | None, str]:
         if proposal.expected_category not in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}:
-            return None
+            return None, ""
         name = self._normalize_text(proposal.matched_asset_name)
         if not name.endswith(" system"):
-            return None
+            return None, ""
         assets = self.browser.assets.list()
         systems = [
             item
@@ -1087,32 +1088,46 @@ class GovernedAssetResolutionService:
             or systems[0].category is not proposal.expected_category
             or systems[0].status is AssetStatus.ARCHIVED
         ):
-            return None
+            return (
+                None,
+                f"Check the registered system identity and category for {proposal.matched_asset_id}. Matches: {len(systems)}.",
+            )
         planets = [
             item
             for item in assets
             if item.category is AssetCategory.PLANET and item.status is not AssetStatus.ARCHIVED
         ]
-        # A Scene may store just the parent name as its setting. Other mentions
-        # remain part of the contract, including conflicting visual directions.
         scene = self.shots.scenes.plan(shot.scene_id)
-        setting = getattr(scene, "setting_requirement", "")
-        if setting and self._normalize_text(setting) == name:
-            head, _, tail = scene_text.rpartition(setting)
-            scene_text = head + " " + tail
-        destination = transit_destination(
+        if scene is None:
+            return None, "The parent Scene is unavailable."
+        scene_fields = (
+            *(
+                ("Scene setting", clause)
+                for clause in re.split(r"[,;:()\n]| [\u2014\u2013-] ", scene.setting_requirement)
+            ),
+            ("Scene title", scene.title),
+            ("Scene scope", scene.story_scope),
+            ("Scene objective", scene.production_objective),
+            ("Scene continuity in", scene.continuity_in),
+            ("Scene continuity out", scene.continuity_out),
+            *(("Scene event", event) for event in scene.required_events),
+            *(("Scene constraint", constraint) for constraint in scene.scene_constraints),
+        )
+        destination, reason = transit_assessment(
             name,
             self._normalize_text(shot.required_action),
-            self._normalize_text(scene_text),
+            self._normalize_text(self._shot_only_text(shot)),
             tuple(self._normalize_text(item.name) for item in planets),
+            tuple((label, self._normalize_text(value)) for label, value in scene_fields if value),
         )
+        if destination is None:
+            return None, reason
         for planet in planets:
-            if (
-                self._normalize_text(planet.name) == destination
-                and planet.status is AssetStatus.APPROVED
-            ):
-                return planet.asset_id, planet.name
-        return None
+            if self._normalize_text(planet.name) == destination:
+                if planet.status is AssetStatus.APPROVED:
+                    return (planet.asset_id, planet.name), ""
+                return None, f"Destination {planet.asset_id} is not an approved planet."
+        return None, "The destination planet is unavailable."
 
     def related_orbits(self, binding: ShotAssetBinding) -> tuple[str, ...]:
         """Offer approved orbital references for comparison only, never auto-bind them."""
@@ -1122,9 +1137,8 @@ class GovernedAssetResolutionService:
         )
 
         shot = self._require_ready_shot(binding.shot_id)
-        scene = self.shots.scenes.plan(shot.scene_id)
         proposal = self.scope_suggestion_for_binding(binding)
-        planet = self._transit_planet(proposal, shot, self._scene_shot_text(shot, scene))
+        planet, _ = self._transit_planet(proposal, shot)
         if not planet:
             return ()
         target, name = planet
@@ -1189,7 +1203,7 @@ class GovernedAssetResolutionService:
         Shot occurs but cannot silently turn camera motion into a visible robot or
         make an exterior vessel silhouette necessary in an interior-only Shot.
         """
-        planet = self._transit_planet(proposal, shot, scene_text)
+        planet, diagnostic = self._transit_planet(proposal, shot)
         if planet:
             return replace(
                 proposal,
@@ -1290,6 +1304,7 @@ class GovernedAssetResolutionService:
             proposal,
             suggested_scope=ShotAssetVisualScope.VISIBLE_ASSET,
             scope_evidence="",
+            scope_diagnostic=diagnostic,
         )
 
     def scope_suggestion_for_binding(

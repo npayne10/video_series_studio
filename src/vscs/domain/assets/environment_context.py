@@ -28,40 +28,65 @@ def associated_planet(geography: str, dependencies: tuple[str, ...]) -> str | No
 def transit_destination(
     system: str, action: str, contract: str, planets: tuple[str, ...]
 ) -> str | None:
-    """Recognise a single named transit route. Extra system cues require visual review.
+    """Return the uniquely evidenced destination, if any."""
+    return transit_assessment(system, action, contract, planets)[0]
 
-    Inputs are normalized text, including all Shot fields and relevant Scene evidence.
-    """
+
+def transit_assessment(
+    system: str,
+    action: str,
+    contract: str,
+    planets: tuple[str, ...],
+    scene_fields: tuple[tuple[str, str], ...] = (),
+) -> tuple[str | None, str]:
+    """Require a route in the Shot. Scene metadata may corroborate or veto it."""
     if not system.endswith(" system") or system in {
         "star system",
         "solar system",
         "planetary system",
     }:
-        return None
-    route = rf"\bthrough (?:the )?{re.escape(system)}\b"
+        return None, "A uniquely named system is required."
+    named = rf"(?:the )?{re.escape(system)}\b"
+    route = rf"\bthrough {named}"
     if len(re.findall(route, action)) != 1:
-        return None
-    # A second reference, a system-wide view, or an explicit depiction blocks exemption.
-    remainder = re.sub(route, "", contract)
-    if re.search(
-        r"\b(?:its|their) (?:stars?|planets?|moons?|layout|boundaries|structure)\b", remainder
-    ):
-        return None
-    if re.search(r"\bsystems?\b", remainder) or re.search(
-        r"\b(?:panorama|panoramic|map|diagram|orbital paths|all planets|multiple planets)\b",
-        remainder,
-    ):
-        return None
-    if re.search(
-        r"\b(?:show|reveal|depict|frame|display|render|capture) (?:the )?(?:view |flight )?through\b",
-        contract,
-    ):
-        return None
+        return None, f"Expected one passage through {system} in the Shot action."
+    depiction = (
+        r"\b(?:panorama|panoramic|map|diagram|orbital paths|all planets|multiple planets|every planet|planetary alignment|"
+        r"system wide|entire system|whole system|star chart|constellation)\b"
+        r"|\b(?:its|their) (?:stars?|planets?|moons?|layout|boundaries|structure)\b"
+        r"|\b(?:show|reveal|depict|frame|display|render|capture) (?:the )?(?:view |flight )?through\b"
+        rf"|\b{named} (?:s |is |remains )?(?:visible|shown|depicted|revealed|stars?|planets?|moons?|layout|structure|boundaries)\b"
+    )
+    for field, text in (("Shot", contract), *scene_fields):
+        if not text:
+            continue
+        remainder = re.sub(route, "", text)
+        if field != "Shot":
+            # Trim only the location clause. Keep the rest of the field for
+            # conflict checks, even when it repeats the same place later.
+            remainder = re.sub(rf"\b(?:in|within|inside) {named}", "", remainder)
+            if field == "Scene setting" and re.fullmatch(
+                rf"(?:(?:exterior|orbital|space|approach|deep|setting|near|orbit) )*{named}", text
+            ):
+                remainder = ""
+        if re.search(depiction, text) or re.search(r"\bsystems?\b", remainder):
+            return (
+                None,
+                f"{field} contains a possible system view or another system mention. Check this wording: {text}",
+            )
     matches = [name for name in planets if name and re.search(rf"\b{re.escape(name)}\b", contract)]
     if len(matches) != 1:
-        return None
+        return None, "Expected one registered planet in the Shot. Matches: " + (
+            ", ".join(matches) or "none"
+        )
     destination = matches[0]
+    for field, text in scene_fields:
+        if any(
+            other and other != destination and re.search(rf"\b{re.escape(other)}\b", text)
+            for other in planets
+        ):
+            return None, f"{field} names a different planet. Check this wording: {text}"
     target = rf"\btowards? (?:the )?(?:distant )?(?:blue green )?(?:(?:planet|world) )?{re.escape(destination)}\b"
     if not re.search(target, action):
-        return None
-    return destination
+        return None, f"The Shot action does not establish travel toward {destination}."
+    return destination, ""

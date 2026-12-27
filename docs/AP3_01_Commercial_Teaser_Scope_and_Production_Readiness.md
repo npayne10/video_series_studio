@@ -176,3 +176,7 @@ Before compilation, Proposal Review showed accepted STORY-001 interpretation and
 The operator confirmed three Drafts on Arrival. CAP-ENV-011 has no Canonical Asset Profile. CAP-SHP-001 and CAP-PLN-002 resolved. The approved approach separates evidence of travel through a system from a request to portray it. Only an explicit, current human visibility decision can exempt a contextual binding from a separate image requirement. Preserve the Shot and original asset IDs. Related approved orbit images are advisory and carry their matching basis. No automatic CAP, MASTER or reference creation.
 
 Windows qualification remains open. [Review the existing Draft](user_manual/VSCS_User_Manual.md#system-context), reopen to verify the decision and check that the visible planet and carrier remain governed. Trace the Story exclusion independently.
+
+### AP3-AUTO-02-C1 — Arrival visibility review
+
+On 27 December 2026 the Windows review showed visible_asset with no specific reason. A test repeated the accepted route in a Scene location and reproduced the generic fallback. The exact live Scene fields are unverified. The correction keeps named travel evidence in the Shot action mandatory, checks Scene fields individually for conflicts and reports rejected evidence. Retest the existing Draft without reanalysis. Record the suggested classification and supporting text before confirming any decision.
