@@ -186,3 +186,9 @@ Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresol
 ### Encounter inference discrepancy • 27 December 2026
 
 EP-001-SCN-002-SHT-001 preview offered three new Drafts. Xorix and Mauritania resolved, but CAP-CHR-017 appeared as a partial Supporting Character at 97%. CAP-SHP-006 was absent despite the Story mapping. The deterministic matcher strips “Ambassador” and accepts “Zagkron” alone at 0.97. Verify the cause of the missing vessel separately. The screenshot precedes confirmation. No applied binding or operator decision is inferred.
+
+### AP3-AUTO-03 — Context-Aware Entity and Asset Matching
+
+Decision recorded 27 December 2026. Preserve group-qualified offices during character matching. The Shot resolver previously searched registered names and tags without consulting the Story mapping for formation wording. Match a specific vessel phrase in current Shot evidence against the same Story revision and a unique existing ship mapping. Recheck the live asset category, CAP and references. Preserve formation placement as Shot direction. This supplies a reviewable suggestion only.
+
+Offline coverage includes the Arrival, Encounter and Containment actions, explicit character appearances, combined appearances, ambiguous and stale mappings and manual binding preservation. Windows confirmation remains open. Keep the previous Arrival review intact and inspect Encounter before applying Drafts. No new production authority.

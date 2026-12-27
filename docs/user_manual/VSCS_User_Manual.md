@@ -363,6 +363,8 @@ In Scene Planner select Encounter, open **Shot Planner…**, select **EP-001-SCN
 
 **Encounter checkpoint, 27 December 2026** — Select **No** if the preview offers CAP-CHR-017 (Zagkron Ambassador) for “Zagkron warship formations”. This cancels the proposed batch before Draft creation. Keep Arrival unchanged. Check the Story mapping to CAP-SHP-006 (Zagkron Battleship) for the vessel design, alongside CAP-PLN-002 and CAP-SHP-001. Preserve formation layout as Shot direction. Review any environment requirement against the Shot evidence. Verify Containment independently.
 
+**AP3-AUTO-03 retest** — Close any old inference prompt with **No**. Reopen Encounter in **Asset Resolver…** after updating. Inspect the offline preview first. If Drafts are needed, use **Analyze Requirements** and check the individual IDs before confirming. Expect CAP-SHP-006 for the vessel design with Xorix and Mauritania. If the ship is missing, check the current Story revision, the exact formation wording in the Shot and the existing ship mapping in **Review XPD Matches…**. A faction name alone cannot identify a vessel. Keep conflicting or missing matches under human review. Applying inference creates or updates Drafts. Review each binding and its reference readiness separately.
+
 **First compilation — Episode and Scenes**
 
 1. Select the correct Story and revision. If you have just run **Story → Canonical Library → Resolve Story Entities**, close the fixed summary with **OK**. Open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select individual rows to read their diagnostics. Record any unresolved identity for follow-up.

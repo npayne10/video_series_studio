@@ -27,6 +27,22 @@ from vscs.domain.caps import ProductionProjection
 
 from .shot_planning import GovernedShotPlanningService, ShotPlan
 
+_VESSEL_WORDS = frozenset(
+    word + suffix
+    for word in (
+        "ship",
+        "vessel",
+        "warship",
+        "battleship",
+        "fleet",
+        "cruiser",
+        "destroyer",
+        "frigate",
+        "carrier",
+    )
+    for suffix in ("", "s")
+)
+
 
 class GovernedAssetResolutionError(RuntimeError):
     """Raised when governed Shot asset resolution cannot be processed safely."""
@@ -538,6 +554,66 @@ class GovernedAssetResolutionService:
             f"{proposal.confidence:.2f}. {proposal.rationale}"
         ).strip()
 
+    def _story_vessel_mentions(self, scene: Any, shot_text: str) -> dict[str, str]:
+        """Join exact Shot vessel phrases to current Story IDs, never to Shot proposal IDs."""
+        from vscs.application.automation.canonical_review_state import identity_blocked
+        from vscs.application.automation.contracts import (
+            AutomationProposalStatus,
+            AutomationProposalType,
+        )
+        from vscs.application.automation.service import AutomationProposalService
+        from vscs.application.story_analysis.cache import StoryAnalysisCacheService
+        from vscs.application.story_analysis.source_reader import (
+            StorySourceReader,
+            StorySourceReadError,
+        )
+
+        if scene is None or _VESSEL_WORDS.isdisjoint(shot_text.split()):
+            return {}
+        service = AutomationProposalService(self.projects)
+        if not service.proposal_file.is_file():
+            return {}
+        episodes = self.shots.scenes.episodes
+        episode = episodes.plan(scene.episode_id)
+        if episode is None:
+            return {}
+        story = episodes.stories.story(episode.story_id, include_archived=False)
+        if story is None:
+            return {}
+        try:
+            revision = StoryAnalysisCacheService.revision(story, StorySourceReader().read(story))
+        except StorySourceReadError:
+            return {}
+
+        matches: dict[str, set[str]] = {}
+        for entry in service.list_proposals():
+            data = entry.payload
+            asset_id = str(data.get("matched_asset_id", "")).strip()
+            if (
+                entry.proposal_type is not AutomationProposalType.ASSET
+                or entry.status is AutomationProposalStatus.REJECTED
+                or entry.provenance.source_story_id != story.story_id
+                or entry.provenance.source_revision != revision
+                or data.get("resolution_kind") != "existing_canonical_asset"
+                or data.get("expected_asset_category") != AssetCategory.SHIP.value
+                or data.get("canonical_scope", "")
+                not in {"", "project_canonical", "story_unique_canonical"}
+                or not asset_id
+                or asset_id in data.get("rejected_canonical_asset_ids", [])
+                or identity_blocked(data)
+            ):
+                continue
+            for label in (data.get("name", ""), *data.get("aliases", [])):
+                phrase = self._normalize_text(str(label))
+                words = set(phrase.split())
+                if (
+                    not _VESSEL_WORDS.isdisjoint(words)
+                    and words - _VESSEL_WORDS - {"a", "the", "formation", "formations", "of"}
+                    and f" {phrase} " in f" {shot_text} "
+                ):
+                    matches.setdefault(phrase, set()).add(asset_id)
+        return {next(iter(ids)): phrase for phrase, ids in matches.items() if len(ids) == 1}
+
     def _deterministic_requirements(
         self,
         shot: ShotPlan,
@@ -549,10 +625,21 @@ class GovernedAssetResolutionService:
         proposals: list[ShotAssetRequirementProposal] = []
         normalized_text = self._normalize_text(scene_text)
         shot_text = self._normalize_text(self._shot_only_text(shot))
+        vessels = self._story_vessel_mentions(scene, shot_text)
         for item in items:
             if item.category in SPECIALIST_CATEGORIES:
                 continue
             shot_evidence = self._asset_evidence(item, shot_text)
+            if (
+                item.category is AssetCategory.SHIP
+                and item.asset_id in vessels
+                and (shot_evidence is None or shot_evidence[0] < 1.0)
+            ):
+                shot_evidence = (
+                    1.0,
+                    f"Current Story maps '{vessels[item.asset_id]}' in this Shot to "
+                    f"{item.asset_id}. Use the vessel design. Follow Shot direction for layout.",
+                )
             scene_evidence = self._asset_evidence(item, normalized_text)
             persistent_scene_evidence = (
                 scene_evidence
@@ -643,7 +730,20 @@ class GovernedAssetResolutionService:
     def _character_explicit_in_shot(cls, name: str, shot: ShotPlan) -> bool:
         aliases = cls._character_aliases(name)
         shot_text = cls._normalize_text(cls._shot_only_text(shot))
-        return any(f" {alias} " in f" {shot_text} " for alias in aliases)
+        if (
+            " " in cls._normalize_text(name)
+            and f" {cls._normalize_text(name)} " in f" {shot_text} "
+        ):
+            return True
+        # A short name modifying a vessel group alone is insufficient cast evidence.
+        for alias in aliases:
+            for occurrence in re.finditer(rf"\b{re.escape(alias)}\b", shot_text):
+                following = shot_text[occurrence.end() :].split()[:3]
+                while following and following[0] in {"defensive", "war", "naval", "military"}:
+                    following.pop(0)
+                if not following or following[0] not in _VESSEL_WORDS | {"formation", "formations"}:
+                    return True
+        return False
 
     @classmethod
     def _unresolved_character_supported_by_shot(
@@ -977,9 +1077,12 @@ class GovernedAssetResolutionService:
     @classmethod
     def _character_aliases(cls, name: str) -> tuple[str, ...]:
         title_tokens = {"captain", "commander", "major", "doctor", "dr", "ambassador"}
-        tokens = tuple(
-            token for token in cls._normalize_text(name).split() if token not in title_tokens
-        )
+        parts = cls._normalize_text(name).split()
+        # A postpositive office (e.g. "Guild Ambassador") qualifies a group.
+        # Removing it would turn every mention of that group into a cast member.
+        if parts and parts[-1] in title_tokens:
+            return (" ".join(parts),)
+        tokens = tuple(token for token in parts if token not in title_tokens)
         aliases: list[str] = []
         full = " ".join(tokens)
         if full:

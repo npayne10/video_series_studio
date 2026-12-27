@@ -50,7 +50,12 @@ def _options(tmp_path: Path) -> BootstrapOptions:
     )
 
 
-def _planning(tmp_path: Path, *, setting: str = "Xorix orbit"):
+def _planning(
+    tmp_path: Path,
+    *,
+    setting: str = "Xorix orbit",
+    scene_scope: str = "Mauritania settles into orbit.",
+):
     context = build_application_context(_options(tmp_path))
     projects = context.services.require(ProjectService)
     projects.create(tmp_path / "Demo", name="Demo")
@@ -71,7 +76,7 @@ def _planning(tmp_path: Path, *, setting: str = "Xorix orbit"):
         episode_id=episode.episode_id,
         sequence_number=1,
         title="Orbital Arrival",
-        story_scope="Mauritania settles into orbit.",
+        story_scope=scene_scope,
         production_objective="Establish planetary scale.",
         target_runtime_seconds=60,
         setting_requirement=setting,
@@ -1757,3 +1762,142 @@ def test_contextual_scene_does_not_hide_conflicts(cue):
     planet, reason = transit_assessment("vela system", action, action, ("merin", "toria"), context)
     assert planet is None
     assert "Scene objective" in reason and cue in reason
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        (
+            "ISG Mauritania approaches Xorix through the Kallambar System.",
+            {"CAP-SHP-001", "CAP-PLN-002"},
+        ),
+        (
+            "Mauritania approaches Xorix as distant Zagkron warship formations become visible ahead.",
+            {"CAP-SHP-001", "CAP-PLN-002", "CAP-SHP-006"},
+        ),
+        (
+            "Show Xorix and the layered Zagkron warship formations oriented inward toward the system.",
+            {"CAP-PLN-002", "CAP-SHP-006"},
+        ),
+        ("Xorix and the Zagkron Ambassador appear together.", {"CAP-PLN-002", "CAP-CHR-017"}),
+        ("Xorix and distant warships.", {"CAP-PLN-002"}),
+        (
+            "Zagkron Ambassador watches the Zagkron warship formations above Xorix.",
+            {"CAP-PLN-002", "CAP-SHP-006", "CAP-CHR-017"},
+        ),
+    ],
+)
+def test_story_formation_identity_is_shot_local(tmp_path, action, expected):
+    from vscs.application.automation.contracts import (
+        AutomationProposal,
+        AutomationProposalStatus,
+        AutomationProposalType,
+        AutomationProvenance,
+        AutomationSourceKind,
+    )
+    from vscs.application.automation.service import AutomationProposalService
+    from vscs.application.story_analysis.cache import StoryAnalysisCacheService
+
+    context, shots, service, shot = _planning(
+        tmp_path, setting="Deep space", scene_scope="An orbital approach."
+    )
+    try:
+        for key, name, category in (
+            ("CAP-PLN-002", "Xorix", AssetCategory.PLANET),
+            ("CAP-SHP-001", "Mauritania", AssetCategory.SHIP),
+            ("CAP-SHP-006", "Zagkron Battleship", AssetCategory.SHIP),
+            ("CAP-CHR-017", "Zagkron Ambassador", AssetCategory.CHARACTER),
+        ):
+            _approved_named_asset(context, tmp_path, asset_id=key, name=name, category=category)
+        stories = shots.scenes.episodes.stories
+        story = stories.story("STORY-001")
+        path = tmp_path / "story.txt"
+        path.write_text("Zagkron warship formations", encoding="utf-8")
+        story = stories.update_story(
+            story.story_id,
+            title=story.title,
+            description="",
+            source_type=story.source_type,
+            source_path=str(path),
+        )
+        current = _inspection_shot(shots, shot, action=action)
+        proposals = AutomationProposalService(service.projects)
+        record = proposals.save(
+            AutomationProposal(
+                proposal_id="AUT-ASSET-FORMATION",
+                proposal_type=AutomationProposalType.ASSET,
+                target_id="CAP-SHP-006",
+                provenance=AutomationProvenance(
+                    AutomationSourceKind.DETERMINISTIC_RESOLUTION,
+                    story.story_id,
+                    StoryAnalysisCacheService.revision(story, path.read_text()),
+                    "Story",
+                ),
+                payload={
+                    "resolution_kind": "existing_canonical_asset",
+                    "canonical_scope": "project_canonical",
+                    "expected_asset_category": "ship",
+                    "name": "Zagkron warship formations",
+                    "matched_asset_id": "CAP-SHP-006",
+                    "aliases": ["Zagkron", "warships"],
+                },
+            )
+        )
+
+        def preview():
+            return service.infer_requirements(current.shot_id, include_ai=False)
+
+        rows = preview()
+        assert {p.matched_asset_id for p in rows} == expected
+        assert len(rows) == len(expected)
+        assert service.list_bindings() == ()
+        if "CAP-SHP-006" not in expected:
+            return
+
+        def missing():
+            assert all(p.matched_asset_id != "CAP-SHP-006" for p in preview())
+
+        for change in (
+            {"canonical_scope": "deferred"},
+            {"expected_asset_category": "character"},
+            {"rejected_canonical_asset_ids": ["CAP-SHP-006"]},
+            {"diagnostics": [{"code": "asset.not_found"}]},
+        ):
+            proposals.save(replace(record, payload={**record.payload, **change}))
+            missing()
+        proposals.save(replace(record, status=AutomationProposalStatus.REJECTED))
+        missing()
+        proposals.save(record)
+        conflict = proposals.save(
+            replace(
+                record,
+                proposal_id="AUT-ASSET-OTHER",
+                payload={**record.payload, "matched_asset_id": "CAP-SHP-999"},
+            )
+        )
+        missing()
+        proposals.save(replace(conflict, status=AutomationProposalStatus.REJECTED))
+        assert preview() == rows
+        proposals.save(
+            replace(record, provenance=replace(record.provenance, source_story_id="STORY-002"))
+        )
+        missing()
+        proposals.save(record)
+        path.write_text("Changed.", encoding="utf-8")
+        missing()
+        assert service.list_bindings() == ()
+    finally:
+        context.shutdown()
+
+
+@pytest.mark.parametrize("name", ["Zagkron Ambassador", "Ambassador Zagkron", "Zagkron"])
+def test_group_modifier_alone_cannot_establish_cast(name, tmp_path):
+    context, _, service, shot = _planning(tmp_path)
+    try:
+        action = replace(shot, required_action="Zagkron defensive formations hold position.")
+        assert not service._character_explicit_in_shot(name, action)
+        assert service._character_explicit_in_shot(
+            name, replace(action, required_action=f"{name} speaks.")
+        )
+    finally:
+        context.shutdown()

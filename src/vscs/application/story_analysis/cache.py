@@ -71,7 +71,8 @@ class StoryAnalysisCacheService:
         self.assets = assets
         self.engine = engine
 
-    def revision(self, story: StoryRecord, source_text: str) -> str:
+    @staticmethod
+    def revision(story: StoryRecord, source_text: str) -> str:
         """Return a stable revision hash for every analysis-relevant Story input."""
         payload = "\n".join(
             (
