@@ -244,3 +244,7 @@ Camera Planner opened for EP-001-SCN-001-SHT-001 with the upstream Shot and asse
 #### Arrival draft and automation sequence
 
 The first Arrival Draft showed Wide, Eye Level, Track, 28 mm, 1.60 m and Preserve Previous. Those values match the default pattern. The screenshot alone cannot establish the proposal source. Keep the Draft while checking Story → Proposal Review for the current Shot’s Performance, Environment, Camera and Lighting proposals. Verify the camera direction establishes the approach for Encounter and that height has a meaningful orbital reference before marking the plan Ready.
+
+#### Specialist generation • 28 December 2026
+
+Performance produced three proposals with zero containing supported spoken content. Environment produced three proposals preserving unspecified core physical values as unknown. Camera & Lighting produced three Camera and three Lighting proposals. The dialogs confirm generation only. They establish no specialist approval. Keep the Arrival Camera Draft unchanged pending comparison. Next, generate Continuity for the current Story revision and check the approach direction, the progressive reveal of the defensive formations and stable starlight across the three Shots.
