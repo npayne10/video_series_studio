@@ -258,7 +258,12 @@ class AutomationProposalReviewDialog(QDialog):
             self.details.clear()
             self._sync_action_state()
             return
-        self.details.setPlainText(self._detail_text(proposal))
+        details = self._detail_text(proposal)
+        if self._acceptance is not None and proposal.proposal_type is AutomationProposalType.ASSET:
+            reason = self._acceptance._eligibility_blocker(proposal)
+            if reason:
+                details = reason + "\n\n" + details
+        self.details.setPlainText(details)
         self._sync_action_state()
 
     def _sync_action_state(self) -> None:
@@ -405,7 +410,7 @@ class AutomationProposalReviewDialog(QDialog):
         except (ProposalAcceptanceError, AutomationProposalError, ValueError) as exc:
             self._error(str(exc))
             return
-        blocker_preview = self._preview(summary.blockers)
+        blocker_preview = self._preview(summary.blockers) + self._maintenance(summary.maintenance)
         QMessageBox.information(
             self,
             "Proposal Acceptance Complete",
@@ -448,7 +453,7 @@ class AutomationProposalReviewDialog(QDialog):
         except (AutomationCompilationError, ValueError) as exc:
             self._error(str(exc))
             return
-        blocker_preview = self._preview(report.blockers)
+        blocker_preview = self._preview(report.blockers) + self._maintenance(report.maintenance)
         QMessageBox.information(
             self,
             "Accepted Proposal Compilation Complete",
@@ -483,6 +488,14 @@ class AutomationProposalReviewDialog(QDialog):
 
     def _error(self, message: str) -> None:
         QMessageBox.critical(self, "Automation Proposal Review", message)
+
+    @staticmethod
+    def _maintenance(values: tuple[str, ...]) -> str:
+        return (
+            "\n\nDeferred canonical maintenance (no approval):\n" + "\n".join(values)
+            if values
+            else ""
+        )
 
     @staticmethod
     def _preview(values: tuple[str, ...], limit: int = 5) -> str:

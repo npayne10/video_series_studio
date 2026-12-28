@@ -24,6 +24,7 @@ from vscs.application.story import (
     build_scene_id,
 )
 
+from .canonical_readiness import canonical_finding
 from .canonical_review_state import reviewed_local_scope
 from .contracts import AutomationProposal, AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalError, AutomationProposalService
@@ -50,6 +51,7 @@ class ProposalAcceptanceSummary:
     rejected: int
     accepted_proposal_ids: tuple[str, ...]
     blockers: tuple[str, ...]
+    maintenance: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +75,7 @@ class AutoCompilationReport:
     authority_map: dict[str, str]
     deferred: tuple[str, ...]
     blockers: tuple[str, ...]
+    maintenance: tuple[str, ...] = ()
 
 
 class ProposalAcceptanceService:
@@ -111,6 +114,7 @@ class ProposalAcceptanceService:
         rejected = 0
         accepted_ids: list[str] = []
         blockers: list[str] = []
+        maintenance: list[str] = []
         review_notes = notes.strip()
 
         for proposal in sorted(current, key=self._acceptance_order):
@@ -120,7 +124,13 @@ class ProposalAcceptanceService:
                     f"{proposal.proposal_id}: rejected proposal remains excluded from compilation"
                 )
                 continue
-            blocker = self._eligibility_blocker(proposal)
+            finding = canonical_finding(self.proposals, proposal)
+            if finding:
+                (maintenance if finding.deferred else blockers).append(
+                    f"{proposal.proposal_id}: {finding.message}"
+                )
+                continue
+            blocker = self._continuity_blocker(proposal)
             if blocker:
                 blockers.append(f"{proposal.proposal_id}: {blocker}")
                 continue
@@ -161,20 +171,15 @@ class ProposalAcceptanceService:
             rejected=rejected,
             accepted_proposal_ids=tuple(accepted_ids),
             blockers=tuple(blockers),
+            maintenance=tuple(maintenance),
         )
 
+    def _eligibility_blocker(self, proposal: AutomationProposal) -> str:
+        finding = canonical_finding(self.proposals, proposal)
+        return finding.message if finding else self._continuity_blocker(proposal)
+
     @staticmethod
-    def _eligibility_blocker(proposal: AutomationProposal) -> str:
-        if proposal.proposal_type is AutomationProposalType.ASSET:
-            if reviewed_local_scope(proposal):
-                return ""
-            canonical_status = str(proposal.payload.get("canonical_status", "")).strip()
-            human_resolution = bool(proposal.payload.get("human_resolution_required"))
-            if canonical_status != "resolved" or human_resolution:
-                return (
-                    "canonical asset is not fully resolved; asset identity must remain under human "
-                    "canonical governance"
-                )
+    def _continuity_blocker(proposal: AutomationProposal) -> str:
         if proposal.proposal_type is AutomationProposalType.CONTINUITY:
             conflicts = proposal.payload.get("continuity_conflicts")
             if isinstance(conflicts, list) and conflicts:
@@ -265,6 +270,7 @@ class ProposalAutoCompilationOrchestrator:
         }
         authority_map: dict[str, str] = {}
         blockers: list[str] = []
+        maintenance: list[str] = []
         deferred: list[str] = []
         episodes_created = 0
         episodes_reused = 0
@@ -318,7 +324,15 @@ class ProposalAutoCompilationOrchestrator:
             ) as exc:
                 blockers.append(f"{proposal.proposal_id}: {exc}")
 
-        for proposal in accepted:
+        for proposal in current:
+            finding = canonical_finding(self.proposals, proposal, authority_map)
+            if finding:
+                (maintenance if finding.deferred else blockers).append(
+                    f"{proposal.proposal_id}: {finding.message}"
+                )
+                continue
+            if not proposal.consumable:
+                continue
             if proposal.proposal_type in {
                 AutomationProposalType.STORY_INTERPRETATION,
                 AutomationProposalType.EPISODE,
@@ -348,14 +362,10 @@ class ProposalAutoCompilationOrchestrator:
             item
             for item in current
             if item.status is not AutomationProposalStatus.ACCEPTED
-            and item.proposal_type
-            in {
-                AutomationProposalType.ASSET,
-                AutomationProposalType.CONTINUITY,
-            }
+            and item.proposal_type is AutomationProposalType.CONTINUITY
         )
         for proposal in unresolved_current:
-            reason = ProposalAcceptanceService._eligibility_blocker(proposal)
+            reason = ProposalAcceptanceService._continuity_blocker(proposal)
             if reason:
                 blockers.append(f"{proposal.proposal_id}: {reason}")
 
@@ -377,6 +387,7 @@ class ProposalAutoCompilationOrchestrator:
             authority_map=dict(sorted(authority_map.items())),
             deferred=tuple(deferred),
             blockers=tuple(blockers),
+            maintenance=tuple(maintenance),
         )
         self._write_report(report)
         return report
@@ -395,6 +406,7 @@ class ProposalAutoCompilationOrchestrator:
         report["authority_map"] = {
             str(key): str(value) for key, value in dict(report.get("authority_map", {})).items()
         }
+        report["maintenance"] = tuple(str(value) for value in report.get("maintenance", []))
         report["deferred"] = tuple(str(value) for value in report.get("deferred", []))
         report["blockers"] = tuple(str(value) for value in report.get("blockers", []))
         return AutoCompilationReport(**report)

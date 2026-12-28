@@ -986,6 +986,10 @@ class ProductionPreparationDialog(QDialog):
                 for key, message in current.visual_review_notices
                 if key == (item.asset_id, item.shot_id, item.view, item.orientation)
             )
+            if item.classification and item.classification.value == "E":
+                lines.append(
+                    "Context only for this Shot. Story identity and CAP maintenance are reviewed separately in AI Review & Gap Detection."
+                )
             lines.extend(item.reasons)
             lines.extend(item.deferred_minor_findings)
             lines.append("Existing references: " + ", ".join(item.alternative_reference_ids))

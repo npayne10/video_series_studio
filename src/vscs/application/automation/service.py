@@ -6,10 +6,11 @@ import json
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 
+from .canonical_readiness import canonical_finding
 from .contracts import (
     AutomationProposal,
     AutomationProposalStatus,
@@ -18,6 +19,9 @@ from .contracts import (
     AutomationSourceKind,
 )
 from .spoken_content import has_no_speech_placeholder
+
+if TYPE_CHECKING:
+    from vscs.application.story.asset_resolver import GovernedAssetResolutionService
 
 
 class AutomationProposalError(RuntimeError):
@@ -32,6 +36,7 @@ class AutomationProposalService:
 
     def __init__(self, projects: ProjectService) -> None:
         self.projects = projects
+        self.governed_assets: GovernedAssetResolutionService | None = None
         from .accepted_proposal_integration import install_accepted_proposal_consumption
 
         install_accepted_proposal_consumption(self)
@@ -153,6 +158,9 @@ class AutomationProposalService:
             raise ValueError("Human identity is required to accept automation")
         if current.status is not AutomationProposalStatus.REVIEWED or not current.human_reviewed:
             raise AutomationProposalError("Automation must be human-reviewed before acceptance")
+        finding = canonical_finding(self, current)
+        if finding:
+            raise AutomationProposalError(finding.message)
         if self.needs_no_speech_normalization(current):
             raise AutomationProposalError("Reject and replace the reviewed no-speech placeholder")
         updated = replace(

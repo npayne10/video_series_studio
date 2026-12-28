@@ -260,3 +260,11 @@ The report covered 29 proposals and flagged CAP-ENV-011 (Kallambar System) as it
 #### Kallambar diagnosis • AUT-ASSET-2023F113C4A4
 
 The current proposal matched approved CAP-ENV-011 as an existing project-canonical environment through human review. The proposal itself remains proposed. Its only diagnostic is cap.not_found, with a null profile and no references returned. The legacy Locked tag warrants checking profile migration. It does not prove a current profile exists. Arrival’s reviewed nonvisual decision remains separate. The generic identity message is misleading, while the partial status still excludes this asset from eligible-set acceptance. No evidence establishes that an additional image is needed or that the other specialist proposals failed.
+
+### AP3-AUTO-07 — Context-Aware Canonical Readiness and Gap Reconciliation
+
+The XPD workbook importer writes asset tags and import provenance. A Locked tag alone cannot establish that a profile was migrated. The resolver checks the separate VSCS CAP record. The cause of any missing local profile still requires inspection of the project.
+
+The automated test project verified a reviewed transit context, a second Shot, direct and bulk acceptance safeguards, compilation and the proposal review dialog. Changing the asset, removing the binding, reversing visibility or introducing a visible use restores blocking behaviour. No production authority is granted.
+
+**Windows verification pending.** Rerun gap detection for STORY-001 without regenerating the 29 proposals. If the original evidence remains current and all uses qualify, expect one informational canonical maintenance entry for CAP-ENV-011, zero blockers and zero warnings. Confirm the evidence names the reviewed Arrival binding’s Shot and reviewer. Keep AUT-ASSET-2023F113C4A4 unaccepted and the Arrival Camera Draft unchanged. If any check fails, retain the blocker and inspect its reason before proceeding.

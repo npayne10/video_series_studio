@@ -182,6 +182,7 @@ def install_story_browser() -> None:
         planning_integration = window.services.require(GovernedPlanningIntegrationService)
         proposal_store = window.services.require(AutomationProposalService)
 
+        proposal_store.governed_assets = governed_assets
         acceptance_service = window.services.get(ProposalAcceptanceService)
         if acceptance_service is None:
             acceptance_service = window.services.register(
