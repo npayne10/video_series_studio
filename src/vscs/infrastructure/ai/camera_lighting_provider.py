@@ -54,7 +54,7 @@ class _LightingResponse(BaseModel):
     ]
     key_direction: Literal["motivated", "front_side", "side", "back", "top"]
     key_quality: Literal["soft", "medium", "hard"]
-    color_temperature_k: int = Field(ge=1000, le=20000)
+    color_temperature_k: int = Field(ge=1500, le=20000)
     fill_level_percent: int = Field(ge=0, le=100)
     exposure_intent: Literal[
         "balanced", "protect_highlights", "preserve_shadow_detail", "silhouette_biased"

@@ -149,6 +149,16 @@ class GovernedLightingPlanningService:
         return tuple((item.asset_id, item.name) for item in result.items)
 
     def suggested_plan(self, shot_id: str) -> LightingPlan:
+        from ..automation.plan_reconciliation import preview
+
+        try:
+            result = preview(self, shot_id).candidate
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedLightingPlanningError(str(exc)) from exc
+        assert isinstance(result, LightingPlan)
+        return result
+
+    def default_plan(self, shot_id: str) -> LightingPlan:
         """Return deterministic conservative lighting defaults without persisting them."""
         shot, camera = self._require_ready_context(shot_id)
         # Creative lighting suggestions are derived from positive Shot narrative
@@ -253,8 +263,26 @@ class GovernedLightingPlanningService:
     def create_suggested(self, shot_id: str) -> LightingPlan:
         if self.plan(shot_id) is not None:
             raise GovernedLightingPlanningError(f"Lighting Plan already exists for {shot_id}")
-        plan = self.suggested_plan(shot_id)
-        self._write((*self.list_plans(), plan))
+        from ..automation.plan_reconciliation import apply_review, preview
+
+        try:
+            review = preview(self, shot_id)
+            if review.proposal is not None:
+                created = apply_review(self, review)
+                assert isinstance(created, LightingPlan)
+                return created
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedLightingPlanningError(str(exc)) from exc
+        plan = review.candidate
+        assert isinstance(plan, LightingPlan)
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
+        return plan
+
+    def create_default(self, shot_id: str) -> LightingPlan:
+        plan = self.default_plan(shot_id)
+        if self.plan(plan.shot_id) is not None:
+            raise GovernedLightingPlanningError("Plan already exists")
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
         return plan
 
     def create(
@@ -274,6 +302,7 @@ class GovernedLightingPlanningService:
         continuity_notes: str = "",
         lighting_constraints: tuple[str, ...] = (),
         lighting_profile_asset_id: str = "",
+        _receipt: dict[str, Any] | None = None,
     ) -> LightingPlan:
         shot, camera = self._require_ready_context(shot_id)
         profile_id = lighting_profile_asset_id.strip().upper()
@@ -300,7 +329,7 @@ class GovernedLightingPlanningService:
             camera_context_hash=self._camera_context_hash(camera),
             lighting_profile_hash=self._profile_hash(profile_id),
         )
-        self._write((*self.list_plans(), plan))
+        self._write((*self.list_plans(), plan), (plan.shot_id, _receipt or {"source": "Manual"}))
         return plan
 
     def update(
@@ -320,6 +349,7 @@ class GovernedLightingPlanningService:
         continuity_notes: str,
         lighting_constraints: tuple[str, ...],
         lighting_profile_asset_id: str,
+        _receipt: dict[str, Any] | None = None,
     ) -> LightingPlan:
         current = self._require_plan(shot_id)
         if current.status is not LightingPlanStatus.DRAFT:
@@ -348,7 +378,11 @@ class GovernedLightingPlanningService:
             camera_context_hash=self._camera_context_hash(camera),
             lighting_profile_hash=self._profile_hash(profile_id),
         )
-        self._replace(updated)
+        if _receipt is None:
+            from ..automation.plan_reconciliation import changed_fields
+
+            _receipt = {"source": "Manual edit", "fields": changed_fields(current, updated)}
+        self._replace(updated, _receipt)
         return updated
 
     def mark_ready(self, shot_id: str) -> LightingPlan:
@@ -483,17 +517,23 @@ class GovernedLightingPlanningService:
             raise GovernedLightingPlanningError(f"Lighting Plan not found for Shot: {shot_id}")
         return plan
 
-    def _replace(self, updated: LightingPlan) -> None:
+    def _replace(self, updated: LightingPlan, receipt: dict[str, Any] | None = None) -> None:
         self._write(
             tuple(
                 updated if plan.shot_id == updated.shot_id else plan for plan in self.list_plans()
-            )
+            ),
+            (updated.shot_id, receipt) if receipt else None,
         )
 
-    def _write(self, plans: tuple[LightingPlan, ...]) -> None:
+    def _write(
+        self, plans: tuple[LightingPlan, ...], event: tuple[str, dict[str, Any]] | None = None
+    ) -> None:
         path = self.planning_file
         path.parent.mkdir(parents=True, exist_ok=True)
+        from ..automation.plan_reconciliation import history_for_write
+
         payload = {
+            "proposal_history": history_for_write(path, plans, event),
             "schema_version": self.SCHEMA_VERSION,
             "lighting_plans": [
                 self._to_dict(plan) for plan in sorted(plans, key=lambda item: item.shot_id)

@@ -261,7 +261,7 @@ class CameraLightingProposalAutomationService:
 
     @staticmethod
     def _validate_lighting(draft: LightingProposalDraft, shot_id: str) -> None:
-        if not 1000 <= draft.color_temperature_k <= 20000:
+        if not 1500 <= draft.color_temperature_k <= 20000:
             raise ValueError(f"Lighting proposal for {shot_id} has invalid color temperature")
         if not 0 <= draft.fill_level_percent <= 100:
             raise ValueError(f"Lighting proposal for {shot_id} has invalid fill level")

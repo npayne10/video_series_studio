@@ -34,12 +34,13 @@ class AutomationProposalService:
     FILE_NAME = "automation_proposals.json"
     SCHEMA_VERSION = "1.0"
 
-    def __init__(self, projects: ProjectService) -> None:
+    def __init__(self, projects: ProjectService, *, install_hooks: bool = True) -> None:
         self.projects = projects
         self.governed_assets: GovernedAssetResolutionService | None = None
         from .accepted_proposal_integration import install_accepted_proposal_consumption
 
-        install_accepted_proposal_consumption(self)
+        if install_hooks:
+            install_accepted_proposal_consumption(self)
 
     @property
     def proposal_file(self) -> Path:

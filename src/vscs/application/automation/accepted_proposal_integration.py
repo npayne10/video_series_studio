@@ -30,11 +30,9 @@ from vscs.application.story import (
     EnvironmentPlan,
     ExposureIntent,
     GovernedCameraPlanningError,
-    GovernedCameraPlanningService,
     GovernedEnvironmentPlanningError,
     GovernedEnvironmentPlanningService,
     GovernedLightingPlanningError,
-    GovernedLightingPlanningService,
     KeyDirection,
     LensFamily,
     LightingIntent,
@@ -227,10 +225,6 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
         [ActionPerformanceCompilerService, str], ActionPerformanceDraft
     ]
     original_action_create = ActionPerformanceCompilerService.create_from_current_package
-    original_camera_suggested: Callable[[GovernedCameraPlanningService, str], CameraPlan]
-    original_camera_suggested = GovernedCameraPlanningService.suggested_plan
-    original_lighting_suggested: Callable[[GovernedLightingPlanningService, str], LightingPlan]
-    original_lighting_suggested = GovernedLightingPlanningService.suggested_plan
     original_environment_suggested: Callable[
         [GovernedEnvironmentPlanningService, str], EnvironmentPlan
     ]
@@ -265,24 +259,6 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
             closing_state=str(payload.get("closing_state", "")).strip(),
             timing_notes=str(payload.get("timing_notes", "")).strip(),
         )
-
-    def camera_suggested(service: GovernedCameraPlanningService, shot_id: str) -> CameraPlan:
-        base = original_camera_suggested(service, shot_id)
-        proposal = accepted_current_proposal(
-            AutomationProposalType.CAMERA,
-            base.shot_id,
-            project_directory=service.projects.project_directory,
-        )
-        return _camera_from_proposal(base, proposal) if proposal is not None else base
-
-    def lighting_suggested(service: GovernedLightingPlanningService, shot_id: str) -> LightingPlan:
-        base = original_lighting_suggested(service, shot_id)
-        proposal = accepted_current_proposal(
-            AutomationProposalType.LIGHTING,
-            base.shot_id,
-            project_directory=service.projects.project_directory,
-        )
-        return _lighting_from_proposal(base, proposal) if proposal is not None else base
 
     def environment_suggested(
         service: GovernedEnvironmentPlanningService,
@@ -323,8 +299,6 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
         return updated
 
     ActionPerformanceCompilerService.create_from_current_package = action_create  # type: ignore[assignment]
-    GovernedCameraPlanningService.suggested_plan = camera_suggested  # type: ignore[assignment]
-    GovernedLightingPlanningService.suggested_plan = lighting_suggested  # type: ignore[assignment]
     GovernedEnvironmentPlanningService.suggested_plan = environment_suggested  # type: ignore[assignment]
     ContinuityCompilerService.create_from_current_package = continuity_create  # type: ignore[assignment]
     _INSTALLED = True

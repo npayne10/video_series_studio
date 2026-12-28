@@ -266,6 +266,11 @@ class GovernedCameraPlannerDialog(QDialog):
         guidance.setWordWrap(True)
         root.addWidget(guidance)
 
+        from .plan_reconciliation import ProposalBar
+
+        self.proposal_bar = ProposalBar(self.service, self.shot_id, self.refresh, self)
+        root.addWidget(self.proposal_bar)
+
         toolbar = QHBoxLayout()
         self.suggest_button = QPushButton("Create Suggested Draft", self)
         self.new_button = QPushButton("Create Blank Draft", self)
@@ -314,9 +319,7 @@ class GovernedCameraPlannerDialog(QDialog):
         plan = self.service.plan(self.shot_id)
         if plan is None:
             self.status_label.setText("No governed Camera Plan exists for this Shot.")
-            self.details.setText(
-                "Create a suggested Draft from a matching accepted proposal or the default settings."
-            )
+            self.details.setText("Choose a source above to create a Camera Draft.")
         else:
             governance = plan.status.value.title()
             if plan.status is CameraPlanStatus.READY and not self.service.is_production_ready(plan):
@@ -339,7 +342,9 @@ class GovernedCameraPlannerDialog(QDialog):
             )
         draft = plan is not None and plan.status is CameraPlanStatus.DRAFT
         ready = plan is not None and plan.status is CameraPlanStatus.READY
-        self.suggest_button.setEnabled(shot_ready and plan is None)
+        defaults = self.proposal_bar.refresh(shot_ready, plan)
+        self.suggest_button.setText("Create Default Draft")
+        self.suggest_button.setEnabled(shot_ready and plan is None and defaults)
         self.new_button.setEnabled(shot_ready and plan is None)
         self.edit_button.setEnabled(shot_ready and draft)
         self.ready_button.setEnabled(shot_ready and assets_ready and draft)
@@ -351,7 +356,7 @@ class GovernedCameraPlannerDialog(QDialog):
 
     def _create_suggested(self) -> None:
         try:
-            self.service.create_suggested(self.shot_id)
+            self.service.create_default(self.shot_id)
         except GovernedCameraPlanningError as exc:
             QMessageBox.warning(self, "Camera Planner", str(exc))
         self.refresh()
@@ -360,11 +365,7 @@ class GovernedCameraPlannerDialog(QDialog):
         shot = self._shot()
         if shot is None:
             return
-        try:
-            suggested = self.service.suggested_plan(self.shot_id)
-        except GovernedCameraPlanningError:
-            suggested = None
-        dialog = CameraPlanEditorDialog(self.service, shot, suggested=suggested, parent=self)
+        dialog = CameraPlanEditorDialog(self.service, shot, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()

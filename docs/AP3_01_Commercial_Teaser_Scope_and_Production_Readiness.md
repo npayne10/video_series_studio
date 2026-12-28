@@ -280,3 +280,11 @@ The earlier comparison records the pre-change behaviour. Proposal validation, Ca
 The Arrival proposal's explicit ship-centered framing declaration is recognised on read. Its stored proposal and the existing 1.60 m Draft remain separate. The focused regression suite passed 182 tests, including the Arrival wording and editor round trip.
 
 **Formally accepted by Neill Payne on 28 December 2026.** The Windows Camera Planner displayed the 0.05–100 m Ground / floor warning and preserved zero. [GitHub CI](https://github.com/npayne10/video_series_studio/actions/runs/52306101533) passed 3,713 tests at `896d618f`, including automated save, reopen and Ready checks. No production proposal was accepted or compiled as part of this change.
+
+#### AP3-AUTO-09 — Accepted Proposal Reconciliation and Governed Draft Integration
+
+Camera and Lighting can create a Draft from a reviewed, accepted proposal or reconcile it with an existing Draft. Full and selective changes require confirmation. The planner rechecks the saved plan, project, Shot mapping, current Story revision and proposal before saving. Ready plans permit read-only comparison. The source history is saved atomically with the plan and excluded from production hashes. Deleting a Draft also removes its history.
+
+Focused qualification passed 205 tests, including 23 reconciliation cases. The disposable tests covered the Arrival camera values, both planners, cancellation, selective transfer, stale inputs, missing mappings, upstream changes and Ready protection. The governed lighting temperature range of 1,500–20,000 K now applies to new proposals too.
+
+Windows verification and formal acceptance remain pending. Review AUT-CAMERA-A67A0809DE31 in Proposal Review. If accepted, compare the existing 28 mm Arrival Draft with the proposed 50 mm track and Ship centre at 0 m. Cancel first and verify the Draft is unchanged. After a deliberate transfer, reopen the planner and inspect the source history and retained fields. Check Lighting after Camera approval. The implementation does not accept any live proposals or modify production plans.
