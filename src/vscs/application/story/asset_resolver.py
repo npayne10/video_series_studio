@@ -554,6 +554,12 @@ class GovernedAssetResolutionService:
             f"{proposal.confidence:.2f}. {proposal.rationale}"
         ).strip()
 
+    def story_vessel_mentions(self, shot: ShotPlan) -> dict[str, str]:
+        """Read current Story vessel wording for an existing governed Shot."""
+        return self._story_vessel_mentions(
+            self.shots.scenes.plan(shot.scene_id), self._normalize_text(self._shot_only_text(shot))
+        )
+
     def _story_vessel_mentions(self, scene: Any, shot_text: str) -> dict[str, str]:
         """Join exact Shot vessel phrases to current Story IDs, never to Shot proposal IDs."""
         from vscs.application.automation.canonical_review_state import identity_blocked

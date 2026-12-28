@@ -37,6 +37,9 @@ class ProductionCriticalitySnapshot:
     binding_context: tuple[tuple[str, str, str, str, bool, bool], ...] = ()
     shot_scope_fingerprints: tuple[tuple[str, str], ...] = ()
 
+    # Advisory names only. Never treated as reviewed role evidence.
+    role_subjects: tuple[tuple[str, str, str, str], ...] = ()
+
     @property
     def unresolved_pairs(self) -> tuple[tuple[str, str], ...]:
         pairs = set()
@@ -162,6 +165,7 @@ class ProductionCriticalityAdapter:
         shot_context: list[tuple[str, tuple[tuple[str, str], ...]]] = []
         shot_scope_fingerprints: list[tuple[str, str]] = []
         binding_context: list[tuple[str, str, str, str, bool, bool]] = []
+        subjects: list[tuple[str, str, str, str]] = []
         reviewable: set[tuple[str, str]] = set()
         warnings: list[str] = []
         evidence: dict[str, list[AssetShotEvidence]] = {}
@@ -208,6 +212,7 @@ class ProductionCriticalityAdapter:
                 warnings.append(f"{shot.shot_id}: stale Shot or missing bindings")
             payload.append(asdict(shot))
             payload.append(asdict(matched) if matched is not None else None)
+            vessel_names: dict[str, str] | None = None
             for binding in linked:
                 if not binding.asset_id or binding.asset_id not in registered:
                     warnings.append(f"{binding.binding_id}: unresolved asset identity")
@@ -277,6 +282,15 @@ class ProductionCriticalityAdapter:
                 expected.setdefault(binding.asset_id, set()).add(shot.shot_id)
                 if current and upstream:
                     reviewable.add((binding.asset_id, shot.shot_id))
+                    if unique_name and visible is True:
+                        phrase = ""
+                        if binding.expected_category.value == "ship":
+                            if vessel_names is None:
+                                vessel_names = self.bindings.story_vessel_mentions(shot)
+                            mapped = vessel_names.get(binding.asset_id)
+                            if isinstance(mapped, str):
+                                phrase = mapped
+                        subjects.append((binding.asset_id, shot.shot_id, name, phrase))
                     if unique_name:
                         interpretation = interpret_composition(
                             shot,
@@ -342,6 +356,7 @@ class ProductionCriticalityAdapter:
             tuple(shot_context),
             tuple(binding_context),
             tuple(shot_scope_fingerprints),
+            tuple(subjects),
         )
 
     def review(

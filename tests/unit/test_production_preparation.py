@@ -741,3 +741,190 @@ def test_viewpoint_planning_change_does_not_invalidate_master_review(tmp_path):
     assert _actions(changed) == {"master": WorkAction.REUSE, "front-left": WorkAction.REVIEW}
     assert "viewpoint evidence changed" in changed.visual_review_notices[0][1]
     assert len(changed.visual_history.entries) == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "action", "continuity", "role"),
+    [
+        (
+            "Xorix",
+            "The ISG Mauritania continues toward distant Xorix through the Kallambar System.",
+            "",
+            "B",
+        ),
+        (
+            "Mauritania",
+            "The ISG Mauritania continues toward distant Xorix through the Kallambar System.",
+            "",
+            "B",
+        ),
+        (
+            "Xorix",
+            "The Mauritania continues along its established approach.",
+            "Carry forward the carrier design, Xorix's appearance, relative orientation, approach direction, scale and lighting from Arrival.",
+            "C",
+        ),
+        (
+            "Mauritania",
+            "The Mauritania continues along its established approach as distant Zagkron warship formations become visible ahead.",
+            "",
+            "B",
+        ),
+        (
+            "Zagkron Battleship",
+            "The Mauritania continues along its established approach as distant Zagkron warship formations become visible ahead.",
+            "",
+            "B",
+        ),
+        (
+            "Xorix",
+            "Show Xorix and the layered Zagkron warship formations oriented inward toward the system.",
+            "",
+            "B",
+        ),
+        (
+            "Zagkron Battleship",
+            "Show Xorix and the layered Zagkron warship formations oriented inward toward the system.",
+            "",
+            "B",
+        ),
+        ("Zagkron Battleship", "Show the Zagkron Ambassador.", "", None),
+        ("console", "Do not show the console.", "", None),
+        ("console", "Show the console or the display.", "", None),
+        ("console", "The console is mentioned.", "", None),
+        ("console", "Show the console. The console is in the background.", "", None),
+        ("console", "Show the console.", "", None),
+        ("console", "Hero shot of the console.", "", "A"),
+        ("console", "The console is only in the background.", "", "D"),
+    ],
+)
+def test_offline_role_evidence(tmp_path, name, action, continuity, role):
+    from vscs.application.caps.offline_classification import suggest_role
+
+    service, shots, bindings, _ = fixture(tmp_path)
+    shots.list_plans.return_value = (
+        replace(shots.plan.return_value, required_action=action, continuity_in=continuity),
+    )
+    bindings.browser.assets.list.return_value = (
+        Asset.model_construct(asset_id="asset", name=name),
+    )
+    if name in {"Mauritania", "Zagkron Battleship"}:
+        bindings.list_bindings.return_value = (
+            replace(bindings.list_bindings.return_value[0], expected_category=AssetCategory.SHIP),
+        )
+        bindings.story_vessel_mentions.return_value = (
+            {"asset": "zagkron warship formations"} if name.startswith("Zagkron") else {}
+        )
+    snapshot = service.adapter.capture("story", "episode")
+    suggestion = suggest_role(snapshot, "asset", "shot")
+    if role is None:
+        assert suggestion is None
+    else:
+        assert suggestion and suggestion.role.value == role
+        assert name in suggestion.reason
+        assert (continuity or action).rstrip(".") in suggestion.source
+        assert suggest_role(replace(snapshot, reviewable_pairs=()), "asset", "shot") is None
+        assert suggest_role(snapshot, "asset", "another") is None
+        if name == "Zagkron Battleship":
+            bindings.story_vessel_mentions.return_value = {}
+            assert (
+                suggest_role(service.adapter.capture("story", "episode"), "asset", "shot") is None
+            )
+
+
+def test_offline_role_confirmation_and_edits(qtbot, tmp_path, monkeypatch):
+    from vscs.presentation.widgets.production_preparation import ClassificationDialog
+
+    service, shots, _bindings, _ = fixture(tmp_path)
+    shots.list_plans.return_value = (
+        replace(shots.plan.return_value, required_action="The console moves through space."),
+    )
+    window = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(window)
+    window.reviewer.setText("Operator")
+    assert "Offline suggestion B" in window.detail.toPlainText()
+    assert not window.current.planning.decisions
+
+    def cancel(d):
+        assert d.role.currentData() == "B"
+        assert "required_action" in d.reason.toPlainText()
+        assert d.save_button.isEnabled()
+        d.reason.setPlainText("My reviewed explanation")
+        d.role.setCurrentIndex(d.role.findData("C"))
+        assert not d.reason.toPlainText() and not d.save_button.isEnabled()
+        d.reason.setPlainText("Supporting context")
+        d.role.setCurrentIndex(d.role.findData("B"))
+        assert d.reason.toPlainText() == "My reviewed explanation"
+        return d.DialogCode.Rejected
+
+    monkeypatch.setattr(ClassificationDialog, "exec", cancel)
+    window.classify_button.click()
+    assert not service.assess("story", "episode").planning.decisions
+
+    def confirm(d):
+        d.save_button.click()
+        return d.result()
+
+    monkeypatch.setattr(ClassificationDialog, "exec", confirm)
+    window.classify_button.click()
+    saved = service.assess("story", "episode").planning.decisions
+    assert len(saved) == 1 and saved[0].reviewer == "Operator"
+    assert (
+        saved[0].usage is AssetUsage.PRIMARY
+        and "The console moves through space" in saved[0].reason
+    )
+    window.refresh()
+    assert window.current.planning.decisions == saved
+
+
+def test_unresolved_role_has_no_default_and_context_is_excluded(tmp_path, qtbot):
+    from vscs.application.caps.offline_classification import suggest_role
+    from vscs.application.story.asset_resolver import ShotAssetVisualScope
+    from vscs.presentation.widgets.production_preparation import ClassificationDialog
+
+    service, _shots, bindings, _ = fixture(tmp_path)
+    window = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(window)
+    dialog = ClassificationDialog(window.current, window._selected(), "Operator", None, window)
+    assert dialog.role.currentData() == "" and not dialog.save_button.isEnabled()
+    dialog.role.setCurrentIndex(dialog.role.findData("C"))
+    dialog.reason.setPlainText("   ")
+    assert not dialog.save_button.isEnabled()
+    dialog.reason.setPlainText("Visible secondary subject")
+    assert dialog.review().usage is AssetUsage.SECONDARY
+    bindings.list_bindings.return_value = (
+        replace(
+            bindings.list_bindings.return_value[0],
+            visual_scope=ShotAssetVisualScope.SETTING_CONTEXT,
+        ),
+    )
+    bindings.is_scope_exempt.return_value = True
+    snapshot = service.adapter.capture("story", "episode")
+    assert not snapshot.role_subjects and suggest_role(snapshot, "asset", "shot") is None
+    with pytest.raises(ValueError, match="changed"):
+        service.save_classification(window.current, dialog.review())
+
+
+def test_saved_role_wins_and_edited_reason_survives_reopening(tmp_path, qtbot):
+    from vscs.presentation.widgets.production_preparation import ClassificationDialog
+
+    service, shots, _, _ = fixture(tmp_path)
+    shots.list_plans.return_value = (
+        replace(shots.plan.return_value, required_action="The console moves through space."),
+    )
+    window = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(window)
+    dialog = ClassificationDialog(window.current, window._selected(), "Operator", None, window)
+    dialog.role.setCurrentIndex(dialog.role.findData("C"))
+    dialog.reason.setPlainText("Operator confirms a secondary role.")
+    service.save_classification(window.current, dialog.review())
+    window.refresh()
+    reopened = ClassificationDialog(window.current, window._selected(), "Operator", None, window)
+    assert reopened.role.currentData() == "C"
+    assert reopened.reason.toPlainText() == "Operator confirms a secondary role."
+    shots.list_plans.return_value = (
+        replace(shots.plan.return_value, required_action="The console is mentioned."),
+    )
+    window.refresh()
+    revised = ClassificationDialog(window.current, window._selected(), "Operator", None, window)
+    assert not revised.role.currentData() and not revised.reason.toPlainText()

@@ -36,6 +36,7 @@ from vscs.application.caps.derived_reference_generation import (
     GeneratedDerivedReference,
 )
 from vscs.application.caps.hybrid_criticality import ReviewProposal
+from vscs.application.caps.offline_classification import suggest_role
 from vscs.application.caps.production_criticality import CriticalityReview
 from vscs.application.caps.production_preparation import (
     CacheOnlyProvider,
@@ -426,6 +427,115 @@ class CinematicObservationDialog(QDialog):
         )
 
 
+class ClassificationDialog(QDialog):
+    """Keep the recommendation advisory and edits scoped to one role."""
+
+    def __init__(
+        self,
+        current: PreparationAssessment,
+        item: CorrectionWorkItem,
+        reviewer: str,
+        proposal: ReviewProposal | None,
+        parent: QWidget,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Review classification")
+        self.resize(640, 420)
+        self.pair = (item.asset_id, item.shot_id)
+        self.reviewer = reviewer
+        self.drafts: dict[str, str] = {}
+        self.previous = ""
+        layout = QVBoxLayout(self)
+        name = next((b[2] for b in current.snapshot.binding_context if b[1] == item.asset_id), "")
+        heading = QLabel(f"{item.asset_id} — {name}\n{item.shot_id}  •  {reviewer}")
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(heading)
+        saved = next(
+            (d for d in current.planning.decisions if (d.asset_id, d.shot_id) == self.pair), None
+        )
+        suggested = suggest_role(current.snapshot, *self.pair)
+        role = ""
+        source = "No unambiguous suggestion. Choose a role and give the supporting evidence."
+        if saved:
+            role = (
+                "A"
+                if saved.story_critical_visual_identity
+                else {
+                    AssetUsage.PRIMARY: "B",
+                    AssetUsage.SECONDARY: "C",
+                    AssetUsage.INCIDENTAL: "D",
+                }.get(saved.usage, "")
+            )
+            if role:
+                self.drafts[role] = saved.reason
+                source = f"Saved review by {saved.reviewer}. Keep or revise the existing evidence."
+        elif proposal:
+            role = proposal.classification.value
+            detail = proposal.proposal
+            source = f"Semantic suggestion {role} • {detail.field} — {detail.excerpt}"
+            self.drafts[role] = f"{detail.rationale}\n{detail.field} — {detail.excerpt}"
+        elif suggested:
+            role = suggested.role.value
+            source = f"Offline suggestion {role} • {suggested.source}"
+            self.drafts[role] = f"{suggested.reason}\n{suggested.source}"
+        self.source = QPlainTextEdit()
+        self.source.setReadOnly(True)
+        fields = dict(current.snapshot.shot_context).get(item.shot_id, ())
+        self.source.setPlainText(source + "\n\n" + "\n".join(f"{k} — {v}" for k, v in fields if v))
+        layout.addWidget(self.source)
+        layout.addWidget(QLabel("Visible role for this shot"))
+        self.role = QComboBox()
+        self.role.addItem("Choose the visible role…", "")
+        for label in ("A — Hero", "B — Primary", "C — Supporting", "D — Background"):
+            self.role.addItem(label, label[0])
+        layout.addWidget(self.role)
+        layout.addWidget(QLabel("Classification evidence (editable)"))
+        self.reason = QPlainTextEdit()
+        self.reason.setPlaceholderText("Explain any exception using current Shot evidence.")
+        layout.addWidget(self.reason)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.save_button.setText("Confirm and save")
+        self.save_button.setAutoDefault(False)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.role.setCurrentIndex(self.role.findData(role))
+        self.role.currentIndexChanged.connect(self._change_role)
+        self.reason.textChanged.connect(self._validate)
+        self._change_role()
+
+    def _change_role(self) -> None:
+        if self.previous:
+            self.drafts[self.previous] = self.reason.toPlainText()
+        self.previous = str(self.role.currentData())
+        self.reason.setEnabled(bool(self.previous))
+        self.reason.setPlainText(self.drafts.get(self.previous, ""))
+        self._validate()
+
+    def _validate(self) -> None:
+        self.save_button.setEnabled(bool(self.previous and self.reason.toPlainText().strip()))
+
+    def review(self) -> CriticalityReview:
+        role = str(self.role.currentData())
+        usage = {
+            "A": AssetUsage.PRIMARY,
+            "B": AssetUsage.PRIMARY,
+            "C": AssetUsage.SECONDARY,
+            "D": AssetUsage.INCIDENTAL,
+        }[role]
+        return CriticalityReview(
+            *self.pair,
+            self.reviewer,
+            self.reason.toPlainText().strip(),
+            usage,
+            True,
+            story_critical_visual_identity=role == "A",
+        )
+
+
 class ProductionPreparationDialog(QDialog):
     def __init__(
         self,
@@ -684,6 +794,12 @@ class ProductionPreparationDialog(QDialog):
                     f"Semantic proposal {proposal.classification.value}: "
                     f"{proposal.proposal.rationale}\n{proposal.proposal.excerpt}"
                 )
+            elif item.classification is None:
+                suggestion = suggest_role(current.snapshot, item.asset_id, item.shot_id)
+                if suggestion:
+                    lines.append(
+                        f"Offline suggestion {suggestion.role.value} — {suggestion.reason}\n{suggestion.source}"
+                    )
             lines.extend(
                 f"{field}: {value}"
                 for field, value in dict(current.snapshot.shot_context).get(item.shot_id, ())
@@ -767,39 +883,9 @@ class ProductionPreparationDialog(QDialog):
         try:
             reviewer = self._reviewer()
             proposal = self.proposals.get((item.asset_id, item.shot_id))
-            labels = ["B — Primary", "C — Supporting", "D — Background", "A — Hero"]
-            initial = 0
-            if proposal:
-                initial = {"B": 0, "C": 1, "D": 2, "A": 3}[proposal.classification.value]
-            label, ok = QInputDialog.getItem(
-                self, "Review classification", "Confirm visible shot role:", labels, initial, False
-            )
-            if not ok:
-                return
-            reason, ok = QInputDialog.getMultiLineText(
-                self,
-                "Classification evidence",
-                "Explain the reviewed role:",
-                proposal.proposal.rationale + "\n" + proposal.proposal.excerpt if proposal else "",
-            )
-            if not ok:
-                return
-            usage = {
-                labels[0]: AssetUsage.PRIMARY,
-                labels[1]: AssetUsage.SECONDARY,
-                labels[2]: AssetUsage.INCIDENTAL,
-                labels[3]: AssetUsage.PRIMARY,
-            }[label]
-            review = CriticalityReview(
-                item.asset_id,
-                item.shot_id,
-                reviewer,
-                reason.strip(),
-                usage,
-                True,
-                story_critical_visual_identity=label == labels[3],
-            )
-            self._render(self.service.save_classification(current, review))
+            dialog = ClassificationDialog(current, item, reviewer, proposal, self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self._render(self.service.save_classification(current, dialog.review()))
         except Exception as exc:
             self._action_error(exc)
 
