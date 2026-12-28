@@ -10,6 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from vscs.application.caps.asset_criticality import AssetCriticality, AssetCriticalityAssessment
+from vscs.application.caps.offline_viewpoint import viewpoint_hint
 from vscs.application.caps.production_criticality import (
     CriticalityReview,
     ProductionCriticalityAdapter,
@@ -185,12 +186,11 @@ def _view_evidence(snapshot: ProductionCriticalitySnapshot, request: ViewRequest
 def _view_hints(snapshot: ProductionCriticalitySnapshot, shot_id: str) -> tuple[str, ...]:
     """Expose actual viewpoint wording, without assigning shot-wide angle to every asset."""
     fields = dict(snapshot.shot_context).get(shot_id, ())
-    pattern = r"\b(?:three[- ]quarter|front[- ]left|front[- ]right|rear view|side view|close[- ]up|detail insert|orbit)\b"
     return tuple(
         f"{field}: {clause.strip()}"
         for field, text in fields
         for clause in re.split(r"[.!?;\n]+", text)
-        if re.search(pattern, clause, re.IGNORECASE)
+        if viewpoint_hint(clause)
     )
 
 

@@ -928,3 +928,218 @@ def test_saved_role_wins_and_edited_reason_survives_reopening(tmp_path, qtbot):
     window.refresh()
     revised = ClassificationDialog(window.current, window._selected(), "Operator", None, window)
     assert not revised.role.currentData() and not revised.reason.toPlainText()
+
+
+@pytest.mark.parametrize(
+    ("name", "action"),
+    [
+        (name, action)
+        for action, names in (
+            (
+                "The ISG Mauritania continues toward distant Xorix through the Kallambar System.",
+                ("Xorix", "Mauritania"),
+            ),
+            (
+                "The Mauritania continues along its established approach as distant Zagkron warship formations become visible ahead, holding a deliberate defensive posture.",
+                ("Mauritania", "Zagkron Battleship"),
+            ),
+            (
+                "Show Xorix and the layered Zagkron warship formations oriented inward toward the system.",
+                ("Xorix", "Zagkron Battleship"),
+            ),
+        )
+        for name in names
+    ],
+)
+def test_episode_viewpoint_proposals_are_advisory(tmp_path, name, action):
+    from vscs.application.caps.offline_viewpoint import suggest_viewpoint
+
+    service, shots, bindings, _ = fixture(tmp_path)
+    shot = replace(
+        shots.plan.return_value,
+        required_action=action,
+        shot_constraints=("No close-up characters, generated text or title cards.",),
+    )
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    bindings.browser.assets.list.return_value = (
+        Asset.model_construct(asset_id="asset", name=name),
+    )
+    if name != "Xorix":
+        bindings.list_bindings.return_value = (
+            replace(bindings.list_bindings.return_value[0], expected_category=AssetCategory.SHIP),
+        )
+        bindings.story_vessel_mentions.return_value = (
+            {"asset": "zagkron warship formations"} if name.startswith("Zagkron") else {}
+        )
+    current = service.assess("story", "episode")
+    if current.unresolved_pairs:
+        current = classify(service, current)
+    assert any(r.view is None for r in current.references.requirements)
+    snap = current.snapshot
+    answer = suggest_viewpoint(snap, "asset", "shot")
+    assert answer and answer.view is None and answer.orientation == ""
+    assert answer.excerpt == action and answer.field == "required_action"
+    assert name in answer.reason
+    assert not current.planning.view_requests
+    assert suggest_viewpoint(replace(snap, reviewable_pairs=()), "asset", "shot") is None
+    assert suggest_viewpoint(replace(snap, role_subjects=()), "asset", "shot") is None
+    assert service.assess("story", "episode") == current
+
+
+@pytest.mark.parametrize(
+    ("action", "expected", "orientation"),
+    [
+        (
+            "From a three-quarter front-left view, the camera advances towards the console.",
+            "primary_three_quarter",
+            "front-left",
+        ),
+        ("Show a rear view of the console.", "rear", ""),
+        ("Show the console from above.", "top", ""),
+        ("Show the console from the rear.", "rear", ""),
+        ("Close-up of the console.", "detail", ""),
+        (
+            "Show the console in a three-quarter rear-right view.",
+            "primary_three_quarter",
+            "rear-right",
+        ),
+        ("Show the console in a left profile.", "profile_left", ""),
+        ("The console is in orbit.", None, ""),
+        ("The camera shows a rear view. The console is visible.", "manual", ""),
+        ("Rear view of the console. Front view of the console.", "manual", ""),
+        ("No close-up of the console.", "manual", ""),
+        ("Side view of the console.", "manual", ""),
+        ("Show a front view of the console or an overhead view.", "manual", ""),
+        ("Rear view of the carrier beside the console.", "manual", ""),
+        ("The camera orbits around the console.", "manual", ""),
+        ("Show front and rear views of the console.", "manual", ""),
+    ],
+)
+def test_viewpoint_attribution(tmp_path, action, expected, orientation):
+    from vscs.application.caps.offline_viewpoint import suggest_viewpoint, viewpoint_hint
+
+    service, shots, _, _ = fixture(tmp_path)
+    shots.list_plans.return_value = (replace(shots.plan.return_value, required_action=action),)
+    snap = service.adapter.capture("story", "episode")
+    assert viewpoint_hint(action)
+    proposal = suggest_viewpoint(snap, "asset", "shot")
+    if expected == "manual":
+        assert proposal is None
+    else:
+        assert proposal and proposal.excerpt == action
+        assert proposal.view == (CanonicalReferenceView(expected) if expected else None)
+        assert proposal.orientation == orientation
+
+
+def test_viewpoint_dialog_persists_only_after_confirmation(qtbot, tmp_path, monkeypatch):
+    from vscs.presentation.widgets.production_preparation import ViewpointDialog
+
+    service, shots, _, _ = fixture(tmp_path)
+    action = "Show the console in orbit."
+    shot = replace(
+        shots.plan.return_value,
+        required_action=action,
+        shot_constraints=("No close-up characters.",),
+    )
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = service.assess("story", "episode")
+    if current.unresolved_pairs:
+        current = classify(service, current)
+    window = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(window)
+    window.reviewer.setText("Operator")
+    window.table.selectRow(
+        next(i for i, x in enumerate(current.priorities.items) if x.view is None)
+    )
+    assert window.view_button.isEnabled()
+
+    def cancel(d):
+        assert d.request().view is None
+        assert d.request().excerpt == action and d.save_button.isEnabled()
+        assert "master" in d.references.text()
+        d.reason.setPlainText("Edited evidence")
+        d.choice.setCurrentIndex(d.choice.findData("rear"))
+        assert d.orientation.isEnabled() and not d.save_button.isEnabled()
+        d.reason.setPlainText("Other role")
+        d.orientation.setText("rear-left")
+        assert not d.save_button.isEnabled()
+        d.choice.setCurrentIndex(1)
+        assert d.request().orientation == "" and d.request().reason == "Edited evidence"
+        d.evidence.setCurrentIndex(2)
+        assert not d.save_button.isEnabled()
+        return d.DialogCode.Rejected
+
+    monkeypatch.setattr(ViewpointDialog, "exec", cancel)
+    window.view_button.click()
+    assert not service.assess("story", "episode").planning.view_requests
+
+    def confirm(d):
+        d.save_button.click()
+        return d.result()
+
+    monkeypatch.setattr(ViewpointDialog, "exec", confirm)
+    window.view_button.click()
+    restored = service.assess("story", "episode")
+    assert len(restored.planning.view_requests) == 1
+    assert restored.planning.view_requests[0].reviewer == "Operator"
+    assert [r.view for r in restored.references.requirements] == [CanonicalReferenceView.MASTER]
+    assert restored.planning.decisions == current.planning.decisions
+    assert not restored.visual_reviews.reviews
+
+
+def test_approved_coverage_scoped_to_asset_and_angle(qtbot, tmp_path):
+    from vscs.application.caps.shot_reference_requirements import ApprovedCoverage
+    from vscs.presentation.widgets.production_preparation import ViewpointDialog
+
+    service, shots, _, _ = fixture(tmp_path)
+    action = "Show a three-quarter front-left view of the console."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.list_plans.return_value = (shot,)
+    shots.plan.return_value = shot
+    current = service.assess("story", "episode")
+    if current.unresolved_pairs:
+        current = classify(service, current)
+    window = ProductionPreparationDialog(service, "story", "episode")
+    qtbot.addWidget(window)
+    item = next(x for x in current.priorities.items if x.view is None)
+    angle = CanonicalReferenceView.PRIMARY_THREE_QUARTER
+    extra = (
+        ApprovedCoverage("asset", "candidate", angle, "h", "1"),
+        ApprovedCoverage("other", "foreign", angle, "j", "1"),
+        ApprovedCoverage("asset", "unrelated", CanonicalReferenceView.REAR, "k", "1"),
+    )
+    synthetic = replace(
+        current,
+        references=replace(current.references, coverage=current.references.coverage + extra),
+    )
+    d = ViewpointDialog(synthetic, item, "Operator", window)
+    assert d.request().view is angle and d.request().orientation == "front-left"
+    assert "candidate" in d.references.text() and "exact orientation" in d.references.text()
+    assert "foreign" not in d.references.text() and "unrelated" not in d.references.text()
+    with pytest.raises(ValueError, match="changed"):
+        service.save_view(synthetic, d.request())
+
+
+def test_shot_wide_view_does_not_leak_between_assets(tmp_path):
+    from vscs.application.caps.offline_viewpoint import suggest_viewpoint
+
+    service, _, _, _ = fixture(tmp_path)
+    snap = service.adapter.capture("story", "episode")
+    subjects = (*snap.role_subjects, ("second", "shot", "carrier", ""))
+    snap = replace(
+        snap, role_subjects=subjects, reviewable_pairs=(*snap.reviewable_pairs, ("second", "shot"))
+    )
+
+    def with_text(text):
+        return replace(snap, shot_context=(("shot", (("required_action", text),)),))
+
+    shared = with_text("Rear view of the console and the carrier.")
+    assert suggest_viewpoint(shared, "asset", "shot") is None
+    assert suggest_viewpoint(shared, "second", "shot") is None
+    separate = with_text("Rear view of the carrier. Show the console.")
+    carrier = suggest_viewpoint(separate, "second", "shot")
+    console = suggest_viewpoint(separate, "asset", "shot")
+    assert carrier and carrier.view is CanonicalReferenceView.REAR
+    assert console and console.view is None

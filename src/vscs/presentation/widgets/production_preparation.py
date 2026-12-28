@@ -37,6 +37,7 @@ from vscs.application.caps.derived_reference_generation import (
 )
 from vscs.application.caps.hybrid_criticality import ReviewProposal
 from vscs.application.caps.offline_classification import suggest_role
+from vscs.application.caps.offline_viewpoint import suggest_viewpoint
 from vscs.application.caps.production_criticality import CriticalityReview
 from vscs.application.caps.production_preparation import (
     CacheOnlyProvider,
@@ -536,6 +537,152 @@ class ClassificationDialog(QDialog):
         )
 
 
+class ViewpointDialog(QDialog):
+    """One explicit decision for a single asset and Shot."""
+
+    def __init__(
+        self,
+        current: PreparationAssessment,
+        item: CorrectionWorkItem,
+        reviewer: str,
+        parent: QWidget,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Review viewpoint")
+        self.resize(670, 510)
+        self.pair = (item.asset_id, item.shot_id)
+        self.reviewer = reviewer
+        self.coverage = tuple(r for r in current.references.coverage if r.asset_id == item.asset_id)
+        self.fields = [
+            (k, v)
+            for k, v in dict(current.snapshot.shot_context).get(item.shot_id, ())
+            if v.strip()
+        ]
+        self.drafts: dict[tuple[int, int, str], str] = {}
+        self.orientations: dict[tuple[int, int], str] = {}
+        self.previous: tuple[int, int, str] | None = None
+        suggestion = suggest_viewpoint(current.snapshot, *self.pair)
+        layout = QVBoxLayout(self)
+        name = next((b[2] for b in current.snapshot.binding_context if b[1] == item.asset_id), "")
+        heading = QLabel(f"{item.asset_id} — {name}\n{item.shot_id}  •  {reviewer}")
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(heading)
+        self.evidence = QComboBox()
+        self.evidence.addItem("Choose current Shot evidence…")
+        for index, (field, excerpt) in enumerate(self.fields, 1):
+            preview = excerpt if len(excerpt) <= 54 else excerpt[:54].rsplit(" ", 1)[0] + "…"
+            self.evidence.addItem(f"{index}. {field} — {preview}")
+        layout.addWidget(self.evidence)
+        self.source = QPlainTextEdit()
+        self.source.setReadOnly(True)
+        layout.addWidget(self.source)
+        self.choice = QComboBox()
+        self.choice.addItem("Choose a viewpoint decision…")
+        self.choice.addItem("No dedicated viewpoint required")
+        for view in CanonicalReferenceView:
+            if view is not CanonicalReferenceView.MASTER:
+                self.choice.addItem(view.value.replace("_", " ").capitalize(), view.value)
+        self.orientation = QLineEdit()
+        self.orientation.setPlaceholderText("Specific orientation if required, e.g. front-left")
+        form = QFormLayout()
+        form.addRow("Viewpoint", self.choice)
+        form.addRow("Orientation", self.orientation)
+        layout.addLayout(form)
+        self.references = QLabel()
+        self.references.setTextFormat(Qt.TextFormat.PlainText)
+        self.references.setWordWrap(True)
+        layout.addWidget(self.references)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        layout.addWidget(self.hint)
+        self.reason = QPlainTextEdit()
+        self.reason.setPlaceholderText("Explain the decision using the selected evidence.")
+        layout.addWidget(self.reason)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.save_button.setText("Confirm and save")
+        self.save_button.setAutoDefault(False)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.suggested_key = None
+        if suggestion:
+            self.evidence.setCurrentIndex(
+                1 + self.fields.index((suggestion.field, suggestion.excerpt))
+            )
+            self.choice.setCurrentIndex(
+                self.choice.findData(suggestion.view.value) if suggestion.view else 1
+            )
+            key = (self.evidence.currentIndex(), self.choice.currentIndex())
+            self.orientations[key] = suggestion.orientation
+            self.suggested_key = (*key, suggestion.orientation)
+            self.drafts[self.suggested_key] = suggestion.reason
+        self.evidence.currentIndexChanged.connect(self._change)
+        self.choice.currentIndexChanged.connect(self._change)
+        self.orientation.textChanged.connect(self._change)
+        self.reason.textChanged.connect(self._validate)
+        self._change()
+
+    def _change(self) -> None:
+        pair = (self.evidence.currentIndex(), self.choice.currentIndex())
+        if self.previous is not None:
+            self.drafts[self.previous] = self.reason.toPlainText()
+        if self.previous is None or pair != self.previous[:2]:
+            self.orientation.blockSignals(True)
+            self.orientation.setText(self.orientations.get(pair, ""))
+            self.orientation.blockSignals(False)
+            self.source.setPlainText(
+                self.fields[pair[0] - 1][1]
+                if pair[0]
+                else "\n\n".join(f"{k} — {v}" for k, v in self.fields)
+            )
+        self.orientation.setEnabled(pair[1] > 1)
+        orientation = self.orientation.text().strip()
+        self.orientations[pair] = orientation
+        self.previous = (*pair, orientation)
+        self.reason.setEnabled(all(pair))
+        self.reason.setPlainText(self.drafts.get(self.previous, ""))
+        self.hint.setText(
+            "Offline suggestion • Confirm as shown or edit the reason."
+            if self.previous == self.suggested_key
+            else "Manual review • Select the evidence and decision, then explain your choice."
+        )
+        selected = self.choice.currentData()
+        master = [r.reference_id for r in self.coverage if r.view is CanonicalReferenceView.MASTER]
+        lines = ["Approved MASTER — " + (", ".join(master) or "No verified coverage")]
+        if selected:
+            ids = [r.reference_id for r in self.coverage if r.view.value == selected]
+            lines.append("Matching view candidates — " + (", ".join(ids) or "None verified"))
+            if orientation:
+                lines.append(
+                    "Check the exact orientation visually. A view label alone cannot confirm it."
+                )
+        self.references.setText("\n".join(lines))
+        self._validate()
+
+    def _validate(self) -> None:
+        self.save_button.setEnabled(
+            self.reason.isEnabled() and bool(self.reason.toPlainText().strip())
+        )
+
+    def request(self) -> ViewRequest:
+        if not self.save_button.isEnabled():
+            raise ValueError("Select the evidence, viewpoint decision and reason before saving.")
+        field, excerpt = self.fields[self.evidence.currentIndex() - 1]
+        value = self.choice.currentData()
+        return ViewRequest(
+            *self.pair,
+            CanonicalReferenceView(value) if value else None,
+            field,
+            excerpt,
+            self.reviewer,
+            self.reason.toPlainText().strip(),
+            self.orientation.text().strip(),
+        )
+
+
 class ProductionPreparationDialog(QDialog):
     def __init__(
         self,
@@ -895,51 +1042,9 @@ class ProductionPreparationDialog(QDialog):
             return
         try:
             reviewer = self._reviewer()
-            fields = dict(current.snapshot.shot_context).get(item.shot_id, ())
-            excerpts = [f"{field}: {value}" for field, value in fields]
-            selected, ok = QInputDialog.getItem(
-                self, "Viewpoint evidence", "Select current shot evidence:", excerpts, 0, False
-            )
-            if not ok:
-                return
-            field, excerpt = fields[excerpts.index(selected)]
-            choices = ["No dedicated viewpoint required"] + [
-                view.value
-                for view in CanonicalReferenceView
-                if view is not CanonicalReferenceView.MASTER
-            ]
-            selected, ok = QInputDialog.getItem(
-                self, "Viewpoint requirement", "Attribute to selected asset:", choices, 0, False
-            )
-            if not ok:
-                return
-            view = None if selected == choices[0] else CanonicalReferenceView(selected)
-            orientation = ""
-            if view is not None:
-                orientation, ok = QInputDialog.getText(
-                    self, "Orientation", "Specific orientation, e.g. front-left (if required):"
-                )
-                if not ok:
-                    return
-            reason, ok = QInputDialog.getMultiLineText(
-                self, "Viewpoint review", "Explain the shot-specific decision:"
-            )
-            if ok:
-                self._render(
-                    self.service.save_view(
-                        current,
-                        ViewRequest(
-                            item.asset_id,
-                            item.shot_id,
-                            view,
-                            field,
-                            excerpt,
-                            reviewer,
-                            reason.strip(),
-                            orientation.strip(),
-                        ),
-                    )
-                )
+            dialog = ViewpointDialog(current, item, reviewer, self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self._render(self.service.save_view(current, dialog.request()))
         except Exception as exc:
             self._action_error(exc)
 
