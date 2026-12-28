@@ -45,6 +45,7 @@ from vscs.application.story import (
     TimeContext,
     WeatherState,
 )
+from vscs.domain.camera_height import checked_height, height_frame
 
 from .contracts import AutomationProposal, AutomationProposalType
 from .service import AutomationProposalService
@@ -61,10 +62,6 @@ def _strings(value: object) -> tuple[str, ...]:
 
 def _integer(payload: dict[str, Any], key: str) -> int:
     return int(payload[key])
-
-
-def _float(payload: dict[str, Any], key: str) -> float:
-    return float(payload[key])
 
 
 def _optional_float(payload: dict[str, Any], key: str) -> float | None:
@@ -140,6 +137,7 @@ def accepted_current_proposal(
 def _camera_from_proposal(base: CameraPlan, proposal: AutomationProposal) -> CameraPlan:
     payload = proposal.payload
     try:
+        frame = height_frame(payload)
         return replace(
             base,
             shot_size=ShotSize(str(payload["shot_size"])),
@@ -147,7 +145,8 @@ def _camera_from_proposal(base: CameraPlan, proposal: AutomationProposal) -> Cam
             movement=CameraMovement(str(payload["movement"])),
             lens_family=LensFamily(str(payload["lens_family"])),
             focal_length_mm=_integer(payload, "focal_length_mm"),
-            camera_height_m=_float(payload, "camera_height_m"),
+            camera_height_frame=frame,
+            camera_height_m=checked_height(payload["camera_height_m"], frame),
             screen_direction=ScreenDirection(str(payload["screen_direction"])),
             composition=str(payload["composition"]).strip(),
             focus_strategy=str(payload["focus_strategy"]).strip(),

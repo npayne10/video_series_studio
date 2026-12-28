@@ -10,6 +10,7 @@ from typing import Any
 
 from vscs.application.production_package import ProductionPackage, ProductionPackageService
 from vscs.application.projects import ProjectNotOpenError, ProjectService
+from vscs.domain.camera_height import checked_height, height_frame
 
 
 class CameraCompilerError(RuntimeError):
@@ -168,6 +169,7 @@ class CameraCompilerService:
                 "lens_family": governed.get("lens_family"),
                 "focal_length_mm": governed.get("focal_length_mm"),
                 "camera_height_m": governed.get("camera_height_m"),
+                "camera_height_frame": height_frame(governed).value,
                 "screen_direction": governed.get("screen_direction"),
                 "composition": governed.get("composition"),
                 "focus_strategy": governed.get("focus_strategy"),
@@ -197,6 +199,11 @@ class CameraCompilerService:
             raise CameraCompilerError(
                 "Governed Camera plan is incomplete: " + ", ".join(sorted(missing))
             )
+
+        try:
+            checked_height(camera["camera_height_m"], height_frame(camera))
+        except ValueError as exc:
+            raise CameraCompilerError(str(exc)) from exc
 
     @classmethod
     def _governed_source(cls, value: dict[str, Any]) -> dict[str, Any]:

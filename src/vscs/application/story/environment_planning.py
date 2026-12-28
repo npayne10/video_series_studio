@@ -14,7 +14,7 @@ from vscs.domain.assets import AssetCategory
 from vscs.domain.caps import ProductionProjection
 
 from .asset_resolver import GovernedAssetResolutionService
-from .camera_planning import CameraPlan, GovernedCameraPlanningService
+from .camera_planning import CameraPlan, GovernedCameraPlanningService, camera_contract
 from .lighting_planning import GovernedLightingPlanningService, LightingPlan
 from .scene_planning import ScenePlan, ScenePlanningService
 from .shot_planning import GovernedShotPlanningService, ShotPlan
@@ -1031,7 +1031,7 @@ class GovernedEnvironmentPlanningService:
 
     @classmethod
     def _camera_context_hash(cls, plan: CameraPlan) -> str:
-        payload = asdict(plan)
+        payload = camera_contract(plan)
         payload["shot_size"] = plan.shot_size.value
         payload["angle"] = plan.angle.value
         payload["movement"] = plan.movement.value

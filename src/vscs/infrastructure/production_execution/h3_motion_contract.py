@@ -13,6 +13,7 @@ from vscs.application.production_execution.provider_prompt_policy import (
 )
 from vscs.application.production_execution.provider_span_governance import ProviderSpanGovernance
 from vscs.application.production_execution.span_scoped_provider_inputs import SpanReferenceSlot
+from vscs.domain.camera_height import relative_height_text
 
 MOTION_RULE = "H3-009-governed-continuous-push-in"
 
@@ -133,6 +134,8 @@ def compile_h3_motion_contract(
         if isinstance(height, (int, float)) and not isinstance(height, bool) and height >= 0
         else ""
     )
+    if relative := relative_height_text(camera):
+        opening_height = f"Open with the camera {relative}."
     screen_direction = _text(camera.get("screen_direction"))
     direction = (
         f"Preserve governed screen direction: {screen_direction.replace('_', ' ')}."

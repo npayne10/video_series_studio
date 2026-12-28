@@ -17,6 +17,7 @@ from vscs.application.story import (
     ScreenDirection,
     ShotSize,
 )
+from vscs.domain.camera_height import CameraHeightFrame, checked_height
 
 from .contracts import (
     AutomationProposal,
@@ -42,6 +43,7 @@ class CameraProposalDraft:
     continuity_notes: str = ""
     camera_constraints: tuple[str, ...] = ()
     confidence: float = 0.5
+    camera_height_frame: CameraHeightFrame = CameraHeightFrame.GROUND
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,8 +253,7 @@ class CameraLightingProposalAutomationService:
     def _validate_camera(draft: CameraProposalDraft, shot_id: str) -> None:
         if not 8 <= draft.focal_length_mm <= 1200:
             raise ValueError(f"Camera proposal for {shot_id} has invalid focal length")
-        if not 0.0 <= draft.camera_height_m <= 100.0:
-            raise ValueError(f"Camera proposal for {shot_id} has invalid camera height")
+        checked_height(draft.camera_height_m, draft.camera_height_frame)
         if not draft.composition.strip() or not draft.focus_strategy.strip():
             raise ValueError(
                 f"Camera proposal for {shot_id} requires composition and focus strategy"
@@ -304,7 +305,8 @@ class CameraLightingProposalAutomationService:
                 "movement": draft.movement.value,
                 "lens_family": draft.lens_family.value,
                 "focal_length_mm": draft.focal_length_mm,
-                "camera_height_m": draft.camera_height_m,
+                "camera_height_m": checked_height(draft.camera_height_m, draft.camera_height_frame),
+                "camera_height_frame": CameraHeightFrame(draft.camera_height_frame).value,
                 "screen_direction": draft.screen_direction.value,
                 "composition": draft.composition,
                 "focus_strategy": draft.focus_strategy,

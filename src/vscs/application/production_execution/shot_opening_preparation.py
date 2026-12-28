@@ -22,6 +22,7 @@ from vscs.application.governed_reference_suitability_authoring import (
 )
 from vscs.application.production_package import ProductionPackage, ProductionPackageService
 from vscs.application.timed_asset_presence import TimedAssetPresencePlan
+from vscs.domain.camera_height import relative_height_text
 
 _POLICY = "AP2-OPEN-02-v2"
 _FRAME_ROLES = frozenset(
@@ -126,6 +127,7 @@ def _opening_prompt(
 ) -> str:
     """Keep physical state, camera viewpoint and reference functions distinct."""
     camera = _mapping(intent["camera"])
+    relative = relative_height_text(camera)
     lines = [
         f"Create ONE cinematic still of the exact frame-zero composition, "
         f"{target.width}x{target.height}.",
@@ -136,6 +138,7 @@ def _opening_prompt(
         "the support pose consistently shown by its approved canonical references. "
         "Do not reorient a subject solely to achieve a camera angle.",
         "GOVERNED CAMERA COMPOSITION:",
+        *([f"Position the camera {relative}."] if relative else []),
         *_prompt_fields(
             {
                 key: camera[key]
@@ -403,6 +406,7 @@ class ShotOpeningPreparationService:
                     "lens_family",
                     "focal_length_mm",
                     "camera_height_m",
+                    "camera_height_frame",
                     "screen_direction",
                     "composition",
                     "focus_strategy",

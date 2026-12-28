@@ -272,3 +272,9 @@ The automated test project verified a reviewed transit context, a second Shot, d
 #### Arrival camera comparison • AUT-CAMERA-A67A0809DE31
 
 The proposed wide 50 mm track establishes left-to-right travel, an oblique view of the Mauritania, distant Xorix on the right and a stable finish. The existing 28 mm Draft uses Preserve Previous and 1.60 m. The proposal defines 0.0 m relative to the ship. Code inspection found a 0.0 m proposal minimum and a 0.05 m editor and manual save minimum. Suggested Draft creation copies the proposal directly when eligible. The Ready check does not reconcile those limits. The proposed height is explained only in the notes. No proposal acceptance, camera edit or Ready transition was performed.
+
+#### AP3-AUTO-08 — Camera height validation and reference frames
+
+The earlier comparison records the pre-change behaviour. Proposal validation, Camera Planner and Ready checks now use the same limits. Ground heights remain 0.05–100 m. Ship and environment heights are nonnegative distances of 0–100 m above the selected datum. A frame change keeps the numeric value for review. Relative frames carry through compilation, opening-image preparation and provider instructions. Existing ground plans retain compatible dependency fingerprints.
+
+The Arrival proposal's explicit ship-centered framing declaration is recognised on read. Its stored proposal and the existing 1.60 m Draft remain separate. The focused regression suite passed 182 tests, including the Arrival wording and editor round trip. Windows qualification and formal acceptance remain pending. Check Ship centre at zero and the ground warning, then Cancel to preserve the current Draft. Check save, reopen and Ready on a disposable plan. No production proposal was accepted or compiled as part of this change.
