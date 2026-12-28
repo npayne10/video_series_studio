@@ -256,3 +256,7 @@ EP-001 generated three Continuity proposals, bringing the five specialist catego
 #### STORY-001 advisory gap review • 28 December 2026
 
 The report covered 29 proposals and flagged CAP-ENV-011 (Kallambar System) as its only blocker, with zero warnings. Arrival retains the reviewed setting context. The earlier binding editor reported a missing Canonical Asset Profile. The gap check reads Story proposal status and reviewed local Story scope independently of Shot visibility. Its generic identity message cannot distinguish an incorrect match from incomplete profile coverage. Inspect the current Kallambar proposal diagnostics before deciding on a repair. No change to the Camera Draft or canonical authority follows from the report.
+
+#### Kallambar diagnosis • AUT-ASSET-2023F113C4A4
+
+The current proposal matched approved CAP-ENV-011 as an existing project-canonical environment through human review. The proposal itself remains proposed. Its only diagnostic is cap.not_found, with a null profile and no references returned. The legacy Locked tag warrants checking profile migration. It does not prove a current profile exists. Arrival’s reviewed nonvisual decision remains separate. The generic identity message is misleading, while the partial status still excludes this asset from eligible-set acceptance. No evidence establishes that an additional image is needed or that the other specialist proposals failed.
