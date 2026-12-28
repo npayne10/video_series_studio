@@ -379,6 +379,8 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 1. Click **Read cached proposals** to check for existing suggestions without requesting new ones.
 2. Select CAP-PLN-002 for EP-001-SCN-001-SHT-001 (Arrival) and open **Review classification…**. Compare the required action, production objective and continuity evidence. Classify the visible role in this Shot. Verify the asset and Shot IDs after each save because rows can reorder.
+
+   **Classification evidence** requires a reason. Without a proposal the selector starts at B — Primary and the explanation opens blank. The default carries no recommendation. Confirm the role against the Shot. For Arrival, if you judge Xorix primary, a suitable reason is “Arrival must clearly establish distant Xorix as the destination and show its position relative to Mauritania.” Check any prefilled text against your selection. Cancel to leave the review unsaved.
 3. Review the remaining six P2 pairs individually. Leave the reviewed Class E context unchanged. Reassess and inspect required viewpoints, MASTER coverage and reuse options before considering generation. Record any unresolved evidence. No final Production Approval follows from classification.
 
 **First compilation — Episode and Scenes**

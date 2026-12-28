@@ -196,3 +196,5 @@ Offline coverage includes the Arrival, Encounter and Containment actions, explic
 ### EP-001 Production Preparation • 28 December 2026
 
 The EP-001 assessment on 28 December 2026 covered all three Shots in one window. Seven P2 rows showed unresolved classifications, with zero saved classification reviews and zero saved visual reviews. Xorix appears in all three Shots, Mauritania in Arrival and Encounter, and the Zagkron Battleship in Encounter and Containment. Kallambar System in Arrival showed P4, Class E, no visual work. The selected Xorix row showed no current coverage warnings. Reference suitability remains open. Review the seven classifications before deciding whether additional views are necessary. No generation or approval is recorded.
+
+**Operator observation, 28 December 2026** — Xorix in Arrival displayed B — Primary followed by a blank Classification evidence dialog. No saved decision is established. The current interface defaults to B without a proposal. The role informs classification and the reason forms part of the review record and fingerprint. Offline prefill is proposed in the backlog.
