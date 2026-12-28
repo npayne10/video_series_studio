@@ -394,6 +394,10 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
    For a required angle, compare the suggested view and orientation against the Shot. The dialog lists matching approved candidates for the selected asset. A generic three-quarter image cannot prove front-left coverage. Changing the field, view or orientation separates the reason from the earlier choice. Returning to the same combination restores its draft while the dialog stays open. For conflicts or missing attribution, review manually or cancel. Refresh if source evidence changes.
 5. Review the other five viewpoint questions against their own Shot evidence. If all six decisions retain MASTER only, expect eight rows after refresh, seven MASTER checks and one Class E row. Use asset and Shot IDs because row order can change. Assess the existing MASTERs before requesting additional imagery.
 
+   **Viewpoint checkpoint, 28 December 2026** — The refreshed EP-001 list fell from 14 requirements to 8. All six viewpoint questions cleared. Seven MASTER rows and the Class E Kallambar context remain. The header shows seven saved classification reviews, zero unresolved classifications and zero saved visual reviews.
+
+6. Select the **Xorix / Arrival** MASTER row for EP-001-SCN-001-SHT-001. Click **Inspect / review image…**. In **Inspect approved reference**, choose **CAP-PLN-002-REF-0002 — master** and click **OK**. This opens the image for inspection. Check whether Xorix will remain recognisable as the distant blue-green destination under stable starlight. Assess each Shot separately. Opening the image does not save a visual review or request generation.
+
 **First compilation — Episode and Scenes**
 
 1. Select the correct Story and revision. If you have just run **Story → Canonical Library → Resolve Story Entities**, close the fixed summary with **OK**. Open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select individual rows to read their diagnostics. Record any unresolved identity for follow-up.
