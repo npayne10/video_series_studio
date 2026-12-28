@@ -1143,3 +1143,143 @@ def test_shot_wide_view_does_not_leak_between_assets(tmp_path):
     console = suggest_viewpoint(separate, "asset", "shot")
     assert carrier and carrier.view is CanonicalReferenceView.REAR
     assert console and console.view is None
+
+
+def two_master_shots(tmp_path):
+    service, shots, bindings, path = fixture(tmp_path)
+    first = shots.plan.return_value
+    second = replace(first, shot_id="other", sequence_number=2)
+    shots.list_plans.return_value = (first, second)
+    shots.plan.side_effect = {"shot": first, "other": second}.__getitem__
+    binding = bindings.list_bindings.return_value[0]
+    bindings.list_bindings.return_value = (
+        binding,
+        replace(binding, shot_id="other", binding_id="binding2"),
+    )
+    current = classify(service, service.assess("story", "episode"))
+    current = service.save_classification(
+        current,
+        CriticalityReview(
+            "asset",
+            "other",
+            "second reviewer",
+            "Supporting console in background",
+            AssetUsage.SECONDARY,
+            True,
+        ),
+    )
+    return service, current, path
+
+
+def test_offline_master_reuse_is_editable_and_requires_fresh_inspection(qtbot, tmp_path):
+    service, current, path = two_master_shots(tmp_path)
+    current = service.save_visual(current, review(current, Finding.PASS))
+    item = next(i for i in current.priorities.items if i.shot_id == "other")
+    dialog = CinematicObservationDialog(
+        service, current, item, current.references.coverage[0], "second reviewer"
+    )
+    qtbot.addWidget(dialog)
+    assert "from shot (operator" in dialog.draft.context
+    assert "Supporting console" in dialog.draft.context
+    for criterion, (choice, note) in dialog.findings.items():
+        if criterion in (Criterion.IDENTITY, Criterion.GEOMETRY):
+            assert choice.currentIndex() == 1
+            assert note.text() == "Controlled regression observation."
+        else:
+            assert choice.currentIndex() == 0
+    assert "640 x 640" in dialog.findings[Criterion.TECHNICAL][1].text()
+    with pytest.raises(ValueError, match="Confirm"):
+        dialog.review()
+    choice, note = dialog.findings[Criterion.DETAIL]
+    choice.setCurrentIndex(1)
+    assert "other" in note.text()
+    note.setText("Detail visible on the console panel.")
+    dialog.confirm.setChecked(True)
+    choice.setCurrentIndex(3)
+    assert not note.text() and not dialog.confirm.isChecked()
+    choice.setCurrentIndex(1)
+    assert note.text() == "Detail visible on the console panel."
+    dialog.confirm.setChecked(True)
+    note.setText("Detail visible on the console side panel.")
+    assert not dialog.confirm.isChecked()
+    dialog.confirm.setChecked(True)
+    draft = dialog.review()
+    assert draft.reviewer == "second reviewer" and draft.shot_id == "other"
+    dialog.reject()
+    assert service.assess("story", "episode") == current
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        service.save_visual(current, draft)
+    assert not service.assess("story", "episode").visual_reviews.reviews
+
+
+def test_offline_no_angle_draft_and_viewpoint_revision(qtbot, tmp_path):
+    service, shots, _, _ = fixture(tmp_path)
+    action = "From a three-quarter front-left view, the camera advances."
+    shot = replace(shots.plan.return_value, required_action=action)
+    shots.plan.return_value = shot
+    shots.list_plans.return_value = (shot,)
+    current = classify(service, service.assess("story", "episode"))
+    request = ViewRequest(
+        "asset",
+        "shot",
+        None,
+        "required_action",
+        action,
+        "operator",
+        "The viewpoint applies to another asset.",
+    )
+    current = service.save_view(current, request)
+    dialog = CinematicObservationDialog(
+        service, current, current.priorities.items[0], current.references.coverage[0], "operator"
+    )
+    qtbot.addWidget(dialog)
+    choice, note = dialog.findings[Criterion.VIEWPOINT]
+    assert choice.currentIndex() == 6 and request.reason in note.text()
+    assert "Mean luminance" in dialog.findings[Criterion.TECHNICAL][1].text()
+    for criterion, (choice, note) in dialog.findings.items():
+        if criterion != Criterion.VIEWPOINT:
+            choice.setCurrentIndex(1)
+            assert len(note.text()) >= 12
+    dialog.confirm.setChecked(True)
+    saved = service.save_visual(current, dialog.review())
+    assert saved.priorities.items[0].action is WorkAction.REUSE
+    changed = service.save_view(
+        saved, replace(request, reason="The console needs no specific viewing angle.")
+    )
+    assert not changed.visual_reviews.reviews
+    assert changed.visual_review_notices
+
+
+@pytest.mark.parametrize(
+    "change", ["partial", "defect", "version", "hash", "reference", "shot_specific", "class"]
+)
+def test_reuse_rejects_inapplicable_source(tmp_path, change):
+    from vscs.application.caps.visual_evidence_reuse import inspection_draft
+
+    service, current, _ = two_master_shots(tmp_path)
+    source = review(current, Finding.MATERIAL if change == "defect" else Finding.PASS)
+    if change == "partial":
+        source = source.model_copy(update={"observations": source.observations[:2]})
+    if change == "shot_specific":
+        source = source.model_copy(
+            update={
+                "observations": tuple(
+                    o.model_copy(update={"shot_requirement": "Only for the opening shot."})
+                    for o in source.observations
+                )
+            }
+        )
+    saved = service.save_visual(current, source)
+    if change == "class":
+        saved = service.save_classification(
+            saved,
+            replace(saved.planning.decisions[0], reason="Revised visibility of this console."),
+        )
+    ref = saved.references.coverage[0]
+    if change in {"version", "hash", "reference"}:
+        attr = {"version": "version", "hash": "sha256", "reference": "reference_id"}[change]
+        ref = replace(ref, **{attr: "different"})
+        saved = replace(saved, references=replace(saved.references, coverage=(ref,)))
+    target = next(i for i in saved.priorities.items if i.shot_id == "other")
+    assert not inspection_draft(saved, target, ref, "640 x 640").observations

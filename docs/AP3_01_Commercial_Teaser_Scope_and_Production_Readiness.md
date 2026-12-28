@@ -213,4 +213,10 @@ The Windows preview for Xorix in Arrival showed the required action, approved MA
 
 ### First cinematic inspection • 28 December 2026
 
-The Arrival dialog displayed CAP-PLN-002 / master with all six findings unknown. The visible lower limb is cropped. Check the full-size reference against Arrival’s distant destination requirement. The 1672 × 941 local report is advisory. The screenshot establishes no visual pass or correction decision. Seven Shot-specific assessments cover three distinct assets. The backlog proposes reusing verified observations where appropriate.
+The Arrival dialog displayed CAP-PLN-002 / master with all six findings unknown. The visible lower limb is cropped. Check the full-size reference against Arrival’s distant destination requirement. The 1672 × 941 local report is advisory. The screenshot establishes no visual pass or correction decision. Seven Shot-specific assessments cover three distinct assets. The first inspection is the baseline for AP3-AUTO-06.
+
+### AP3-AUTO-06 — Automated Visual Assessment and Evidence Reuse
+
+Windows verification pending. Begin with Xorix in Arrival. Confirm the current class and reviewed viewpoint rationale. Inspect the image at full size and assess the crop against the distant destination requirement. Treat measured luminance and clipping as advisory in a space scene. Save only supported findings.
+
+After a complete suitable review, check the Identity and Geometry drafts against the same MASTER in Encounter and Containment. Verify that the class change from B to C is visible and that framing, detail, static continuity and technical suitability receive fresh inspection. Confirm that cancelling leaves the saved count unchanged. Repeat with Mauritania and the Zagkron Battleship. Kallambar remains reviewed context. No visual review, correction, generation, provider submission or production approval is recorded by this implementation.

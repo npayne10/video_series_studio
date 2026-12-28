@@ -52,6 +52,7 @@ from vscs.application.caps.proportional_cinematic_acceptance import (
     VisualObservation,
 )
 from vscs.application.caps.shot_reference_requirements import ApprovedCoverage, ViewRequest
+from vscs.application.caps.visual_evidence_reuse import inspection_draft
 from vscs.application.caps.visual_proposals import (
     CacheOnlyVisualProvider,
     VisualProposalResult,
@@ -229,6 +230,27 @@ class CinematicObservationDialog(QDialog):
         if prior:
             self.proposal_fingerprint = prior.proposal_fingerprint
             self.proposal_provider = prior.proposal_provider
+        measurements = (
+            f"{technical.width} x {technical.height}. "
+            + " ".join(
+                metric.summary for metric in technical.metrics if metric.name != "Resolution"
+            )
+        )[:1200].strip()
+        self.draft = inspection_draft(
+            assessment, item, reference, measurements, existing=prior is not None
+        )
+        context.setPlainText(self.draft.context + "\n" + context.toPlainText())
+        self.edited: set[Criterion] = set()
+        self.typed_unknown: set[Criterion] = set()
+        self.notes_by_choice: dict[tuple[Criterion, int], str] = {}
+        self.active_index: dict[Criterion, int] = {}
+        suggestions = {obs.criterion: obs for obs in self.draft.observations}
+        guidance = QLabel(
+            "Editable drafts only. Select Pass after inspection to suggest wording. Check all text before confirming.",
+            self,
+        )
+        guidance.setWordWrap(True)
+        root.addWidget(guidance)
         form = QFormLayout()
         for criterion in Criterion:
             choice = QComboBox(self)
@@ -249,10 +271,18 @@ class CinematicObservationDialog(QDialog):
             row.addWidget(note, 1)
             form.addRow(criterion.value.title(), row)
             self.findings[criterion] = choice, note
-            observation = previous.get(criterion)
+            observation = previous.get(criterion) or suggestions.get(criterion)
             if observation is not None:
                 self._populate(observation)
-            choice.currentIndexChanged.connect(self._update_count)
+            elif criterion is Criterion.TECHNICAL:
+                note.setText(measurements)
+            note.setCursorPosition(0)
+            note.setToolTip(note.text())
+            self.active_index[criterion] = choice.currentIndex()
+            choice.currentIndexChanged.connect(
+                lambda index, c=criterion: self._change_finding(c, index)
+            )
+            note.textChanged.connect(lambda text, c=criterion: self._edit_note(c, text))
         root.addLayout(form)
         self.completion = QLabel(self)
         root.addWidget(self.completion)
@@ -290,6 +320,30 @@ class CinematicObservationDialog(QDialog):
         self.source_observations[observation.criterion] = observation
         choice.setCurrentIndex(self._finding_index(observation))
         note.setText(observation.explanation)
+
+    def _edit_note(self, criterion: Criterion, text: str) -> None:
+        self.findings[criterion][1].setToolTip(text)
+        if self.active_index[criterion] == 0:
+            self.typed_unknown.add(criterion)
+        self.edited.add(criterion)
+        self.confirm.setChecked(False)
+
+    def _change_finding(self, criterion: Criterion, index: int) -> None:
+        self.confirm.setChecked(False)
+        _, note = self.findings[criterion]
+        old = self.active_index[criterion]
+        self.notes_by_choice[criterion, old] = note.text()
+        self.active_index[criterion] = index
+        default = self.draft.pass_notes[criterion] if index == 1 else ""
+        if old == 0 and criterion in self.typed_unknown and note.text().strip():
+            default = note.text()
+        note.blockSignals(True)
+        note.setText(self.notes_by_choice.get((criterion, index), default))
+        note.blockSignals(False)
+        note.setToolTip(note.text())
+        note.setCursorPosition(0)
+        self.edited.add(criterion)
+        self._update_count()
 
     def _update_count(self) -> None:
         if not hasattr(self, "completion"):
@@ -347,7 +401,7 @@ class CinematicObservationDialog(QDialog):
             count = 0
             for observation in result.proposal.proposal.observations:
                 choice, _ = self.findings[observation.criterion]
-                if choice.currentIndex() == 0:
+                if choice.currentIndex() == 0 and observation.criterion not in self.edited:
                     self._populate(observation)
                     count += 1
             if count:

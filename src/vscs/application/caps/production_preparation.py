@@ -248,6 +248,11 @@ class ProductionPreparationService:
                     for item in planning.view_requests
                     if (item.asset_id, item.shot_id, item.view, item.orientation)
                     == _review_key(requirement)
+                    or (
+                        requirement.view is CanonicalReferenceView.MASTER
+                        and (item.asset_id, item.shot_id) == pair
+                        and item.view is None
+                    )
                 ],
             ]
         )
