@@ -217,6 +217,20 @@ The Arrival dialog displayed CAP-PLN-002 / master with all six findings unknown.
 
 ### AP3-AUTO-06 — Automated Visual Assessment and Evidence Reuse
 
-Windows verification pending. Begin with Xorix in Arrival. Confirm the current class and reviewed viewpoint rationale. Inspect the image at full size and assess the crop against the distant destination requirement. Treat measured luminance and clipping as advisory in a space scene. Save only supported findings.
+Verification procedure. Begin with Xorix in Arrival. Confirm the current class and reviewed viewpoint rationale. Inspect the image at full size and assess the crop against the distant destination requirement. Treat measured luminance and clipping as advisory in a space scene. Save only supported findings.
 
 After a complete suitable review, check the Identity and Geometry drafts against the same MASTER in Encounter and Containment. Verify that the class change from B to C is visible and that framing, detail, static continuity and technical suitability receive fresh inspection. Confirm that cancelling leaves the saved count unchanged. Repeat with Mauritania and the Zagkron Battleship. Kallambar remains reviewed context. No visual review, correction, generation, provider submission or production approval is recorded by this implementation.
+
+
+#### EP-001 Windows result • 28 December 2026
+
+Arrival showed the saved no-angle decision and measured technical evidence. Containment opened with three of six criteria populated. Identity and Geometry came from Arrival, and Viewpoint reflected the Containment decision. Detail, Continuity and Technical remained open for inspection. The Arrival source displayed Operator while the planning decisions displayed Neill Payne. The final overview also displayed Operator. The screenshot does not establish the reviewer of every saved record.
+
+| Asset | Arrival | Encounter | Containment |
+|---|---|---|---|
+| Xorix | B · reuse | C · reuse | B · reuse |
+| Mauritania | B · reuse | B · reuse | — |
+| Zagkron Battleship | — | B · reuse | B · reuse |
+| Kallambar System | E · no work | — | — |
+
+All eight requirements reached P4. Production Preparation reported zero unresolved classifications, seven saved classification reviews and seven saved visual reviews. Current reference coverage warnings showed None. These results support reuse within each reviewed Shot. Camera planning, final approval and provider submission remain separate.
