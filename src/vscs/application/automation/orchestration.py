@@ -174,9 +174,18 @@ class ProposalAcceptanceService:
             maintenance=tuple(maintenance),
         )
 
-    def _eligibility_blocker(self, proposal: AutomationProposal) -> str:
-        finding = canonical_finding(self.proposals, proposal)
-        return finding.message if finding else self._continuity_blocker(proposal)
+    @staticmethod
+    def _eligibility_blocker(
+        proposal: AutomationProposal, store: AutomationProposalService | None = None
+    ) -> str:
+        """Without a live store, a partial asset always remains ineligible."""
+        finding = canonical_finding(store, proposal)
+        return (
+            finding.message if finding else ProposalAcceptanceService._continuity_blocker(proposal)
+        )
+
+    def eligibility_message(self, proposal: AutomationProposal) -> str:
+        return self._eligibility_blocker(proposal, self.proposals)
 
     @staticmethod
     def _continuity_blocker(proposal: AutomationProposal) -> str:

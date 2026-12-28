@@ -154,7 +154,7 @@ def _scope_evidence(
 
 
 def canonical_finding(
-    store: AutomationProposalService,
+    store: AutomationProposalService | None,
     proposal: AutomationProposal,
     authority: dict[str, str] | None = None,
 ) -> CanonicalFinding | None:
@@ -219,6 +219,7 @@ def canonical_finding(
         and data.get("canonical_resolution_source") == "human_review"
         and proposal.status is not AutomationProposalStatus.REJECTED
         and asset.get("checksum")
+        and store is not None
         and store.governed_assets is not None
     ):
         try:

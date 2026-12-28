@@ -260,7 +260,7 @@ class AutomationProposalReviewDialog(QDialog):
             return
         details = self._detail_text(proposal)
         if self._acceptance is not None and proposal.proposal_type is AutomationProposalType.ASSET:
-            reason = self._acceptance._eligibility_blocker(proposal)
+            reason = self._acceptance.eligibility_message(proposal)
             if reason:
                 details = reason + "\n\n" + details
         self.details.setPlainText(details)
@@ -349,7 +349,7 @@ class AutomationProposalReviewDialog(QDialog):
         if proposal is None or reviewer is None:
             return
         if self._acceptance is not None:
-            blocker = self._acceptance._eligibility_blocker(proposal)
+            blocker = self._acceptance.eligibility_message(proposal)
             if blocker:
                 self._error(blocker)
                 return
