@@ -240,3 +240,7 @@ All eight requirements reached P4. Production Preparation reported zero unresolv
 ### Arrival camera planning • initial Windows screen
 
 Camera Planner opened for EP-001-SCN-001-SHT-001 with the upstream Shot and asset context both Ready/current. No governed Camera Plan existed. Create Suggested Draft and Create Blank Draft were enabled. The next check is the suggested draft’s treatment of the carrier, distant Xorix and approach direction. Camera readiness remains unverified.
+
+#### Arrival draft and automation sequence
+
+The first Arrival Draft showed Wide, Eye Level, Track, 28 mm, 1.60 m and Preserve Previous. Those values match the default pattern. The screenshot alone cannot establish the proposal source. Keep the Draft while checking Story → Proposal Review for the current Shot’s Performance, Environment, Camera and Lighting proposals. Verify the camera direction establishes the approach for Encounter and that height has a meaningful orbital reference before marking the plan Ready.
