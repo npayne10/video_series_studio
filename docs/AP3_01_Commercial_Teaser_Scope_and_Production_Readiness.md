@@ -234,3 +234,9 @@ Arrival showed the saved no-angle decision and measured technical evidence. Cont
 | Kallambar System | E · no work | — | — |
 
 All eight requirements reached P4. Production Preparation reported zero unresolved classifications, seven saved classification reviews and seven saved visual reviews. Current reference coverage warnings showed None. These results support reuse within each reviewed Shot. Camera planning, final approval and provider submission remain separate.
+
+**Formal acceptance.** Neill Payne accepted AP3-AUTO-06 on 28 December 2026. Reviewer attribution remains a separate follow-up. This acceptance covers the visual assessment and evidence reuse workflow only.
+
+### Arrival camera planning • initial Windows screen
+
+Camera Planner opened for EP-001-SCN-001-SHT-001 with the upstream Shot and asset context both Ready/current. No governed Camera Plan existed. Create Suggested Draft and Create Blank Draft were enabled. The next check is the suggested draft’s treatment of the carrier, distant Xorix and approach direction. Camera readiness remains unverified.
