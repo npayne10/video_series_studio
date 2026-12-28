@@ -252,3 +252,7 @@ Performance produced three proposals with zero containing supported spoken conte
 #### Continuity generation • 28 December 2026
 
 EP-001 generated three Continuity proposals, bringing the five specialist categories to 15 proposals. Zero shots inherited a previous state and zero were flagged for conflict review. No governed Continuity compilation was created or approved. The dialog does not show the individual opening resolutions. Check Arrival into Encounter and Encounter into Containment for consistent approach direction, lighting and formation placement. Run AI Review & Gap Detection before acceptance.
+
+#### STORY-001 advisory gap review • 28 December 2026
+
+The report covered 29 proposals and flagged CAP-ENV-011 (Kallambar System) as its only blocker, with zero warnings. Arrival retains the reviewed setting context. The earlier binding editor reported a missing Canonical Asset Profile. The gap check reads Story proposal status and reviewed local Story scope independently of Shot visibility. Its generic identity message cannot distinguish an incorrect match from incomplete profile coverage. Inspect the current Kallambar proposal diagnostics before deciding on a repair. No change to the Camera Draft or canonical authority follows from the report.
