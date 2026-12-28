@@ -248,3 +248,7 @@ The first Arrival Draft showed Wide, Eye Level, Track, 28 mm, 1.60 m and Preserv
 #### Specialist generation • 28 December 2026
 
 Performance produced three proposals with zero containing supported spoken content. Environment produced three proposals preserving unspecified core physical values as unknown. Camera & Lighting produced three Camera and three Lighting proposals. The dialogs confirm generation only. They establish no specialist approval. Keep the Arrival Camera Draft unchanged pending comparison. Next, generate Continuity for the current Story revision and check the approach direction, the progressive reveal of the defensive formations and stable starlight across the three Shots.
+
+#### Continuity generation • 28 December 2026
+
+EP-001 generated three Continuity proposals, bringing the five specialist categories to 15 proposals. Zero shots inherited a previous state and zero were flagged for conflict review. No governed Continuity compilation was created or approved. The dialog does not show the individual opening resolutions. Check Arrival into Encounter and Encounter into Containment for consistent approach direction, lighting and formation placement. Run AI Review & Gap Detection before acceptance.
