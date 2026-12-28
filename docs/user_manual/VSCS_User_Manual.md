@@ -355,7 +355,7 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 #### 4.3.1 XORIX — The Perimeter | From accepted Scenes to governed Shots
 
-**Resume point for STORY-001 on 27 December 2026** — Continue with Production Preparation. All three Shots have no outstanding resolver rows. The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
+**Resume point for STORY-001 on 27 December 2026** — The three Asset Resolvers have no outstanding rows. Continue with episode classification review below. The operator accepted Arrival, Encounter and Containment and completed both compilations. Shot Planner confirmed one Ready Shot in each Ready and current Scene. Each allocated 0:15 of 0:15 with 0:00 remaining. Arrival (EP-001-SCN-001-SHT-001) shows 3 declared, 2 production-ready, 0 unresolved, Draft or stale and 1 reviewed nonvisual. Xorix (CAP-PLN-002) and ISG Mauritania (CAP-SHP-001) are Resolved and Ready. Kallambar System (CAP-ENV-011) remains Draft / Visibility Reviewed as travel context. It needs no separate image for this Shot.
 
 **Reading the preview** — The offline preview counts suggested scopes independently of saved decisions. Check the binding and the reviewed nonvisual total. If the current decision is recorded, leave the system row unchanged. Revisit [Review Visibility](#system-context) if the Shot evidence changes or the review becomes stale.
 
@@ -375,7 +375,11 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 **Episode asset resolution verified, 27 December 2026** — The reopened Containment resolver showed CAP-PLN-002 and CAP-SHP-006 as Resolved and Ready. Across EP-001, the three resolvers showed eight declared requirements, seven production-ready visible bindings and one reviewed nonvisual context binding. No resolver items remain outstanding.
 
-**Next step** — In the open Containment resolver select **Production Preparation…**. Enter the reviewer and select **Assess / Refresh**. Check the Shot ID, MASTER coverage, required views and any blockers. Repeat for Arrival and Encounter. Keep the reviewed Kallambar travel context in Arrival. Record reference gaps before requesting generation. Asset resolution alone grants no final Production Approval.
+**Production Preparation for EP-001** — Open **Production Preparation…** from any of the three Asset Resolvers. Enter the reviewer and click **Assess / Refresh** once. Check the episode in the title bar. The EP-001 assessment on 28 December 2026 covered all three Shots in one window. Seven P2 rows showed unresolved classifications, with zero saved classification reviews and zero saved visual reviews. Xorix appears in all three Shots, Mauritania in Arrival and Encounter, and the Zagkron Battleship in Encounter and Containment. Kallambar System in Arrival showed P4, Class E, no visual work. The selected Xorix row showed no current coverage warnings. Reference suitability remains open.
+
+1. Click **Read cached proposals** to check for existing suggestions without requesting new ones.
+2. Select CAP-PLN-002 for EP-001-SCN-001-SHT-001 (Arrival) and open **Review classification…**. Compare the required action, production objective and continuity evidence. Classify the visible role in this Shot. Verify the asset and Shot IDs after each save because rows can reorder.
+3. Review the remaining six P2 pairs individually. Leave the reviewed Class E context unchanged. Reassess and inspect required viewpoints, MASTER coverage and reuse options before considering generation. Record any unresolved evidence. No final Production Approval follows from classification.
 
 **First compilation — Episode and Scenes**
 
