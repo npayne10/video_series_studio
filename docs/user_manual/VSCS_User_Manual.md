@@ -398,6 +398,9 @@ The **Shot Proposals…** action produces reviewable Shot proposals. The complet
 
 6. Select the **Xorix / Arrival** MASTER row for EP-001-SCN-001-SHT-001. Click **Inspect / review image…**. In **Inspect approved reference**, choose **CAP-PLN-002-REF-0002 — master** and click **OK**. This opens the image for inspection. Check whether Xorix will remain recognisable as the distant blue-green destination under stable starlight. Assess each Shot separately. Opening the image does not save a visual review or request generation.
 
+7. In **Cinematic review**, use **Toggle full-size image** to inspect the edge of the planet, clouds and surface. For Arrival the preview cuts off the lower limb. Check whether this affects the intended distant view. Preserve the southern city ruins. The black space around the planet contributes to the extreme-pixel count. Inspect actual detail before judging technical suitability.
+8. **Load cached AI assessment** checks the cache without a paid request. Review any suggestions against the image. For each assessed criterion record a specific observation of at least 12 characters. A MASTER with no dedicated angle may use **Not applicable** for viewpoint with a reason. Assess static continuity separately. Only confirm after inspection. Partial reviews remain unresolved.
+
 **First compilation — Episode and Scenes**
 
 1. Select the correct Story and revision. If you have just run **Story → Canonical Library → Resolve Story Entities**, close the fixed summary with **OK**. Open **Story → Proposal Review**. Under **Canonical Entity & Asset Resolution**, select individual rows to read their diagnostics. Record any unresolved identity for follow-up.

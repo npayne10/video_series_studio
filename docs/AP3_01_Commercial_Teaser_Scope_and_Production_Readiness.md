@@ -210,3 +210,7 @@ The offline test cases cover Arrival (Xorix and Mauritania), Encounter (both plu
 The six offline EP-001 cases suggest retaining MASTER coverage without additional angles. Arrival establishes the approach, Encounter introduces the defensive formations and Containment specifies their inward orientation. A prohibition on character close-ups does not require a close-up of a vessel or planet. These suggestions remain subject to individual review.
 
 The Windows preview for Xorix in Arrival showed the required action, approved MASTER CAP-PLN-002-REF-0002, **No dedicated viewpoint required** and an editable reason identifying Xorix as the destination. The refreshed EP-001 list fell from 14 requirements to 8. All six viewpoint questions cleared. Seven MASTER rows and the Class E Kallambar context remain. The header shows seven saved classification reviews, zero unresolved classifications and zero saved visual reviews. Inspect Xorix in Arrival first using CAP-PLN-002-REF-0002. Existing visual review and production approval requirements remain in force.
+
+### First cinematic inspection • 28 December 2026
+
+The Arrival dialog displayed CAP-PLN-002 / master with all six findings unknown. The visible lower limb is cropped. Check the full-size reference against Arrival’s distant destination requirement. The 1672 × 941 local report is advisory. The screenshot establishes no visual pass or correction decision. Seven Shot-specific assessments cover three distinct assets. The backlog proposes reusing verified observations where appropriate.
