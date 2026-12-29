@@ -71,7 +71,7 @@ def _subject(ref: OpeningReferenceInput, root: Path, planet: bool) -> Image.Imag
             raise _ERROR("Resolve source orientation before composition.")
         image = source.convert("RGBA")
     alpha = image.getchannel("A")
-    if alpha.getextrema() == (255, 255):
+    if alpha.tobytes().count(255) == image.width * image.height:
         # A conservative matte proposal for an isolated object on near-black space.
         # Close small gaps before flood-filling the surrounding dark background.
         mask = image.convert("L")
