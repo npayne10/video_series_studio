@@ -83,9 +83,11 @@ class OpeningImageConfiguration:
         ):
             spatial_opening.restore_layout(request, self)
         from vscs.application.production_execution import openai_opening
+        from vscs.application.production_execution.opening_refinement import REFINEMENT
 
         if (
-            self.provider_id == openai_opening.PROVIDER_ID
+            self.workflow_id == REFINEMENT
+            or self.provider_id == openai_opening.PROVIDER_ID
             or self.workflow_id == openai_opening.WORKFLOW_ID
         ):
             openai_opening.validate_opening_config(request, self)
@@ -360,11 +362,18 @@ class ShotOpeningCandidateService:
             ):
                 raise ValueError("Opening candidate bytes changed")
             from vscs.application.production_execution import spatial_opening
+            from vscs.application.production_execution.opening_refinement import (
+                REFINEMENT,
+                protect_frame,
+                refinement_inputs,
+            )
             from vscs.application.production_execution.reference_anchored_opening import (
                 PROVIDER_ID,
                 validate_configuration,
             )
 
+            if configuration.workflow_id == REFINEMENT:
+                protect_frame(*refinement_inputs(request, configuration), content, inspect=True)
             if configuration.provider_id == spatial_opening.PROVIDER_ID:
                 spatial = spatial_opening.restore_layout(request, configuration)
                 if spatial.preview(request) != content:

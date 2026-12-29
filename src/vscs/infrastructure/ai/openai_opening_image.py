@@ -14,6 +14,11 @@ from vscs.application.production_execution.openai_opening import (
     checked_layout_guide,
     validate_opening_config,
 )
+from vscs.application.production_execution.opening_refinement import (
+    REFINEMENT,
+    protect_frame,
+    refinement_inputs,
+)
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConfiguration,
     OpeningImageInput,
@@ -76,9 +81,20 @@ class OpenAIOpeningProvider:
                 raise ShotOpeningCandidateError("Reference geometry changed.")
             files.append((f"input-{index}.{kind.lower()}", item.content, "image/" + kind.lower()))
         settings = json.loads(configuration.settings_json)
-        files.append(
-            (settings["layout_guide"]["filename"], checked_layout_guide(configuration), "image/png")
-        )
+        options: dict[str, Any] = {}
+        refinement = configuration.workflow_id == REFINEMENT
+        if refinement:
+            parent, mask = refinement_inputs(request, configuration)
+            files.insert(0, ("opening.png", parent, "image/png"))
+            options["mask"] = ("mask.png", mask, "image/png")
+        else:
+            files.append(
+                (
+                    settings["layout_guide"]["filename"],
+                    checked_layout_guide(configuration),
+                    "image/png",
+                )
+            )
         try:
             with self.client_factory(configuration.model) as client:
                 response = client.images.edit(
@@ -89,12 +105,15 @@ class OpenAIOpeningProvider:
                     size=settings["size"],
                     n=1,
                     output_format="png",
+                    **options,
                 )
             if len(response.data or ()) != 1:
                 raise ValueError("Expected one image")
             raw = base64.b64decode(response.data[0].b64_json or "", validate=True)
             if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValueError("Expected PNG")
+            if refinement:
+                raw = protect_frame(parent, mask, raw)
             usage = getattr(response, "usage", None)
             counts = {
                 name: getattr(usage, name, None)

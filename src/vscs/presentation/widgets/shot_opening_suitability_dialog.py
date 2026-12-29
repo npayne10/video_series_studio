@@ -92,7 +92,12 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         layout.addLayout(cpu_actions)
         self.openai_opening_button = QPushButton("OpenAI Opening Frame…", panel)
         self.openai_opening_button.clicked.connect(self._openai_opening)
-        layout.addWidget(self.openai_opening_button)
+        external = QHBoxLayout()
+        external.addWidget(self.openai_opening_button)
+        self.refine_button = QPushButton("Refine OpenAI Opening…", panel)
+        self.refine_button.clicked.connect(lambda: self._openai_opening(refine=True))
+        external.addWidget(self.refine_button)
+        layout.addLayout(external)
         self.anchored_opening_button.clicked.connect(self._compose_anchored_opening)
         self.opening_preflight_button.clicked.connect(self._verify_opening)
         self.generate_opening_button.clicked.connect(self._generate_opening)
@@ -222,7 +227,7 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         except Exception as exc:
             QMessageBox.warning(self, "Opening candidate blocked", str(exc))
 
-    def _openai_opening(self) -> None:
+    def _openai_opening(self, *, refine: bool = False) -> None:
         from vscs.application.caps.openai_master_candidates import ImageSettings
         from vscs.infrastructure.ai.openai_opening_image import OpenAIOpeningProvider
 
@@ -236,12 +241,29 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
             configuration = self.authoring.projects.configuration
             settings = ImageSettings.resolve(configuration)
             request = self.preparation.prepare(self.package.shot_id, self._target())
-            layout = SpatialOpeningDialog(request, self, target_only=True)
-            if layout.exec() != QDialog.DialogCode.Accepted or not layout.target_layers:
-                return
-            dialog = OpenAIOpeningDialog(
-                request, layout.target_layers, settings.model, settings.quality, self
-            )
+            if refine:
+                from .opening_refinement_dialog import OpeningRefinementDialog
+
+                if (
+                    not 0 <= self._current_row < len(self._states)
+                    or self._states[self._current_row].role
+                    is not ReferenceRole.START_FRAME_REFERENCE
+                ):
+                    raise ValueError("Select the guided candidate row with Use cleared.")
+                source = Path(self._states[self._current_row].source_path)
+                selector = OpeningRefinementDialog(request, source, self)
+                if selector.exec() != QDialog.DialogCode.Accepted or selector.edit is None:
+                    return
+                dialog = OpenAIOpeningDialog(
+                    request, (), settings.model, settings.quality, self, edit=selector.edit
+                )
+            else:
+                layout = SpatialOpeningDialog(request, self, target_only=True)
+                if layout.exec() != QDialog.DialogCode.Accepted or not layout.target_layers:
+                    return
+                dialog = OpenAIOpeningDialog(
+                    request, layout.target_layers, settings.model, settings.quality, self
+                )
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.config is None:
                 return
             config = dialog.config

@@ -214,6 +214,14 @@ def build_opening_config(
 
 
 def validate_opening_config(request: ShotOpeningRequest, config: OpeningImageConfiguration) -> None:
+    from vscs.application.production_execution.opening_refinement import (
+        REFINEMENT,
+        refinement_inputs,
+    )
+
+    if config.workflow_id == REFINEMENT:
+        refinement_inputs(request, config)
+        return
     try:
         values = json.loads(config.settings_json)
         layers = tuple(Placement(**p) for p in values["placements"])

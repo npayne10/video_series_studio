@@ -15,6 +15,12 @@ import pytest
 from PIL import Image
 
 from vscs.application.production_execution.openai_opening import build_opening_config
+from vscs.application.production_execution.opening_refinement import (
+    Refinement,
+    build_refinement,
+    make_mask,
+    verified_parent,
+)
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConsent,
     ShotOpeningCandidateError,
@@ -312,3 +318,142 @@ def test_auto15_reserves_guide_slot(arrival: ShotOpeningRequest) -> None:
     refs = tuple(replace(ref, reference_id=str(i)) for i, ref in enumerate(arrival.references * 8))
     with pytest.raises(ShotOpeningCandidateError, match="Reserve"):
         build_opening_config(replace(arrival, references=refs), LAYERS, "gpt-image-2", "medium")
+
+
+@pytest.fixture
+def repair(arrival: ShotOpeningRequest) -> Refinement:
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "medium")
+    parent = _service(arrival).generate(
+        arrival,
+        OpeningImageConsent.confirmed(arrival, config, "Operator"),
+        OpenAIOpeningProvider(config, Fake(_png()).client),
+    )
+    return Refinement(
+        parent.image_path,
+        parent.sha256,
+        ((15, 20, 55, 38), (80, 120, 160, 135)),
+        "Restore the registry",
+    )
+
+
+def test_auto16_parent_mask_and_protected_pixels(
+    arrival: ShotOpeningRequest, repair: Refinement
+) -> None:
+    config = build_refinement(arrival, repair, "gpt-image-2", "medium")
+    api = Fake(_png(colour="red"))
+    consent = OpeningImageConsent.confirmed(arrival, config, "Reviewer")
+    service = _service(arrival)
+    provider = OpenAIOpeningProvider(config, api.client)
+    result = service.generate(arrival, consent, provider)
+    call = api.calls[0]
+    assert [item[1] for item in call["image"]] == [
+        _png(),
+        *(r.read_verified(Path(arrival.project)) for r in arrival.references),
+    ]
+    assert "Image 2: P" in call["prompt"] and "Image 3: S" in call["prompt"]
+    assert repair.instruction in call["prompt"] and str(repair.source) not in call["prompt"]
+    assert call["mask"] == ("mask.png", make_mask(repair.boxes), "image/png")
+    with Image.open(io.BytesIO(call["mask"][1])) as mask:
+        assert mask.getpixel((15, 20))[3] == 0 and mask.getpixel((55, 20))[3] == 255
+    with Image.open(result.image_path) as output:
+        expected = Image.new("RGBA", (1280, 720), "blue")
+        for box in repair.boxes:
+            expected.paste("red", box)
+        assert output.convert("RGBA").tobytes() == expected.tobytes()
+    assert result.image_path != repair.source and repair.source.read_bytes() == _png()
+    assert service.current_candidates(arrival, config) == (result,)
+    with pytest.raises(ShotOpeningCandidateError):
+        service.generate(arrival, consent, provider)
+    with pytest.raises(ShotOpeningCandidateError):
+        verified_parent(arrival, result.image_path)
+    assert len(api.calls) == 1
+    manifest = result.image_path.parent / "attempt.json"
+    data = json.loads(manifest.read_text())
+    assert (
+        "approval" not in data
+        and json.loads(data["provider"]["settings_json"])["parent_attempt"]
+        == repair.source.parent.name
+    )
+    result.image_path.write_bytes(_png(colour="red"))
+    data["image"]["sha256"] = digest(result.image_path.read_bytes())
+    manifest.write_text(json.dumps(data))
+    assert not service.current_candidates(arrival, config)
+
+
+@pytest.mark.parametrize(
+    "boxes", [(), ((0, 0, 1280, 720),), ((-1, 0, 2, 3),), ((1, 2, 1, 4),), ((10, 20, 99, 721),)]
+)
+def test_auto16_invalid_masks(boxes: Any) -> None:
+    with pytest.raises(ShotOpeningCandidateError):
+        make_mask(boxes)
+
+
+def test_auto16_stale_and_changed_consent(arrival: ShotOpeningRequest, repair: Refinement) -> None:
+    config = build_refinement(arrival, repair, "gpt-image-2", "medium")
+    consent = OpeningImageConsent.confirmed(arrival, config, "Reviewer")
+    api = Fake(None)
+    for edit in [
+        replace(repair, instruction="Something else"),
+        replace(repair, boxes=repair.boxes[:1]),
+    ]:
+        changed = build_refinement(arrival, edit, "gpt-image-2", "medium")
+        with pytest.raises(ShotOpeningCandidateError):
+            _service(arrival).generate(arrival, consent, OpenAIOpeningProvider(changed, api.client))
+    with pytest.raises(ShotOpeningCandidateError):
+        build_refinement(arrival, replace(repair, instruction=" "), "gpt-image-2", "medium")
+    with pytest.raises(ShotOpeningCandidateError):
+        config.validate(replace(arrival, prompt="stale"))
+    repair.source.write_bytes(_png(colour="green"))
+    with pytest.raises(ShotOpeningCandidateError):
+        _service(arrival).generate(arrival, consent, OpenAIOpeningProvider(config, api.client))
+    assert not api.calls
+
+
+@pytest.mark.parametrize("raw", [None, _png(), _png(64, 64)])
+def test_auto16_no_retry_or_noop(
+    arrival: ShotOpeningRequest, repair: Refinement, raw: bytes | None
+) -> None:
+    config = build_refinement(arrival, repair, "gpt-image-2", "medium")
+    api = Fake(raw)
+    with pytest.raises(ShotOpeningCandidateError):
+        _service(arrival).generate(
+            arrival,
+            OpeningImageConsent.confirmed(arrival, config, "Reviewer"),
+            OpenAIOpeningProvider(config, api.client),
+        )
+    assert len(api.calls) == 1 and repair.source.read_bytes() == _png()
+    assert not _service(arrival).current_candidates(arrival, config)
+
+
+def test_auto16_select_review_and_cancel(
+    arrival: ShotOpeningRequest, repair: Refinement, qapp: Any
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from vscs.presentation.widgets.openai_opening_dialog import OpenAIOpeningDialog
+    from vscs.presentation.widgets.opening_refinement_dialog import OpeningRefinementDialog
+
+    dialog = OpeningRefinementDialog(arrival, repair.source)
+    dialog.review.click()
+    assert dialog.edit is None
+    for _ in range(2):
+        QTest.mousePress(dialog.canvas, Qt.MouseButton.LeftButton, pos=QPoint(70, 70))
+        QTest.mouseRelease(dialog.canvas, Qt.MouseButton.LeftButton, pos=QPoint(139, 139))
+    dialog.canvas.undo()
+    dialog.notes.setPlainText(repair.instruction)
+    dialog.review.click()
+    assert dialog.edit and dialog.edit.boxes == ((100, 100, 200, 200),)
+    review = OpenAIOpeningDialog(arrival, (), "gpt-image-2", "medium", edit=dialog.edit)
+    assert "Image 1: opening.png" in review.details.toPlainText()
+    assert (
+        "mask.png" in review.details.toPlainText()
+        and "layout-guide.png" not in review.details.toPlainText()
+    )
+    review.actor.setText("Operator")
+    review.check.setChecked(True)
+    assert review.submit.isEnabled()
+    review.quality.setCurrentText("high")
+    assert not review.submit.isEnabled()
+    review.reject()
+    assert review.consent is None

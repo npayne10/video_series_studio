@@ -27,12 +27,19 @@ from vscs.application.production_execution.openai_opening import (
     build_opening_config,
     checked_layout_guide,
 )
+from vscs.application.production_execution.opening_refinement import (
+    Refinement,
+    build_refinement,
+    refinement_inputs,
+)
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConfiguration,
     OpeningImageConsent,
 )
 from vscs.application.production_execution.shot_opening_preparation import ShotOpeningRequest
 from vscs.application.production_execution.spatial_opening import Placement
+
+from .opening_refinement_dialog import marked_preview
 
 
 class OpenAIOpeningDialog(QDialog):
@@ -43,8 +50,11 @@ class OpenAIOpeningDialog(QDialog):
         model: str,
         quality: str,
         parent: QWidget | None = None,
+        *,
+        edit: Refinement | None = None,
     ) -> None:
         super().__init__(parent)
+        self.edit = edit
         self.request = request
         self.layers = layers
         self.consent: OpeningImageConsent | None = None
@@ -111,29 +121,43 @@ class OpenAIOpeningDialog(QDialog):
         self.config = None
         self.guide.clear()
         try:
-            self.config = build_opening_config(
-                self.request, self.layers, self.model.currentText(), self.quality.currentText()
-            )
+            model, quality = self.model.currentText(), self.quality.currentText()
+            if self.edit:
+                self.config = build_refinement(self.request, self.edit, model, quality)
+            else:
+                self.config = build_opening_config(self.request, self.layers, model, quality)
             settings = json.loads(self.config.settings_json)
             paths = "\n".join(
                 f"Image {i}: {ref.asset_id} | {ref.relative_path} | {ref.width} x {ref.height} | SHA-256 {ref.sha256}"
-                for i, ref in enumerate(self.request.references, 1)
+                for i, ref in enumerate(self.request.references, 2 if self.edit else 1)
             )
-            guide = settings["layout_guide"]
-            preview = QPixmap()
-            if not preview.loadFromData(checked_layout_guide(self.config)):
-                raise ValueError("Cannot preview the layout guide.")
+            if self.edit:
+                raw, _ = refinement_inputs(self.request, self.config)
+                preview = marked_preview(raw, self.edit.boxes)
+                paths = (
+                    f"Image 1: opening.png | {self.edit.source} | 1280 x 720 | SHA-256 {self.edit.checksum}\n"
+                    f"{paths}\nMask: mask.png | 1280 x 720 | SHA-256 {settings['mask_sha256']}\n"
+                    f"Editable areas (left, top, right exclusive, bottom exclusive): {self.edit.boxes}\n"
+                    "The full opening and references are sent. Amber outlines are local only. Outside pixels are restored locally."
+                )
+            else:
+                guide = settings["layout_guide"]
+                preview = QPixmap()
+                if not preview.loadFromData(checked_layout_guide(self.config)):
+                    raise ValueError("Cannot preview the layout guide.")
+                paths += (
+                    f"\nImage {guide['index']}: {guide['filename']} | Layout only | 1280 x 720 | "
+                    f"SHA-256 {guide['sha256']} | Additional billable image input"
+                )
             self.guide.setPixmap(
-                preview.scaledToWidth(320, Qt.TransformationMode.SmoothTransformation)
-            )
-            paths += (
-                f"\nImage {guide['index']}: {guide['filename']} | Layout only | 1280 x 720 | "
-                f"SHA-256 {guide['sha256']} | Additional billable image input"
+                preview.scaledToWidth(
+                    448 if self.edit else 320, Qt.TransformationMode.SmoothTransformation
+                )
             )
             self.details.setPlainText(
                 f"{settings['endpoint']}\n{paths}\n\nExact prompt\n{settings['prompt']}"
             )
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             self.config = None
             self.details.setPlainText(str(exc))
         self.cached.setEnabled(self.config is not None)
@@ -150,7 +174,11 @@ class OpenAIOpeningDialog(QDialog):
 
     def _submit(self) -> None:
         if self.config and self.submit.isEnabled():
-            self.consent = OpeningImageConsent.confirmed(
-                self.request, self.config, self.actor.text()
-            )
+            try:
+                self.consent = OpeningImageConsent.confirmed(
+                    self.request, self.config, self.actor.text()
+                )
+            except (ValueError, OSError):
+                self._refresh()
+                return
             self.accept()
