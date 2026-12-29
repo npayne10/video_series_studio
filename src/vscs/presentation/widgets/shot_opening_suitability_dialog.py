@@ -44,6 +44,7 @@ from vscs.infrastructure.production_execution.qwen_shot_opening_provider import 
 
 from .automation_progress import AutomationProgressRunner
 from .governed_reference_suitability_guided_dialog import GovernedReferenceSuitabilityGuidedDialog
+from .spatial_opening_dialog import SpatialOpeningDialog
 
 
 class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
@@ -82,7 +83,12 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         self.anchored_opening_button = QPushButton(
             "Compose / Review Reference-Anchored Opening (CPU)…", panel
         )
-        layout.addWidget(self.anchored_opening_button)
+        cpu_actions = QHBoxLayout()
+        cpu_actions.addWidget(self.anchored_opening_button)
+        self.spatial_button = QPushButton("Compose Orbital Layout (CPU)…", panel)
+        cpu_actions.addWidget(self.spatial_button)
+        self.spatial_button.clicked.connect(self._compose_spatial)
+        layout.addLayout(cpu_actions)
         self.anchored_opening_button.clicked.connect(self._compose_anchored_opening)
         self.opening_preflight_button.clicked.connect(self._verify_opening)
         self.generate_opening_button.clicked.connect(self._generate_opening)
@@ -211,6 +217,46 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
             self._show_candidate(str(candidate.image_path))
         except Exception as exc:
             QMessageBox.warning(self, "Opening candidate blocked", str(exc))
+
+    def _compose_spatial(self) -> None:
+        try:
+            if any(
+                s.included and s.role is ReferenceRole.START_FRAME_REFERENCE for s in self._states
+            ):
+                raise ValueError(
+                    "Clear Use on the previous opening frame first. Its history will be retained."
+                )
+            request = self.preparation.prepare(self.package.shot_id, self._target())
+            dialog = SpatialOpeningDialog(request, self)
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.provider is None:
+                return
+            provider = dialog.provider
+            config = provider.configuration_for(request)
+            cached = self.candidates.current_candidates(request, config)
+            if cached:
+                self._show_candidate(str(cached[0].image_path))
+                return
+            if (
+                QMessageBox.question(
+                    self,
+                    "Consent — orbital opening candidate",
+                    f"Save one unapproved CPU composition for {request.shot_id} from the exact reviewed preview? No GPU, external API or video job.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel,
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+            consent = OpeningImageConsent.confirmed(request, config, provider.reviewed_by)
+            candidate = self.progress.run(
+                "Compose orbital opening",
+                request.shot_id,
+                lambda: self.candidates.generate(request, consent, provider),
+                may_charge=False,
+            )
+            self._show_candidate(str(candidate.image_path))
+        except Exception as exc:
+            QMessageBox.warning(self, "Orbital composition blocked", str(exc))
 
     def _compose_anchored_opening(self) -> None:
         try:

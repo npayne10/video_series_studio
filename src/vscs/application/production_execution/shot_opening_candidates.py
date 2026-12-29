@@ -75,6 +75,13 @@ class OpeningImageConfiguration:
 
         if self.provider_id == PROVIDER_ID or self.workflow_id == WORKFLOW_ID:
             validate_configuration(request, self)
+        from vscs.application.production_execution import spatial_opening
+
+        if (
+            self.provider_id == spatial_opening.PROVIDER_ID
+            or self.workflow_id == spatial_opening.WORKFLOW_ID
+        ):
+            spatial_opening.restore_layout(request, self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,11 +349,16 @@ class ShotOpeningCandidateService:
                 or (image["width"], image["height"]) != (width, height)
             ):
                 raise ValueError("Opening candidate bytes changed")
+            from vscs.application.production_execution import spatial_opening
             from vscs.application.production_execution.reference_anchored_opening import (
                 PROVIDER_ID,
                 validate_configuration,
             )
 
+            if configuration.provider_id == spatial_opening.PROVIDER_ID:
+                spatial = spatial_opening.restore_layout(request, configuration)
+                if spatial.preview(request) != content:
+                    raise ValueError("Spatial candidate does not reproduce reviewed layout")
             if configuration.provider_id == PROVIDER_ID:
                 provider = validate_configuration(request, configuration)
                 if digest(provider.preview(request)) != digest(content):
