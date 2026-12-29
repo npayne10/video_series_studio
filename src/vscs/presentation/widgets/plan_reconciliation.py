@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
@@ -21,6 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from vscs.application.automation.camera_reference import FrameChoiceRequiredError
+from vscs.application.automation.contracts import AutomationProposal
 from vscs.application.automation.plan_reconciliation import (
     Plan,
     Planner,
@@ -29,7 +32,9 @@ from vscs.application.automation.plan_reconciliation import (
     editable,
     history,
     preview,
+    source_for_shot,
 )
+from vscs.application.story.camera_planning import GovernedCameraPlanningService
 from vscs.domain.camera_height import CameraHeightFrame
 
 
@@ -141,7 +146,14 @@ class ProposalComparison(QDialog):
                 )
                 + "."
             )
-        if review.resolved_states:
+        if review.camera_reference:
+            summary += (
+                "\nHeight reference • "
+                + review.camera_reference.frame.label
+                + " • "
+                + review.camera_reference.reason
+            )
+        elif review.resolved_states:
             summary += "\nDerived from the environment context • " + ", ".join(
                 f"{key.replace('_', ' ')} {change['original'] or 'unknown'} → {change['resolved']}"
                 for key, change in review.resolved_states.items()
@@ -247,6 +259,9 @@ class ProposalBar(QWidget):
         self.reload = refresh
         self.review: Review | None = None
         self.events: list[dict[str, Any]] = []
+        self.blocked: AutomationProposal | None = None
+        self.clarify = QPushButton("Choose Height Reference…", self)
+        self.clarify.clicked.connect(self._choose_frame)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.message = label("", self)
@@ -259,11 +274,14 @@ class ProposalBar(QWidget):
         self.source = QPushButton("View Proposal Source", self)
         self.source.clicked.connect(self._source)
         row.addWidget(self.source)
+        row.addWidget(self.clarify)
         row.addStretch()
 
     def refresh(self, enabled: bool, plan: Plan | None) -> bool:
         self.review = None
         self.events = []
+        self.blocked = None
+        self.clarify.hide()
         self.compare.setText(
             "Compare Accepted Proposal" if plan else "Create from Accepted Proposal"
         )
@@ -285,6 +303,17 @@ class ProposalBar(QWidget):
                 msg = "Review upstream readiness before comparing proposals."
         except (ValueError, RuntimeError, OSError) as exc:
             msg = f"Proposal unavailable • {exc}"
+            if isinstance(self.service, GovernedCameraPlanningService) and enabled:
+                try:
+                    self.blocked = source_for_shot(self.service, self.shot_id)
+                except (RuntimeError, ValueError, OSError):
+                    self.blocked = None
+                if (
+                    isinstance(exc, FrameChoiceRequiredError)
+                    and self.blocked
+                    and (not plan or plan.status.value == "draft")
+                ):
+                    self.clarify.show()
         if plan:
             latest = self.events[-1] if self.events else {}
             origin = next(
@@ -294,8 +323,30 @@ class ProposalBar(QWidget):
         self.message.setText(msg)
         available = bool(self.review and self.review.proposal)
         self.compare.setEnabled(available and self.service.assets.shot_ready(self.shot_id))
-        self.source.setEnabled(available or bool(self.events))
+        self.source.setEnabled(available or bool(self.events) or self.blocked is not None)
         return defaults
+
+    def _choose_frame(self) -> None:
+        choices = [CameraHeightFrame.SHIP_RELATIVE, CameraHeightFrame.ENVIRONMENT_RELATIVE]
+        selected, ok = QInputDialog.getItem(
+            self,
+            "Choose height reference",
+            "Check the Shot and proposal source. Select the local zero for this comparison.",
+            ["Choose a reference", *(x.label for x in choices)],
+            0,
+            False,
+        )
+        if not ok or selected not in [x.label for x in choices]:
+            return
+        frame = next(x for x in choices if x.label == selected)
+        try:
+            review = preview(self.service, self.shot_id, frame_choice=frame)
+            if review.proposal != self.blocked:
+                raise ValueError("Source changed. Reopen the comparison.")
+            ProposalComparison(self.service, review, self).exec()
+        except (ValueError, RuntimeError, OSError) as exc:
+            QMessageBox.warning(self, "Proposal unavailable", str(exc))
+        self.reload()
 
     def _compare(self) -> None:
         if self.review and self.review.proposal:
@@ -309,11 +360,22 @@ class ProposalBar(QWidget):
         layout = QVBoxLayout(dialog)
         body = QPlainTextEdit(dialog)
         body.setReadOnly(True)
-        p = self.review.proposal if self.review else None
+        p = self.review.proposal if self.review else self.blocked
         if p:
             v = p.provenance
             body.appendPlainText(
-                f"Available • {p.proposal_id} v{v.proposal_version}\n{p.target_id} → {self.shot_id}\n{v.source_story_id} • {v.source_revision}\n{v.provider} • {v.model}\nReviewed by {p.reviewed_by} • Accepted by {p.accepted_by}\n{v.source_scope}\n{v.inference_note}\n"
+                f"Source • {p.proposal_id} v{v.proposal_version}\n{p.target_id} → {self.shot_id}\n{v.source_story_id} • {v.source_revision}\n{v.provider} • {v.model}\nReviewed by {p.reviewed_by} • Accepted by {p.accepted_by}\n{v.source_scope}\n{v.inference_note}\n"
+            )
+            if self.blocked:
+                body.appendPlainText(self.message.text())
+            if self.review and self.review.camera_reference:
+                body.appendPlainText(self.review.camera_reference.reason)
+            body.appendPlainText(
+                json.dumps(
+                    {"original_proposal": p.payload, "metadata": p.metadata},
+                    indent=2,
+                    ensure_ascii=False,
+                )
             )
         for e in reversed(self.events):
             body.appendPlainText(

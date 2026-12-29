@@ -304,3 +304,11 @@ The Arrival Draft combined Orbital Space with Unknown atmosphere. Ready validati
 On Windows, compare the existing Arrival Draft, apply the atmosphere correction and inspect the source history. Verify that pressure, gravity, temperature and visibility remain unknown, weather is None and the approved approach and starlight notes are retained. Confirm Camera and Lighting remain current before marking Environment Ready. An already corrected Ready plan needs no changes.
 
 Focused regression passed 231 tests including 17 new cases. A disposable legacy Draft was corrected with a selective update and marked Ready while retaining an operator edit. Live Windows verification and formal acceptance remain pending.
+
+#### AP3-AUTO-11 — Context-Aware Camera Reference Frame Reconciliation
+
+Encounter’s accepted camera AUT-CAMERA-EC004FC7A559 omits the structured height frame. Its notes describe a local reference and the camera tracks the carrier. With a current matching orbital Environment proposal, the planner should show Ship centre at 0.000 m. The 35 mm wide lens, tracking movement and previous screen direction remain unchanged.
+
+The planner checks the proposed datum before creating or updating a Draft. It preserves the accepted payload and records the interpretation on application. A missing or inconsistent linked dependency requires review. Ambiguous space exteriors allow an explicit choice. The ground minimum remains 0.05 m. No existing Ready plan is migrated.
+
+Focused qualification passed 260 tests with a disposable orbital Environment fixture and synthetic formation examples. Windows acceptance remains open. Check Arrival’s current integration, review Encounter against AUT-ENVIRONMENT-97E966C1526A, reopen its saved Draft and inspect the source history. Inspect Containment independently before selecting a datum. Do not regenerate the accepted set.

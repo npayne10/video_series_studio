@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -33,7 +34,9 @@ from vscs.application.automation import (
     ProposalAcceptanceService,
     ProposalAutoCompilationOrchestrator,
 )
+from vscs.application.automation.camera_reference import FrameChoiceRequiredError, resolve_camera
 from vscs.application.automation.spoken_content import has_no_speech_placeholder
+from vscs.domain.camera_height import CameraHeightFrame
 
 
 class AutomationProposalReviewDialog(QDialog):
@@ -100,6 +103,10 @@ class AutomationProposalReviewDialog(QDialog):
         governance_form.addRow("Notes:", self.review_notes_edit)
         layout.addLayout(governance_form)
 
+        self.frame_button = QPushButton("Choose Height Reference…", self)
+        self.frame_button.clicked.connect(self._clarify_camera)
+        self.frame_button.hide()
+        layout.addWidget(self.frame_button)
         action_row = QHBoxLayout()
         self.normalize_speech_button = QPushButton("Normalize No Speech (Offline)…", self)
         self.normalize_speech_button.setObjectName("normalizeNoSpeech")
@@ -263,12 +270,31 @@ class AutomationProposalReviewDialog(QDialog):
             reason = self._acceptance.eligibility_message(proposal)
             if reason:
                 details = reason + "\n\n" + details
+        if proposal.proposal_type is AutomationProposalType.CAMERA:
+            try:
+                ref = resolve_camera(self._proposals, proposal)
+                details = f"Height reference • {ref.frame.label} • {ref.reason}\n\n" + details
+            except (ValueError, TypeError, AutomationProposalError) as exc:
+                details = f"Camera reference • {exc}\n\n" + details
         self.details.setPlainText(details)
         self._sync_action_state()
 
     def _sync_action_state(self) -> None:
         proposal = self._selected_proposal()
         governance_available = self._acceptance is not None
+        self.frame_button.hide()
+        if (
+            proposal
+            and proposal.proposal_type is AutomationProposalType.CAMERA
+            and proposal.status
+            in (AutomationProposalStatus.PROPOSED, AutomationProposalStatus.REVIEWED)
+        ):
+            try:
+                resolve_camera(self._proposals, proposal)
+            except FrameChoiceRequiredError:
+                self.frame_button.show()
+            except (ValueError, TypeError, AutomationProposalError):
+                self.frame_button.hide()
         needs_normalization = (
             proposal is not None
             and proposal.status is AutomationProposalStatus.PROPOSED
@@ -298,6 +324,31 @@ class AutomationProposalReviewDialog(QDialog):
         )
         self.accept_eligible_button.setEnabled(governance_available)
         self.compile_button.setEnabled(self._orchestrator is not None)
+
+    def _clarify_camera(self) -> None:
+        proposal = self._selected_proposal()
+        reviewer = self._reviewer()
+        if not proposal or not reviewer:
+            return
+        choices = [CameraHeightFrame.SHIP_RELATIVE, CameraHeightFrame.ENVIRONMENT_RELATIVE]
+        name, ok = QInputDialog.getItem(
+            self,
+            "Confirm camera datum",
+            "Choose a reference for this proposal. It will require review again.",
+            ["Choose a reference", *(x.label for x in choices)],
+            0,
+            False,
+        )
+        if not ok or name not in [x.label for x in choices]:
+            return
+        try:
+            self._proposals.clarify_camera(
+                proposal, next(x.value for x in choices if x.label == name), reviewer
+            )
+        except (ValueError, AutomationProposalError) as exc:
+            self._error(str(exc))
+            return
+        self.refresh(selected_proposal_id=proposal.proposal_id)
 
     def _normalize_no_speech(self) -> None:
         proposal = self._selected_proposal()

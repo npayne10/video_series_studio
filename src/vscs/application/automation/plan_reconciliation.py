@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from vscs.domain.camera_height import CameraHeightFrame
+
 from ..story.camera_planning import CameraPlan, GovernedCameraPlanningService
 from ..story.environment_planning import (
     PHYSICAL_LIMITS,
@@ -23,6 +25,7 @@ from .accepted_proposal_integration import (
     _environment_from_proposal,
     _lighting_from_proposal,
 )
+from .camera_reference import FrameResolution, resolve_camera
 from .contracts import AutomationProposal, AutomationProposalType
 from .service import AutomationProposalService
 
@@ -124,9 +127,26 @@ class Review:
     current: Plan | None
     candidate: Plan
     proposal: AutomationProposal | None
+    camera_reference: FrameResolution | None = None
+    frame_choice: CameraHeightFrame | None = None
 
     @property
     def resolved_states(self) -> dict[str, dict[str, Any]]:
+        if (
+            self.camera_reference
+            and self.proposal
+            and "camera_height_frame" not in self.proposal.payload
+        ):
+            ref = self.camera_reference
+            return {
+                "camera_height_frame": {
+                    "original": None,
+                    "resolved": ref.frame.value,
+                    "reason": ref.reason,
+                    "environment_id": ref.environment_id,
+                    "operator_choice": ref.operator_choice,
+                }
+            }
         if not self.proposal or not isinstance(self.candidate, EnvironmentPlan):
             return {}
         return {
@@ -219,7 +239,15 @@ def _resolve(service: Planner, base: Plan) -> AutomationProposal | None:
     return proposal
 
 
-def preview(service: Planner, shot_id: str) -> Review:
+def source_for_shot(service: Planner, shot_id: str) -> AutomationProposal | None:
+    """Read the matched proposal independently of its ability to seed a plan."""
+    return _resolve(service, service.default_plan(shot_id))
+
+
+def preview(
+    service: Planner, shot_id: str, *, frame_choice: CameraHeightFrame | None = None
+) -> Review:
+    reference = None
     base = service.default_plan(shot_id)
     current = service.plan(base.shot_id)
     p = _resolve(service, base)
@@ -242,7 +270,20 @@ def preview(service: Planner, shot_id: str) -> Review:
             elif key != "camera_height_m" and not isinstance(value, str):
                 raise ValueError(f"Expected text for {key}")
         if isinstance(base, CameraPlan) and isinstance(service, GovernedCameraPlanningService):
-            camera = _camera_from_proposal(base, p)
+            shot = service.shots.plan(base.shot_id)
+            assert shot is not None
+            scenes = getattr(service.shots, "scenes", None)
+            scene = scenes.plan(shot.scene_id) if scenes else None
+            reference = resolve_camera(
+                AutomationProposalService(service.projects, install_hooks=False),
+                p,
+                shot_text=" ".join(
+                    (shot.required_action, shot.production_objective, shot.continuity_in)
+                ),
+                scene_text=str(getattr(scene, "setting_requirement", "")),
+                choice=frame_choice,
+            )
+            camera = _camera_from_proposal(base, p, resolved_frame=reference.frame)
             service._focal_length(camera.focal_length_mm)
             service._required(camera.composition, "Composition")
             service._required(camera.focus_strategy, "Focus strategy")
@@ -259,13 +300,13 @@ def preview(service: Planner, shot_id: str) -> Review:
             service._required(light.subject_readability, "Subject readability")
             service._validate_profile(light.lighting_profile_asset_id)
             candidate = light
-    return Review(service.planning_file, current, candidate, p)
+    return Review(service.planning_file, current, candidate, p, reference, frame_choice)
 
 
 def apply_review(service: Planner, review: Review, selected: set[str] | None = None) -> Plan:
     """Re-read authority and the saved plan after confirmation, before a single governed write."""
     shot = review.candidate.shot_id
-    fresh = preview(service, shot)
+    fresh = preview(service, shot, frame_choice=review.frame_choice)
     if fresh != review:
         raise ValueError("Proposal, project, dependencies or plan changed. Reopen the comparison.")
     proposal = fresh.proposal
@@ -319,7 +360,7 @@ def apply_review(service: Planner, review: Review, selected: set[str] | None = N
         "previous": {k: getattr(old, k) for k in chosen} if old else {},
         "applied": {k: values[k] for k in chosen},
     }
-    if fresh.resolved_states:
+    if fresh.resolved_states and (not fresh.camera_reference or "camera_height_frame" in chosen):
         receipt["proposal_resolution"] = fresh.resolved_states
     if old:
         return service.update(shot, _receipt=receipt, **values)

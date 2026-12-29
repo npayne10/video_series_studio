@@ -252,6 +252,8 @@ def test_compilation_map_resolves_all_accepted_specialist_proposals(tmp_path: Pa
                     "environmental_motion": "Steady orbital approach",
                 }
                 if kind is AutomationProposalType.ENVIRONMENT
+                else {"camera_height_m": 1.6, "camera_height_frame": "ground"}
+                if kind is AutomationProposalType.CAMERA
                 else {},
                 provenance=_provenance(),
             )

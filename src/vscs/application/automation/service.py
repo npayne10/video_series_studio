@@ -162,6 +162,52 @@ class AutomationProposalService:
                 return f"Environment proposal requires correction. {exc}"
         return ""
 
+    def camera_blocker(self, proposal: AutomationProposal) -> str:
+        if proposal.proposal_type is AutomationProposalType.CAMERA:
+            from .camera_reference import resolve_camera
+
+            try:
+                resolve_camera(self, proposal)
+            except (ValueError, TypeError) as exc:
+                return f"Camera proposal requires review. {exc}"
+        return ""
+
+    def clarify_camera(
+        self, proposal: AutomationProposal, frame: str, reviewer: str
+    ) -> AutomationProposal:
+        from vscs.domain.camera_height import CameraHeightFrame
+
+        from .camera_reference import FrameChoiceRequiredError, resolve_camera
+
+        current = self._require(proposal.proposal_id)
+        if (
+            current != proposal
+            or not reviewer.strip()
+            or current.status
+            not in (AutomationProposalStatus.PROPOSED, AutomationProposalStatus.REVIEWED)
+        ):
+            raise AutomationProposalError(
+                "Refresh the proposal and enter the human reviewer first."
+            )
+        try:
+            resolve_camera(self, current)
+        except FrameChoiceRequiredError:
+            resolved = resolve_camera(self, current, choice=CameraHeightFrame(frame))
+        else:
+            raise AutomationProposalError("This proposal does not require a height choice.")
+        return self.save(
+            replace(
+                current,
+                status=AutomationProposalStatus.PROPOSED,
+                reviewed_by="",
+                metadata={
+                    **current.metadata,
+                    "height_frame_reviewer": reviewer.strip(),
+                    "reviewed_height_frame": resolved.frame.value,
+                },
+            )
+        )
+
     def accept(self, proposal_id: str, *, accepted_by: str) -> AutomationProposal:
         """Accept for governed planner consumption; never approve production authority."""
         current = self._require(proposal_id)
@@ -170,7 +216,7 @@ class AutomationProposalService:
             raise ValueError("Human identity is required to accept automation")
         if current.status is not AutomationProposalStatus.REVIEWED or not current.human_reviewed:
             raise AutomationProposalError("Automation must be human-reviewed before acceptance")
-        blocker = self.environment_blocker(current)
+        blocker = self.environment_blocker(current) or self.camera_blocker(current)
         if blocker:
             raise AutomationProposalError(blocker)
         finding = canonical_finding(self, current)

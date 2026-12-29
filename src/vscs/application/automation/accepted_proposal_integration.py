@@ -38,7 +38,7 @@ from vscs.application.story import (
     ScreenDirection,
     ShotSize,
 )
-from vscs.domain.camera_height import checked_height, height_frame
+from vscs.domain.camera_height import CameraHeightFrame, checked_height, height_frame
 
 from .contracts import AutomationProposal, AutomationProposalType
 from .service import AutomationProposalService
@@ -122,10 +122,15 @@ def accepted_current_proposal(
     )
 
 
-def _camera_from_proposal(base: CameraPlan, proposal: AutomationProposal) -> CameraPlan:
+def _camera_from_proposal(
+    base: CameraPlan,
+    proposal: AutomationProposal,
+    *,
+    resolved_frame: CameraHeightFrame | None = None,
+) -> CameraPlan:
     payload = proposal.payload
     try:
-        frame = height_frame(payload)
+        frame = resolved_frame or height_frame(payload)
         return replace(
             base,
             shot_size=ShotSize(str(payload["shot_size"])),
