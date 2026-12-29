@@ -116,9 +116,14 @@ def test_one_edit_order_cache_and_provenance(arrival: ShotOpeningRequest) -> Non
     call = api.calls[0]
     assert call["size"] == "1280x720" and call["n"] == 1 and call["output_format"] == "png"
     assert call["model"] == "gpt-image-2" and call["quality"] == "medium"
-    assert [image[1] for image in call["image"]] == [
+    assert [image[1] for image in call["image"][:-1]] == [
         r.read_verified(Path(arrival.project)) for r in arrival.references
     ]
+    assert len(call["image"]) == 3
+    name, guide, mime = call["image"][-1]
+    assert (name, mime) == ("layout-guide.png", "image/png")
+    assert digest(guide) == json.loads(config.settings_json)["layout_guide"]["sha256"]
+    assert "Image 3 is the spatial layout guide only" in call["prompt"]
     for phrase in (
         "Preserve the approved hull",
         "bow points right",
@@ -204,6 +209,13 @@ def test_target_and_consent_are_separate(arrival: ShotOpeningRequest, qapp: Any)
     assert guide.target_layers == LAYERS and guide.provider is None
     review = OpenAIOpeningDialog(arrival, LAYERS, "gpt-image-2", "medium")
     assert "Image 2" in review.details.toPlainText()
+    assert "Image 3: layout-guide.png" in review.details.toPlainText()
+    assert review.guide.pixmap().width() == 320
+    assert (
+        review.config
+        and json.loads(review.config.settings_json)["layout_guide"]["sha256"]
+        in review.details.toPlainText()
+    )
     assert not review.submit.isEnabled()
     review.actor.setText("Reviewer")
     review.check.setChecked(True)
@@ -248,3 +260,55 @@ def test_wrong_shape_or_changed_endpoint_is_rejected(arrival: ShotOpeningRequest
         )
     with pytest.raises(ShotOpeningCandidateError):
         build_opening_config(arrival, LAYERS, "gpt-image-2", "invalid")
+
+
+def test_auto15_actual_guide_geometry_and_heading(arrival: ShotOpeningRequest) -> None:
+    from vscs.application.production_execution.openai_opening import checked_layout_guide
+
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "medium")
+    raw = checked_layout_guide(config)
+    assert raw == checked_layout_guide(build_opening_config(arrival, LAYERS, "gpt-image-2", "high"))
+    with Image.open(io.BytesIO(raw)) as guide:
+        assert guide.size == (1280, 720) and guide.format == "PNG"
+        assert not guide.info and len(guide.getcolors() or []) == 3
+        assert guide.crop((0, 0, 800, 720)).getbbox() == (90, 345, 730, 447)
+        assert guide.crop((800, 0, 1280, 720)).getbbox() == (90, 180, 306, 396)
+        assert guide.getpixel((90, 345)) == (224, 224, 224)
+        assert guide.getpixel((729, 345)) == (0, 0, 0)
+        assert guide.getpixel((729, 395)) == (224, 224, 224)
+    reverse = replace(
+        arrival,
+        authority_json=arrival.authority_json.replace("left_to_right", "right_to_left").replace(
+            "ahead on right", "ahead on left"
+        ),
+    )
+    layers = (replace(PLANET, x=0.22), replace(SHIP, x=0.68, heading="left"))
+    other = checked_layout_guide(build_opening_config(reverse, layers, "gpt-image-2", "medium"))
+    with Image.open(io.BytesIO(other)) as flipped:
+        assert flipped.getpixel((550, 345)) == (0, 0, 0)
+        assert flipped.getpixel((550, 395)) == (224, 224, 224)
+        assert flipped.getpixel((1189, 345)) == (224, 224, 224)
+
+
+def test_auto15_tamper_and_moved_guide_invalidate_consent(arrival: ShotOpeningRequest) -> None:
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "medium")
+    settings = json.loads(config.settings_json)
+    settings["layout_guide"]["sha256"] = "0" * 64
+    api = Fake(_png())
+    consent = OpeningImageConsent.confirmed(arrival, config, "Operator")
+    service = _service(arrival)
+    changed = build_opening_config(
+        arrival, (PLANET, replace(SHIP, x=0.33)), "gpt-image-2", "medium"
+    )
+    for altered in (changed, replace(config, settings_json=canonical_json(settings))):
+        with pytest.raises(ShotOpeningCandidateError):
+            service.generate(arrival, consent, OpenAIOpeningProvider(altered, api.client))
+    assert not api.calls
+    service.generate(arrival, consent, OpenAIOpeningProvider(config, api.client))
+    assert not service.current_candidates(arrival, changed)
+
+
+def test_auto15_reserves_guide_slot(arrival: ShotOpeningRequest) -> None:
+    refs = tuple(replace(ref, reference_id=str(i)) for i, ref in enumerate(arrival.references * 8))
+    with pytest.raises(ShotOpeningCandidateError, match="Reserve"):
+        build_opening_config(replace(arrival, references=refs), LAYERS, "gpt-image-2", "medium")

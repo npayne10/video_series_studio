@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -24,6 +25,7 @@ from vscs.application.production_execution.openai_opening import (
     MODELS,
     QUALITIES,
     build_opening_config,
+    checked_layout_guide,
 )
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConfiguration,
@@ -72,6 +74,9 @@ class OpenAIOpeningDialog(QDialog):
         options.addRow("Image model for this request", self.model)
         options.addRow("Quality", self.quality)
         layout.addLayout(options)
+        self.guide = QLabel()
+        self.guide.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.guide)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         layout.addWidget(self.details, 1)
@@ -104,6 +109,7 @@ class OpenAIOpeningDialog(QDialog):
 
     def _refresh(self) -> None:
         self.config = None
+        self.guide.clear()
         try:
             self.config = build_opening_config(
                 self.request, self.layers, self.model.currentText(), self.quality.currentText()
@@ -113,10 +119,22 @@ class OpenAIOpeningDialog(QDialog):
                 f"Image {i}: {ref.asset_id} | {ref.relative_path} | {ref.width} x {ref.height} | SHA-256 {ref.sha256}"
                 for i, ref in enumerate(self.request.references, 1)
             )
+            guide = settings["layout_guide"]
+            preview = QPixmap()
+            if not preview.loadFromData(checked_layout_guide(self.config)):
+                raise ValueError("Cannot preview the layout guide.")
+            self.guide.setPixmap(
+                preview.scaledToWidth(320, Qt.TransformationMode.SmoothTransformation)
+            )
+            paths += (
+                f"\nImage {guide['index']}: {guide['filename']} | Layout only | 1280 x 720 | "
+                f"SHA-256 {guide['sha256']} | Additional billable image input"
+            )
             self.details.setPlainText(
                 f"{settings['endpoint']}\n{paths}\n\nExact prompt\n{settings['prompt']}"
             )
         except ValueError as exc:
+            self.config = None
             self.details.setPlainText(str(exc))
         self.cached.setEnabled(self.config is not None)
         self._reset()

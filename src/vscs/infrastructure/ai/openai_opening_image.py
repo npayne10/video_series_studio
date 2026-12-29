@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from importlib import import_module
 from typing import Any
 
-from vscs.application.production_execution.openai_opening import ENDPOINT, validate_opening_config
+from vscs.application.production_execution.openai_opening import (
+    ENDPOINT,
+    checked_layout_guide,
+    validate_opening_config,
+)
 from vscs.application.production_execution.shot_opening_candidates import (
     OpeningImageConfiguration,
     OpeningImageInput,
@@ -72,6 +76,9 @@ class OpenAIOpeningProvider:
                 raise ShotOpeningCandidateError("Reference geometry changed.")
             files.append((f"input-{index}.{kind.lower()}", item.content, "image/" + kind.lower()))
         settings = json.loads(configuration.settings_json)
+        files.append(
+            (settings["layout_guide"]["filename"], checked_layout_guide(configuration), "image/png")
+        )
         try:
             with self.client_factory(configuration.model) as client:
                 response = client.images.edit(
