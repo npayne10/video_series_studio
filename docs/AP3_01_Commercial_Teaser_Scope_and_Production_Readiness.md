@@ -288,3 +288,11 @@ Camera and Lighting can create a Draft from a reviewed, accepted proposal or rec
 Focused qualification passed 205 tests, including 23 reconciliation cases. The disposable tests covered the Arrival camera values, both planners, cancellation, selective transfer, stale inputs, missing mappings, upstream changes and Ready protection. The governed lighting temperature range of 1,500–20,000 K now applies to new proposals too.
 
 Windows verification and formal acceptance remain pending. Review AUT-CAMERA-A67A0809DE31 in Proposal Review. If accepted, compare the existing 28 mm Arrival Draft with the proposed 50 mm track and Ship centre at 0 m. Cancel first and verify the Draft is unchanged. After a deliberate transfer, reopen the planner and inspect the source history and retained fields. Check Lighting after Camera approval. The implementation does not accept any live proposals or modify production plans.
+
+#### Episode workflow approved by Neill Payne on 29 December 2026
+
+Generate proposals, run gap detection, resolve blockers and review the entire current Story revision before bulk acceptance. Compile structural authority when required, complete governed specialist plans and integrated planning review, then proceed through production compilation and execution gates.
+
+The EP-001 acceptance summary recorded 19 new and 9 existing acceptances, zero blocked or excluded and zero rejected. The remaining proposal AUT-ASSET-2023F113C4A4 (CAP-ENV-011) stays unaccepted as deferred maintenance for reviewed nonvisual use. Resolve missing coverage before visible use.
+
+Arrival Camera proposal AUT-CAMERA-A67A0809DE31 v1 transferred into the existing governed Draft. Saved history confirms all 14 fields, including 50 mm and Ship centre at 0 m, with the prior values retained. The current mapping supports Arrival Lighting without another structural compilation if the Story and structure remain unchanged. Camera readiness, live Lighting qualification and formal AP3-AUTO-09 acceptance remain separate.
