@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from typing import Protocol
 
@@ -13,6 +13,7 @@ from vscs.application.story import (
     WeatherState,
 )
 
+from ..story.environment_planning import PHYSICAL_LIMITS, physical_number, resolve_environment_state
 from .contracts import (
     AutomationProposal,
     AutomationProposalType,
@@ -155,7 +156,7 @@ class EnvironmentProposalAutomationService:
                 shot_payload=shot.payload,
                 performance_payload=performance.payload,
             )
-            self._validate(draft, shot.target_id)
+            draft = self._validate(draft, shot.target_id)
             generated.append(
                 self._proposals.save(
                     self._proposal(
@@ -171,25 +172,20 @@ class EnvironmentProposalAutomationService:
         return tuple(generated)
 
     @staticmethod
-    def _validate(draft: EnvironmentProposalDraft, shot_id: str) -> None:
+    def _validate(draft: EnvironmentProposalDraft, shot_id: str) -> EnvironmentProposalDraft:
         if not draft.surface_state.strip():
             raise ValueError(f"Environment proposal for {shot_id} requires surface state")
         if not draft.environmental_motion.strip():
             raise ValueError(f"Environment proposal for {shot_id} requires environmental motion")
-        ranges = (
-            (draft.gravity_m_s2, 0.0, 100.0, "gravity"),
-            (draft.pressure_kpa, 0.0, 10000.0, "pressure"),
-            (draft.temperature_c, -273.15, 5000.0, "temperature"),
-            (draft.visibility_m, 0.0, 1_000_000_000.0, "visibility"),
+        for key in PHYSICAL_LIMITS:
+            physical_number(key, getattr(draft, key))
+        atmosphere, weather = resolve_environment_state(
+            draft.environment_context,
+            draft.atmosphere_state,
+            draft.weather_state,
+            draft.pressure_kpa,
         )
-        for value, minimum, maximum, name in ranges:
-            if value is not None and not minimum <= value <= maximum:
-                raise ValueError(f"Environment proposal for {shot_id} has invalid {name}")
-        if draft.atmosphere_state is AtmosphereState.VACUUM and draft.pressure_kpa not in (
-            None,
-            0.0,
-        ):
-            raise ValueError(f"Environment proposal for {shot_id} assigns pressure to vacuum")
+        return replace(draft, atmosphere_state=atmosphere, weather_state=weather)
 
     def _proposal(
         self,
@@ -250,3 +246,34 @@ class EnvironmentProposalAutomationService:
                 "source_sha256": sha256(source_text.encode("utf-8")).hexdigest(),
             },
         )
+
+
+def reviewed_environment(proposal: AutomationProposal) -> EnvironmentProposalDraft:
+    """Check persisted content, including proposals saved before physical reconciliation."""
+    data = proposal.payload
+    if data.get("shot_id", proposal.target_id) != proposal.target_id:
+        raise ValueError("Environment proposal targets a different Shot")
+    for key in ("surface_state", "environmental_motion", "hazard_notes", "continuity_notes"):
+        if not isinstance(data.get(key, ""), str):
+            raise ValueError(f"Invalid environment text for {key}")
+    constraints = data.get("environment_constraints", [])
+    if not isinstance(constraints, (list, tuple)) or not all(
+        isinstance(v, str) for v in constraints
+    ):
+        raise ValueError("Invalid environment constraints")
+    draft = EnvironmentProposalDraft(
+        environment_context=EnvironmentContext(data.get("environment_context", "")),
+        time_context=TimeContext(data.get("time_context", "")),
+        atmosphere_state=AtmosphereState(data.get("atmosphere_state", "unknown")),
+        weather_state=WeatherState(data.get("weather_state", "none")),
+        gravity_m_s2=physical_number("gravity_m_s2", data.get("gravity_m_s2")),
+        pressure_kpa=physical_number("pressure_kpa", data.get("pressure_kpa")),
+        temperature_c=physical_number("temperature_c", data.get("temperature_c")),
+        visibility_m=physical_number("visibility_m", data.get("visibility_m")),
+        surface_state=data.get("surface_state", "").strip(),
+        environmental_motion=data.get("environmental_motion", "").strip(),
+        hazard_notes=data.get("hazard_notes", "").strip(),
+        continuity_notes=data.get("continuity_notes", "").strip(),
+        environment_constraints=tuple(dict.fromkeys(v.strip() for v in constraints if v.strip())),
+    )
+    return EnvironmentProposalAutomationService._validate(draft, proposal.target_id)

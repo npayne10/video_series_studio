@@ -151,6 +151,17 @@ class AutomationProposalService:
         )
         return self.save(updated)
 
+    @staticmethod
+    def environment_blocker(proposal: AutomationProposal) -> str:
+        if proposal.proposal_type is AutomationProposalType.ENVIRONMENT:
+            from .environment import reviewed_environment
+
+            try:
+                reviewed_environment(proposal)
+            except (TypeError, ValueError) as exc:
+                return f"Environment proposal requires correction. {exc}"
+        return ""
+
     def accept(self, proposal_id: str, *, accepted_by: str) -> AutomationProposal:
         """Accept for governed planner consumption; never approve production authority."""
         current = self._require(proposal_id)
@@ -159,6 +170,9 @@ class AutomationProposalService:
             raise ValueError("Human identity is required to accept automation")
         if current.status is not AutomationProposalStatus.REVIEWED or not current.human_reviewed:
             raise AutomationProposalError("Automation must be human-reviewed before acceptance")
+        blocker = self.environment_blocker(current)
+        if blocker:
+            raise AutomationProposalError(blocker)
         finding = canonical_finding(self, current)
         if finding:
             raise AutomationProposalError(finding.message)

@@ -296,3 +296,11 @@ Generate proposals, run gap detection, resolve blockers and review the entire cu
 The EP-001 acceptance summary recorded 19 new and 9 existing acceptances, zero blocked or excluded and zero rejected. The remaining proposal AUT-ASSET-2023F113C4A4 (CAP-ENV-011) stays unaccepted as deferred maintenance for reviewed nonvisual use. Resolve missing coverage before visible use.
 
 Arrival Camera proposal AUT-CAMERA-A67A0809DE31 v1 transferred into the existing governed Draft. Saved history confirms all 14 fields, including 50 mm and Ship centre at 0 m, with the prior values retained. The current mapping supports Arrival Lighting without another structural compilation if the Story and structure remain unchanged. Lighting proposal AUT-LIGHTING-F42BAAA28420 v1 created a new plan with all 13 fields and no previous values. The operator marked Lighting Ready. The Environment Planner confirmed that Shot, Assets, Camera and Lighting were Ready/current. No governed Environment Plan existed at this checkpoint.
+
+#### AP3-AUTO-10 — Automated Environment Physical Consistency and Proposal Reconciliation
+
+The Arrival Draft combined Orbital Space with Unknown atmosphere. Ready validation correctly refused it. The accepted proposal transfer previously copied that state over a vacuum default. New proposals now resolve implied conditions before storage. Single and bulk acceptance check for contradictions. Legacy proposals are resolved for comparison without rewriting the accepted source.
+
+On Windows, compare the existing Arrival Draft, apply the atmosphere correction and inspect the source history. Verify that pressure, gravity, temperature and visibility remain unknown, weather is None and the approved approach and starlight notes are retained. Confirm Camera and Lighting remain current before marking Environment Ready. An already corrected Ready plan needs no changes.
+
+Focused regression passed 231 tests including 17 new cases. A disposable legacy Draft was corrected with a selective update and marked Ready while retaining an operator edit. Live Windows verification and formal acceptance remain pending.

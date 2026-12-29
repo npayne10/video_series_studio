@@ -248,7 +248,7 @@ def test_orbital_suggestion_enforces_vacuum_without_invented_planet_physics(tmp_
     assert plan.environment_context is EnvironmentContext.ORBITAL_SPACE
     assert plan.atmosphere_state is AtmosphereState.VACUUM
     assert plan.weather_state is WeatherState.NONE
-    assert plan.pressure_kpa == 0.0
+    assert plan.pressure_kpa is None
     assert plan.gravity_m_s2 is None
     assert plan.temperature_c is None
     assert "haze" in " ".join(plan.environment_constraints).lower()

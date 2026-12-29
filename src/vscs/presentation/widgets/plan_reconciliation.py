@@ -34,6 +34,8 @@ from vscs.domain.camera_height import CameraHeightFrame
 
 
 def display(value: Any) -> str:
+    if value is None:
+        return "Unknown"
     if isinstance(value, CameraHeightFrame):
         return value.label
     if isinstance(value, tuple):
@@ -77,6 +79,20 @@ class ProposalComparison(QDialog):
             summary = "Review all proposed values before creating a Draft."
         if old and review.changes:
             impacts = {
+                "Physical conditions": {
+                    "environment_context",
+                    "time_context",
+                    "atmosphere_state",
+                    "weather_state",
+                    "surface_state",
+                    "environmental_motion",
+                    "hazard_notes",
+                    "gravity_m_s2",
+                    "pressure_kpa",
+                    "temperature_c",
+                    "visibility_m",
+                    "environment_constraints",
+                },
                 "Framing and scale": {
                     "shot_size",
                     "angle",
@@ -125,6 +141,11 @@ class ProposalComparison(QDialog):
                 )
                 + "."
             )
+        if review.resolved_states:
+            summary += "\nDerived from the environment context • " + ", ".join(
+                f"{key.replace('_', ' ')} {change['original'] or 'unknown'} → {change['resolved']}"
+                for key, change in review.resolved_states.items()
+            )
         layout.addWidget(label(summary, self))
         table = QTableWidget(len(fields), 3, self)
         self.table = table
@@ -136,7 +157,13 @@ class ProposalComparison(QDialog):
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(table)
         for row, key in enumerate(fields):
-            name = QTableWidgetItem(key.replace("_", " ").capitalize())
+            units = {
+                "gravity_m_s2": "Gravity (m/s²)",
+                "temperature_c": "Temperature (°C)",
+                "pressure_kpa": "Pressure (kPa)",
+                "visibility_m": "Visibility (m)",
+            }
+            name = QTableWidgetItem(units.get(key, key.replace("_", " ").capitalize()))
             if old and key in review.changes:
                 font = name.font()
                 font.setBold(True)
@@ -152,7 +179,9 @@ class ProposalComparison(QDialog):
         table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(
             label(
-                "Saving leaves the plan in Draft. Review linked plans after changes. Check height with its reference frame and lens with focal length."
+                "Space exteriors require vacuum and no weather. Unspecified measurements remain unknown. Saving leaves the plan in Draft."
+                if "environment_context" in fields
+                else "Saving leaves the plan in Draft. Review linked plans after changes. Check height with its reference frame and lens with focal length."
                 if "camera_height_m" in fields
                 else "Saving leaves the plan in Draft. Check the lighting against the current Camera Plan.",
                 self,

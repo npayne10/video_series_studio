@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,16 +22,13 @@ from vscs.application.continuity_compiler import (
     ContinuityCompilerService,
 )
 from vscs.application.story import (
-    AtmosphereState,
     CameraAngle,
     CameraMovement,
     CameraPlan,
-    EnvironmentContext,
     EnvironmentPlan,
     ExposureIntent,
     GovernedCameraPlanningError,
     GovernedEnvironmentPlanningError,
-    GovernedEnvironmentPlanningService,
     GovernedLightingPlanningError,
     KeyDirection,
     LensFamily,
@@ -40,8 +37,6 @@ from vscs.application.story import (
     LightQuality,
     ScreenDirection,
     ShotSize,
-    TimeContext,
-    WeatherState,
 )
 from vscs.domain.camera_height import checked_height, height_frame
 
@@ -60,11 +55,6 @@ def _strings(value: object) -> tuple[str, ...]:
 
 def _integer(payload: dict[str, Any], key: str) -> int:
     return int(payload[key])
-
-
-def _optional_float(payload: dict[str, Any], key: str) -> float | None:
-    value = payload.get(key)
-    return None if value is None or value == "" else float(value)
 
 
 def _compiled_report(proposals: AutomationProposalService) -> dict[str, Any]:
@@ -190,24 +180,12 @@ def _environment_from_proposal(
     base: EnvironmentPlan,
     proposal: AutomationProposal,
 ) -> EnvironmentPlan:
-    payload = proposal.payload
+    from .environment import reviewed_environment
+
     try:
-        return replace(
-            base,
-            environment_context=EnvironmentContext(str(payload["environment_context"])),
-            time_context=TimeContext(str(payload["time_context"])),
-            atmosphere_state=AtmosphereState(str(payload["atmosphere_state"])),
-            weather_state=WeatherState(str(payload["weather_state"])),
-            gravity_m_s2=_optional_float(payload, "gravity_m_s2"),
-            pressure_kpa=_optional_float(payload, "pressure_kpa"),
-            temperature_c=_optional_float(payload, "temperature_c"),
-            visibility_m=_optional_float(payload, "visibility_m"),
-            surface_state=str(payload["surface_state"]).strip(),
-            environmental_motion=str(payload["environmental_motion"]).strip(),
-            hazard_notes=str(payload.get("hazard_notes", "")).strip(),
-            continuity_notes=str(payload.get("continuity_notes", "")).strip(),
-            environment_constraints=_strings(payload.get("environment_constraints")),
-        )
+        values = asdict(reviewed_environment(proposal))
+        values.pop("confidence")
+        return replace(base, **values)
     except (KeyError, TypeError, ValueError) as exc:
         raise GovernedEnvironmentPlanningError(
             f"Accepted Environment proposal {proposal.proposal_id} cannot seed Environment Planning: {exc}"
@@ -225,10 +203,6 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
         [ActionPerformanceCompilerService, str], ActionPerformanceDraft
     ]
     original_action_create = ActionPerformanceCompilerService.create_from_current_package
-    original_environment_suggested: Callable[
-        [GovernedEnvironmentPlanningService, str], EnvironmentPlan
-    ]
-    original_environment_suggested = GovernedEnvironmentPlanningService.suggested_plan
     original_continuity_create: Callable[
         [ContinuityCompilerService, str], ContinuityCompilationDraft
     ]
@@ -260,18 +234,6 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
             timing_notes=str(payload.get("timing_notes", "")).strip(),
         )
 
-    def environment_suggested(
-        service: GovernedEnvironmentPlanningService,
-        shot_id: str,
-    ) -> EnvironmentPlan:
-        base = original_environment_suggested(service, shot_id)
-        proposal = accepted_current_proposal(
-            AutomationProposalType.ENVIRONMENT,
-            base.shot_id,
-            project_directory=service.projects.project_directory,
-        )
-        return _environment_from_proposal(base, proposal) if proposal is not None else base
-
     def continuity_create(
         service: ContinuityCompilerService,
         shot_id: str,
@@ -299,6 +261,5 @@ def install_accepted_proposal_consumption(proposals: AutomationProposalService) 
         return updated
 
     ActionPerformanceCompilerService.create_from_current_package = action_create  # type: ignore[assignment]
-    GovernedEnvironmentPlanningService.suggested_plan = environment_suggested  # type: ignore[assignment]
     ContinuityCompilerService.create_from_current_package = continuity_create  # type: ignore[assignment]
     _INSTALLED = True

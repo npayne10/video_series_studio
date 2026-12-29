@@ -9,19 +9,29 @@ from pathlib import Path
 from typing import Any
 
 from ..story.camera_planning import CameraPlan, GovernedCameraPlanningService
+from ..story.environment_planning import (
+    PHYSICAL_LIMITS,
+    EnvironmentPlan,
+    GovernedEnvironmentPlanningService,
+)
 from ..story.lighting_planning import GovernedLightingPlanningService, LightingPlan
 from ..story_analysis.cache import StoryAnalysisCacheService
 from ..story_analysis.source_reader import StorySourceReader
 from .accepted_proposal_integration import (
     _camera_from_proposal,
     _compiled_report,
+    _environment_from_proposal,
     _lighting_from_proposal,
 )
 from .contracts import AutomationProposal, AutomationProposalType
 from .service import AutomationProposalService
 
-type Plan = CameraPlan | LightingPlan
-type Planner = GovernedCameraPlanningService | GovernedLightingPlanningService
+type Plan = CameraPlan | LightingPlan | EnvironmentPlan
+type Planner = (
+    GovernedCameraPlanningService
+    | GovernedLightingPlanningService
+    | GovernedEnvironmentPlanningService
+)
 
 CAMERA = (
     "shot_size",
@@ -56,7 +66,23 @@ LIGHTING = (
 )
 
 
+ENVIRONMENT = (
+    "environment_context",
+    "time_context",
+    "atmosphere_state",
+    "weather_state",
+    *PHYSICAL_LIMITS,
+    "surface_state",
+    "environmental_motion",
+    "hazard_notes",
+    "continuity_notes",
+    "environment_constraints",
+)
+
+
 def editable(plan: Plan) -> tuple[str, ...]:
+    if isinstance(plan, EnvironmentPlan):
+        return ENVIRONMENT
     return CAMERA if isinstance(plan, CameraPlan) else LIGHTING
 
 
@@ -100,6 +126,19 @@ class Review:
     proposal: AutomationProposal | None
 
     @property
+    def resolved_states(self) -> dict[str, dict[str, Any]]:
+        if not self.proposal or not isinstance(self.candidate, EnvironmentPlan):
+            return {}
+        return {
+            k: {
+                "original": self.proposal.payload.get(k),
+                "resolved": getattr(self.candidate, k).value,
+            }
+            for k in ("atmosphere_state", "weather_state")
+            if self.proposal.payload.get(k) != getattr(self.candidate, k).value
+        }
+
+    @property
     def changes(self) -> list[str]:
         return changed_fields(self.current, self.candidate)
 
@@ -127,7 +166,9 @@ def _verify_story(service: Planner, shot_id: str, story_id: str, revision: str) 
 def _resolve(service: Planner, base: Plan) -> AutomationProposal | None:
     store = AutomationProposalService(service.projects, install_hooks=False)
     kind = (
-        AutomationProposalType.CAMERA
+        AutomationProposalType.ENVIRONMENT
+        if isinstance(base, EnvironmentPlan)
+        else AutomationProposalType.CAMERA
         if isinstance(base, CameraPlan)
         else AutomationProposalType.LIGHTING
     )
@@ -183,7 +224,9 @@ def preview(service: Planner, shot_id: str) -> Review:
     current = service.plan(base.shot_id)
     p = _resolve(service, base)
     candidate = base
-    if p:
+    if p and isinstance(base, EnvironmentPlan):
+        candidate = _environment_from_proposal(base, p)
+    elif p:
         for key in editable(base):
             if key not in p.payload:
                 continue
@@ -253,6 +296,13 @@ def apply_review(service: Planner, review: Review, selected: set[str] | None = N
     if old and not chosen.intersection(fresh.changes):
         raise ValueError("No selected differences to apply.")
     values = {k: getattr(fresh.candidate if k in chosen else old, k) for k in fields}
+    if isinstance(service, GovernedEnvironmentPlanningService) and isinstance(
+        fresh.candidate, EnvironmentPlan
+    ):
+        from dataclasses import replace
+
+        # A partial transfer must never adjust a field the operator kept.
+        service._validate_physical_consistency(replace(fresh.candidate, **values))
     prov = proposal.provenance
     receipt = {
         "source": "Accepted proposal",
@@ -269,6 +319,8 @@ def apply_review(service: Planner, review: Review, selected: set[str] | None = N
         "previous": {k: getattr(old, k) for k in chosen} if old else {},
         "applied": {k: values[k] for k in chosen},
     }
+    if fresh.resolved_states:
+        receipt["proposal_resolution"] = fresh.resolved_states
     if old:
         return service.update(shot, _receipt=receipt, **values)
     return service.create(shot_id=shot, _receipt=receipt, **values)

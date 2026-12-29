@@ -243,7 +243,16 @@ def test_compilation_map_resolves_all_accepted_specialist_proposals(tmp_path: Pa
                 proposal_id=f"AUT-{kind.value.upper()}-1",
                 proposal_type=kind,
                 target_id=source_target,
-                payload={},
+                payload={
+                    "environment_context": "orbital_space",
+                    "time_context": "not_applicable",
+                    "atmosphere_state": "unknown",
+                    "weather_state": "none",
+                    "surface_state": "Distant planet",
+                    "environmental_motion": "Steady orbital approach",
+                }
+                if kind is AutomationProposalType.ENVIRONMENT
+                else {},
                 provenance=_provenance(),
             )
         )

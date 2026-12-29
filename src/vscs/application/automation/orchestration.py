@@ -130,7 +130,9 @@ class ProposalAcceptanceService:
                     f"{proposal.proposal_id}: {finding.message}"
                 )
                 continue
-            blocker = self._continuity_blocker(proposal)
+            blocker = self.proposals.environment_blocker(proposal) or self._continuity_blocker(
+                proposal
+            )
             if blocker:
                 blockers.append(f"{proposal.proposal_id}: {blocker}")
                 continue
@@ -179,6 +181,9 @@ class ProposalAcceptanceService:
         proposal: AutomationProposal, store: AutomationProposalService | None = None
     ) -> str:
         """Without a live store, a partial asset always remains ineligible."""
+        blocker = AutomationProposalService.environment_blocker(proposal)
+        if blocker:
+            return blocker
         finding = canonical_finding(store, proposal)
         return (
             finding.message if finding else ProposalAcceptanceService._continuity_blocker(proposal)

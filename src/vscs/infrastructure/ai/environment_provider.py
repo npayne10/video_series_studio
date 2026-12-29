@@ -67,6 +67,9 @@ class OpenAIEnvironmentProposalProvider:
         instructions = (
             "You are the VSCS physical Environment proposal layer. Interpret exactly one current "
             "Shot plus its Action/Performance proposal into renderer-neutral physical-world state. "
+            "Orbital and deep space exteriors require vacuum with no weather. Underwater requires submerged with no weather. "
+            "Distinguish a ship interior from its surroundings and a distant planet from local space. "
+            "These categories imply no numeric pressure or other measurements. "
             "Use only Story-supported facts. Preserve unknown physical values as null: never invent "
             "gravity, pressure, temperature, visibility, atmospheric composition, weather or hazards "
             "when canon does not establish them. Do not create or choose canonical Asset IDs. Do not "
