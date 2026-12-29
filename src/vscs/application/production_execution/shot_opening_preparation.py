@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -119,6 +120,111 @@ def _prompt_fields(values: dict[str, Any]) -> list[str]:
     ]
 
 
+_SHIP_SECTION = re.compile(
+    r"^\s*(Defensive Systems|Dimensions|Hull|Interior Relationships|Markings|Mission Role|"
+    r"Propulsion|Registry|Silhouette|Reviewed legacy design intent)\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _exterior_identity(source: str) -> str:
+    """Project labelled CAP sections for a ship exterior without editing the CAP."""
+    visible: list[str] = []
+    include = True
+    for raw in source.splitlines():
+        line = raw.strip()
+        section = _SHIP_SECTION.match(line)
+        if section:
+            label = section[1].casefold()
+            include = label in {"hull", "markings", "propulsion", "silhouette"}
+            line = line[section.end() :].strip()
+            if label == "hull":
+                line = line.replace("HAdvanced ceramic", "Advanced ceramic")
+        if line.casefold() in {"manoeuvring thrusters:", "maneuvering thrusters:", "jump system:"}:
+            include = False
+        if line.startswith("Verify readable registry markings when required for close-up shots"):
+            continue
+        if include and line and line not in visible:
+            visible.append(line)
+    return "\n".join(visible)
+
+
+def _orbital_layout(intent: dict[str, Any], camera: dict[str, Any]) -> list[str]:
+    """Resolve only a single named ship approaching a named planet at frame zero."""
+    assets = intent["opening_assets"]
+    ships = [a for a in assets if a.get("category") == "ship"]
+    planets = [a for a in assets if a.get("category") == "planet"]
+    guidance = [
+        "Preserve hull proportions and the governed orbital attitude. Derive screen placement "
+        "from the shot. Never mirror a reference, reverse markings or invent hull lettering."
+    ]
+    if len(ships) != 1 or len(planets) != 1:
+        return guidance
+    ship, planet = _text(ships[0].get("name")), _text(planets[0].get("name"))
+    state = _text(intent.get("opening_state"))
+    composition = _text(camera.get("composition"))
+    if (
+        not ship
+        or not planet
+        or not re.search(
+            rf"\b{re.escape(ship)}\s+(?:is\s+)?(?:already\s+)?approaching\s+{re.escape(planet)}\b",
+            state,
+            re.I,
+        )
+    ):
+        return guidance
+    ahead = re.search(
+        rf"\b(?P<distance>distant\s+)?{re.escape(planet)}\s+ahead\s+(?:on|to)\s+(?:the\s+)?(left|right)\b",
+        composition,
+        re.I,
+    )
+    if not ahead:
+        if re.search(r"\bahead\b", composition, re.I):
+            raise ShotOpeningPreparationError(
+                "Ambiguous orbital approach. Review the destination side in Camera composition."
+            )
+        return guidance
+    side = ahead[2].lower()
+    aft = "left" if side == "right" else "right"
+    direction = _text(camera.get("screen_direction"))
+    evidence = " ".join(
+        [
+            state,
+            composition,
+            _text(camera.get("continuity_notes")),
+            _prompt_value(camera.get("camera_constraints")),
+            _prompt_value(intent.get("constraints")),
+            _text(_mapping(intent.get("environment")).get("environmental_motion")),
+        ]
+    )
+    if direction != f"{aft}_to_{side}" or re.search(
+        rf"\b(?:{re.escape(planet)} ahead (?:on|to) (?:the )?{aft}|{side}[-_ ]to[-_ ]{aft}|"
+        rf"(?:bow|nose)\s+(?:(?:points?|faces?|facing|pointing)\s+)?"
+        rf"(?:(?:to|on|screen)\s+)?(?:the\s+)?{aft}|stern[- ]first|backwards?|reversing)\b",
+        evidence,
+        re.I,
+    ):
+        raise ShotOpeningPreparationError(
+            "Unresolved orbital heading. Check opening state, bow direction, destination "
+            "and Camera screen direction before generating."
+        )
+    guidance.append(
+        f"Frame zero: {ship} approaches {planet} bow first. Show the bow pointing screen "
+        f"{side} toward {planet}, stern and rear engines on the {aft}. Use a true 3D view. "
+        "The MASTER supplies hull identity, not the screen heading."
+    )
+    if (
+        ahead["distance"]
+        and camera.get("shot_size") in {"wide", "extreme_wide"}
+        and not re.search(r"\b(?:crop\w*|partial\w*|occlud\w*|out of frame)\b", evidence, re.I)
+    ):
+        guidance.append(
+            f"Show distant {planet} as a small, clearly legible full disc on the {side}, "
+            "with space around its entire limb. Match the planet reference geography and colours."
+        )
+    return guidance
+
+
 def _opening_prompt(
     intent: dict[str, Any],
     target: SuitabilityReviewTarget,
@@ -128,15 +234,28 @@ def _opening_prompt(
     """Keep physical state, camera viewpoint and reference functions distinct."""
     camera = _mapping(intent["camera"])
     relative = relative_height_text(camera)
+    orbital = any(a.get("category") == "ship" for a in intent["opening_assets"]) and _mapping(
+        intent["environment"]
+    ).get("environment_context") in {
+        "orbital_space",
+        "deep_space",
+    }
+    physical = (
+        _orbital_layout(intent, camera)
+        if orbital
+        else [
+            "Preserve the reviewed subject orientation, support/contact with the surface and "
+            "physical state. If the Shot does not explicitly change the subject pose, preserve "
+            "the support pose consistently shown by its approved canonical references. "
+            "Do not reorient a subject solely to achieve a camera angle.",
+        ]
+    )
     lines = [
         f"Create ONE cinematic still of the exact frame-zero composition, "
         f"{target.width}x{target.height}.",
         "GOVERNED FRAME-ZERO PHYSICAL STATE:",
         f"- Opening state: {intent['opening_state']}",
-        "Preserve the reviewed subject orientation, support/contact with the surface and "
-        "physical state. If the Shot does not explicitly change the subject pose, preserve "
-        "the support pose consistently shown by its approved canonical references. "
-        "Do not reorient a subject solely to achieve a camera angle.",
+        *physical,
         "GOVERNED CAMERA COMPOSITION:",
         *([f"Position the camera {relative}."] if relative else []),
         *_prompt_fields(
@@ -166,6 +285,11 @@ def _opening_prompt(
         f"- Present asset IDs: {', '.join(opening_ids)}.",
     ]
     for asset in intent["opening_assets"]:
+        if orbital and asset.get("category") == "ship":
+            asset = {
+                **asset,
+                "visual_identity": _exterior_identity(_text(asset.get("visual_identity"))),
+            }
         lines.extend(_prompt_fields(asset))
     lines.append("REFERENCE INPUT ORDER (as supplied to the image model):")
     for index, reference in enumerate(intent["reference_evidence"], start=1):

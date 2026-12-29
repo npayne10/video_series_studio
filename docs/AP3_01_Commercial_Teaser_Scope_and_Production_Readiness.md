@@ -311,4 +311,13 @@ Encounter’s accepted camera AUT-CAMERA-EC004FC7A559 omits the structured heigh
 
 The planner checks the proposed datum before creating or updating a Draft. It preserves the accepted payload and records the interpretation on application. A missing or inconsistent linked dependency requires review. Ambiguous space exteriors allow an explicit choice. The ground minimum remains 0.05 m. No existing Ready plan is migrated.
 
-Focused qualification passed 260 tests with a disposable orbital Environment fixture and synthetic formation examples. Windows acceptance remains open. Check Arrival’s current integration, review Encounter against AUT-ENVIRONMENT-97E966C1526A, reopen its saved Draft and inspect the source history. Inspect Containment independently before selecting a datum. Do not regenerate the accepted set.
+Focused qualification passed 260 tests with a disposable orbital Environment fixture and synthetic formation examples. Windows qualification was reported by Neill on 2026-12-29. Encounter and Containment reached current integration. Formal acceptance is separate. Do not regenerate the accepted set.
+
+#### AP3-AUTO-12 — Arrival opening composition (2026-12-29)
+
+Owner escalated this to a production blocker. Encounter and Containment Planning Integration were current on Windows. Containment used Environment datum. Arrival Phase 19.4 was approved. Its initial two-reference Qwen still passed technical checks but showed a left-facing bow, cropped planet and distorted hull text. Retain that baseline without approval. No H3 result is implied.
+
+The prompt now separates heading from camera pose, filters labelled orbital ship details and retains full source evidence. Automated checks and live image quality are separate gates. Windows qualification and formal acceptance remain open.
+
+- **AP3-AUTO-12 — Arrival opening review.** In **Timed Asset Presence → Review Reference Suitability… → Verify Opening Readiness (No Generation) → Show Details…**, confirm 1280 × 720, Xorix first and Mauritania second. The orbital prompt filters labelled ship interiors, mission and defensive specifications while preserving the original evidence. A recognised single-ship approach uses the named planet ahead and matching screen direction. Review other phrasing manually. Resolve conflicting directions upstream before generating.
+- For Arrival, check the oblique carrier left of centre, bow right towards a distant complete Xorix disc, engines left and stable starlight. Reject mirrored markings, invented lettering, changed hull geometry or substituted geography. Keep the failed seed-1 still unapproved. The changed prompt produces a new request fingerprint. Use **Generate / Review Opening Candidate…** with seed 1 only after checking the revised request. Consent covers one local still. Compare before separate approval. Inventory success alone leaves GPU fit and visual quality unverified.
