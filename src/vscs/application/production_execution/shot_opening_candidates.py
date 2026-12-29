@@ -82,6 +82,13 @@ class OpeningImageConfiguration:
             or self.workflow_id == spatial_opening.WORKFLOW_ID
         ):
             spatial_opening.restore_layout(request, self)
+        from vscs.application.production_execution import openai_opening
+
+        if (
+            self.provider_id == openai_opening.PROVIDER_ID
+            or self.workflow_id == openai_opening.WORKFLOW_ID
+        ):
+            openai_opening.validate_opening_config(request, self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +101,7 @@ class OpeningImageInput:
 class OpeningImageOutput:
     content: bytes
     provider_request_id: str
+    usage: dict[str, int] | None = None
 
 
 class OpeningImageProvider(Protocol):
@@ -258,6 +266,8 @@ class ShotOpeningCandidateService:
                 "height": height,
                 "provider_request_id": result.provider_request_id,
             }
+            if result.usage:
+                metadata["usage"] = result.usage
             if (width, height) != (request.width, request.height):
                 raise ShotOpeningCandidateError(
                     f"Opening candidate geometry is {width}x{height}, not "

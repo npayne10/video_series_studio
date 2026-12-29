@@ -1,0 +1,250 @@
+"""AP3-AUTO-14. Synthetic images and fake client only, no account access."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+from contextlib import nullcontext
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from vscs.application.production_execution.openai_opening import build_opening_config
+from vscs.application.production_execution.shot_opening_candidates import (
+    OpeningImageConsent,
+    ShotOpeningCandidateError,
+    ShotOpeningCandidateService,
+)
+from vscs.application.production_execution.shot_opening_preparation import (
+    OpeningReferenceInput,
+    ShotOpeningRequest,
+    canonical_json,
+    digest,
+)
+from vscs.application.production_execution.spatial_opening import Placement
+from vscs.infrastructure.ai.openai_opening_image import OpenAIOpeningProvider
+
+PLANET = Placement("P", "P-ref", 0.78, 0.4, 0.30)
+SHIP = Placement("S", "S-ref", 0.32, 0.55, 0.50, "right")
+LAYERS = (PLANET, SHIP)
+
+
+def _png(width: int = 1280, height: int = 720, colour: str = "blue") -> bytes:
+    stream = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(stream, "PNG")
+    return stream.getvalue()
+
+
+@pytest.fixture
+def arrival(tmp_path: Path) -> ShotOpeningRequest:
+    refs = []
+    for asset, colour in (("P", "blue"), ("S", "grey")):
+        raw = _png(240, 140, colour)
+        path = tmp_path / f"{asset}.png"
+        path.write_bytes(raw)
+        refs.append(OpeningReferenceInput(asset + "-ref", asset, path.name, digest(raw), 240, 140))
+    intent = {
+        "camera": {"screen_direction": "left_to_right", "composition": "Planet ahead on right"},
+        "environment": {"environment_context": "orbital_space"},
+        "opening_assets": [
+            {"asset_id": "P", "category": "planet", "name": "Xorix"},
+            {"asset_id": "S", "category": "ship"},
+        ],
+        "reference_evidence": [
+            {
+                "asset_id": r.asset_id,
+                "reference_id": r.reference_id,
+                "reference_class": "canonical_master",
+            }
+            for r in refs
+        ],
+    }
+    return ShotOpeningRequest(
+        str(tmp_path),
+        "EP-001-SCN-001-SHT-001",
+        "plan",
+        "timing",
+        ("P", "S"),
+        ("P", "S"),
+        ("later",),
+        tuple(refs),
+        1280,
+        720,
+        "production-video-16x9",
+        "minimax-h3-ref2va",
+        canonical_json({"intent": intent}),
+        "Preserve the approved hull. Image 2 = S (S-ref): canonical MASTER",
+    )
+
+
+class Fake:
+    def __init__(self, raw: bytes | None) -> None:
+        self.raw = raw
+        self.calls: list[dict[str, Any]] = []
+
+    def client(self, model: str) -> Any:
+        return nullcontext(SimpleNamespace(images=self))
+
+    def edit(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        if self.raw is None:
+            raise RuntimeError("secret-not-to-record")
+        return SimpleNamespace(
+            data=[SimpleNamespace(b64_json=base64.b64encode(self.raw))],
+            _request_id="fake-1",
+            usage=SimpleNamespace(input_tokens=83, output_tokens=17, total_tokens=100),
+        )
+
+
+def _service(request: ShotOpeningRequest) -> ShotOpeningCandidateService:
+    return ShotOpeningCandidateService(SimpleNamespace(prepare=lambda *args: request))
+
+
+def test_one_edit_order_cache_and_provenance(arrival: ShotOpeningRequest) -> None:
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "medium")
+    api = Fake(_png())
+    provider = OpenAIOpeningProvider(config, api.client)
+    service = _service(arrival)
+    consent = OpeningImageConsent.confirmed(arrival, config, "Operator")
+    assert not api.calls
+    candidate = service.generate(arrival, consent, provider)
+    call = api.calls[0]
+    assert call["size"] == "1280x720" and call["n"] == 1 and call["output_format"] == "png"
+    assert call["model"] == "gpt-image-2" and call["quality"] == "medium"
+    assert [image[1] for image in call["image"]] == [
+        r.read_verified(Path(arrival.project)) for r in arrival.references
+    ]
+    for phrase in (
+        "Preserve the approved hull",
+        "bow points right",
+        "78.0%",
+        "32.0%",
+        "moons",
+        "No Earth",
+    ):
+        assert phrase in call["prompt"]
+    assert "S-ref" not in call["prompt"]
+    assert arrival.project not in str(call)
+    assert candidate.image_path.read_bytes() == api.raw
+    manifest = json.loads((candidate.image_path.parent / "attempt.json").read_text())
+    assert manifest["status"] == "candidate" and "approval" not in manifest
+    assert (
+        manifest["usage"]["total_tokens"] == 100
+        and manifest["image"]["provider_request_id"] == "fake-1"
+    )
+    assert service.current_candidates(arrival, config) == (candidate,)
+    with pytest.raises(ShotOpeningCandidateError):
+        service.generate(arrival, consent, provider)
+    assert len(api.calls) == 1
+
+
+@pytest.mark.parametrize("failure", ["size", "invalid", "api"])
+def test_no_retry_or_fallback(arrival: ShotOpeningRequest, failure: str) -> None:
+    api = Fake({"size": _png(1536, 1024), "invalid": b"not PNG", "api": None}[failure])
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2.5-sunburst", "high")
+    consent = OpeningImageConsent.confirmed(arrival, config, "Operator")
+    with pytest.raises(ShotOpeningCandidateError) as exc:
+        _service(arrival).generate(arrival, consent, OpenAIOpeningProvider(config, api.client))
+    assert len(api.calls) == 1
+    manifest = next(Path(arrival.project).rglob("attempt.json")).read_text()
+    assert "secret-not-to-record" not in manifest + str(exc.value)
+    assert json.loads(manifest)["status"] == "failed"
+    assert not _service(arrival).current_candidates(arrival, config)
+
+
+@pytest.mark.parametrize(
+    "ship",
+    [
+        replace(SHIP, heading="left"),
+        replace(SHIP, x=0.01),
+        replace(SHIP, reference_id="P-ref"),
+        replace(SHIP, size=float("nan")),
+    ],
+)
+def test_bad_layout(arrival: ShotOpeningRequest, ship: Placement) -> None:
+    with pytest.raises(ShotOpeningCandidateError):
+        build_opening_config(arrival, (PLANET, ship), "gpt-image-2", "high")
+
+
+def test_settings_changed_or_source_stale(arrival: ShotOpeningRequest) -> None:
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "high")
+    api = Fake(_png())
+    consent = OpeningImageConsent.confirmed(arrival, config, "Reviewer")
+    with pytest.raises(ShotOpeningCandidateError):
+        replace(config, settings_json=config.settings_json.replace("high", "low") + " ").validate(
+            arrival
+        )
+    with pytest.raises(ShotOpeningCandidateError):
+        build_opening_config(
+            replace(arrival, references=arrival.references[::-1]), LAYERS, "gpt-image-2", "high"
+        )
+    with pytest.raises(ShotOpeningCandidateError):
+        build_opening_config(replace(arrival, width=1024), LAYERS, "gpt-image-2", "high")
+    other = build_opening_config(arrival, LAYERS, "gpt-image-2", "low")
+    with pytest.raises(ShotOpeningCandidateError):
+        _service(arrival).generate(arrival, consent, OpenAIOpeningProvider(other, api.client))
+    (Path(arrival.project) / "S.png").write_bytes(b"edited")
+    with pytest.raises(ValueError, match="changed"):
+        _service(arrival).generate(arrival, consent, OpenAIOpeningProvider(config, api.client))
+    assert not api.calls
+
+
+def test_target_and_consent_are_separate(arrival: ShotOpeningRequest, qapp: Any) -> None:
+    from vscs.presentation.widgets.openai_opening_dialog import OpenAIOpeningDialog
+    from vscs.presentation.widgets.spatial_opening_dialog import SpatialOpeningDialog
+
+    guide = SpatialOpeningDialog(arrival, target_only=True)
+    assert guide.rows["S"].bow.currentData() == "right"
+    guide.next_button.click()
+    assert guide.target_layers == LAYERS and guide.provider is None
+    review = OpenAIOpeningDialog(arrival, LAYERS, "gpt-image-2", "medium")
+    assert "Image 2" in review.details.toPlainText()
+    assert not review.submit.isEnabled()
+    review.actor.setText("Reviewer")
+    review.check.setChecked(True)
+    assert review.submit.isEnabled()
+    review.quality.setCurrentText("high")
+    assert not review.submit.isEnabled()
+    review.check.setChecked(True)
+    review.model.setCurrentText("gpt-image-2.5-flare")
+    assert not review.check.isChecked()
+    review.cached.click()
+    assert review.consent is None
+    review = OpenAIOpeningDialog(arrival, LAYERS, "gpt-image-2", "high")
+    review.actor.setText("Reviewer")
+    review.check.setChecked(True)
+    review.submit.click()
+    assert review.consent and review.consent.actor == "Reviewer"
+    assert not list(Path(arrival.project).rglob("attempt.json"))
+
+
+def test_cancel_or_unsupported_model_never_consents(arrival: ShotOpeningRequest, qapp: Any) -> None:
+    from vscs.presentation.widgets.openai_opening_dialog import OpenAIOpeningDialog
+
+    dialog = OpenAIOpeningDialog(arrival, LAYERS, "unsupported", "medium")
+    dialog.actor.setText("Reviewer")
+    dialog.check.setChecked(True)
+    assert not dialog.submit.isEnabled()
+    dialog.model.setCurrentText("gpt-image-2.5-sunburst")
+    assert not dialog.check.isChecked()
+    dialog.reject()
+    assert dialog.consent is None
+
+
+def test_wrong_shape_or_changed_endpoint_is_rejected(arrival: ShotOpeningRequest) -> None:
+    config = build_opening_config(arrival, LAYERS, "gpt-image-2", "medium")
+    with pytest.raises(ShotOpeningCandidateError):
+        replace(
+            config, settings_json=config.settings_json.replace("api.openai.com", "invalid.example")
+        ).validate(arrival)
+    with pytest.raises(ShotOpeningCandidateError):
+        build_opening_config(
+            arrival, (PLANET, replace(SHIP, x=0.48, size=0.92)), "gpt-image-2", "medium"
+        )
+    with pytest.raises(ShotOpeningCandidateError):
+        build_opening_config(arrival, LAYERS, "gpt-image-2", "invalid")

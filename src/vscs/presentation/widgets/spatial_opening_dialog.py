@@ -46,10 +46,22 @@ class _Row:
 
 
 class SpatialOpeningDialog(QDialog):
-    def __init__(self, request: ShotOpeningRequest, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        request: ShotOpeningRequest,
+        parent: QWidget | None = None,
+        *,
+        target_only: bool = False,
+    ) -> None:
         super().__init__(parent)
+        self.target_only = target_only
+        self.target_layers: tuple[Placement, ...] = ()
         self.request = request
-        self.setWindowTitle("Orbital spatial composition — CPU preview")
+        self.setWindowTitle(
+            "OpenAI opening — target layout only"
+            if target_only
+            else "Orbital spatial composition — CPU preview"
+        )
         self.rows: dict[str, _Row] = {}
         self.provider: SpatialOpeningProvider | None = None
         self._preview: tuple[Placement, ...] = ()
@@ -65,13 +77,23 @@ class SpatialOpeningDialog(QDialog):
         layout.addWidget(description)
         layout.addWidget(
             QLabel(
-                "X and Y measure the centre from top left. Size is ship width or planet height. Record the actual source bow. No flips."
+                "Set the desired bow for the new view. X and Y measure centre from top left. Size is ship width or planet height."
+                if target_only
+                else "X and Y measure the centre from top left. Size is ship width or planet height. Record the actual source bow. No flips."
             )
         )
         grid = QGridLayout()
         layout.addLayout(grid)
         for col, name in enumerate(
-            ("Asset", "Reviewed source", "View", "X %", "Y %", "Size %", "Source bow")
+            (
+                "Asset",
+                "Reviewed source",
+                "View",
+                "X %",
+                "Y %",
+                "Size %",
+                "Target bow" if target_only else "Source bow",
+            )
         ):
             grid.addWidget(QLabel(name), 0, col)
         ships = 0
@@ -142,12 +164,21 @@ class SpatialOpeningDialog(QDialog):
         self.actor.textChanged.connect(self._ready)
         self.confirm.toggled.connect(self._ready)
         layout.addWidget(actions)
+        if target_only:
+            self.confirm.hide()
+            self.actor.hide()
+            self.preview_button.hide()
+            self.next_button.setText("Review OpenAI request…")
+            self.image.setFixedHeight(270)
         self._sources_changed()
 
     def _sources_changed(self) -> None:
         self._invalidate()
         for row in self.rows.values():
-            row.bow.setCurrentIndex(0)
+            if self.target_only and row.bow.isEnabled():
+                row.bow.setCurrentIndex(max(0, row.bow.findData(layout_context(self.request)[1])))
+            else:
+                row.bow.setCurrentIndex(0)
             ref = next(
                 item
                 for item in self.request.references
@@ -178,7 +209,11 @@ class SpatialOpeningDialog(QDialog):
         )
         self.confirm.setChecked(False)
         self.confirm.setEnabled(False)
-        self.next_button.setEnabled(False)
+        self.next_button.setEnabled(self.target_only)
+        if self.target_only:
+            self.notice.setText(
+                "Guide only. All governed opening references will be listed for external review. No upload yet."
+            )
 
     def _guide(self) -> None:
         # A labelled diagram remains inspectable even when source coverage fails.
@@ -258,6 +293,15 @@ class SpatialOpeningDialog(QDialog):
         )
 
     def _continue(self) -> None:
+        if self.target_only:
+            try:
+                check_heading(self.request, self._layers())
+            except ValueError as exc:
+                self.notice.setText(str(exc))
+                return
+            self.target_layers = self._layers()
+            self.accept()
+            return
         if self.next_button.isEnabled() and self._layers() == self._preview:
             self.provider = SpatialOpeningProvider(
                 self._preview, self.actor.text().strip(), self._checksum

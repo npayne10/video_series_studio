@@ -1,0 +1,138 @@
+"""Offline disclosure and one-attempt consent for an OpenAI opening."""
+
+from __future__ import annotations
+
+import json
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from vscs.application.production_execution.openai_opening import (
+    BILLING,
+    MODELS,
+    QUALITIES,
+    build_opening_config,
+)
+from vscs.application.production_execution.shot_opening_candidates import (
+    OpeningImageConfiguration,
+    OpeningImageConsent,
+)
+from vscs.application.production_execution.shot_opening_preparation import ShotOpeningRequest
+from vscs.application.production_execution.spatial_opening import Placement
+
+
+class OpenAIOpeningDialog(QDialog):
+    def __init__(
+        self,
+        request: ShotOpeningRequest,
+        layers: tuple[Placement, ...],
+        model: str,
+        quality: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.request = request
+        self.layers = layers
+        self.consent: OpeningImageConsent | None = None
+        self.config: OpeningImageConfiguration | None = None
+        self.setWindowTitle("OpenAI opening — review external submission")
+        self.resize(850, 705)
+        layout = QVBoxLayout(self)
+        summary = QLabel(
+            f"{request.shot_id}  •  1280 x 720 PNG  •  One candidate  •  No automatic retry\n"
+            "OpenAI receives the exact prompt and every image listed below, including embedded image metadata. "
+            "File paths and checksums are local review information."
+        )
+        summary.setWordWrap(True)
+        summary.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(summary)
+        options = QFormLayout()
+        self.model = QComboBox()
+        self.model.addItems(list(MODELS))
+        if model not in MODELS:
+            self.model.insertItem(0, "Choose supported model")
+            self.model.setCurrentIndex(0)
+        else:
+            self.model.setCurrentText(model)
+        self.quality = QComboBox()
+        self.quality.addItems(list(QUALITIES))
+        self.quality.setCurrentText(quality)
+        options.addRow("Image model for this request", self.model)
+        options.addRow("Quality", self.quality)
+        layout.addLayout(options)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        layout.addWidget(self.details, 1)
+        price = QLabel(BILLING)
+        price.setWordWrap(True)
+        layout.addWidget(price)
+        self.actor = QLineEdit()
+        self.actor.setPlaceholderText("Operator authorising this external submission")
+        layout.addWidget(self.actor)
+        self.check = QCheckBox(
+            "I reviewed the prompt and inputs and authorise sending them to OpenAI for one paid edit."
+        )
+        layout.addWidget(self.check)
+        actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        self.cached = QPushButton("Review saved candidate (no charge)")
+        self.submit = QPushButton("Send one paid request")
+        for button in (self.cached, self.submit):
+            actions.addButton(button, QDialogButtonBox.ButtonRole.ActionRole)
+            button.setAutoDefault(False)
+        actions.button(QDialogButtonBox.StandardButton.Cancel).setDefault(True)
+        actions.rejected.connect(self.reject)
+        self.cached.clicked.connect(self.accept)
+        self.submit.clicked.connect(self._submit)
+        layout.addWidget(actions)
+        self.model.currentIndexChanged.connect(self._refresh)
+        self.quality.currentIndexChanged.connect(self._refresh)
+        self.actor.textChanged.connect(self._reset)
+        self.check.toggled.connect(self._ready)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        self.config = None
+        try:
+            self.config = build_opening_config(
+                self.request, self.layers, self.model.currentText(), self.quality.currentText()
+            )
+            settings = json.loads(self.config.settings_json)
+            paths = "\n".join(
+                f"Image {i}: {ref.asset_id} | {ref.relative_path} | {ref.width} x {ref.height} | SHA-256 {ref.sha256}"
+                for i, ref in enumerate(self.request.references, 1)
+            )
+            self.details.setPlainText(
+                f"{settings['endpoint']}\n{paths}\n\nExact prompt\n{settings['prompt']}"
+            )
+        except ValueError as exc:
+            self.details.setPlainText(str(exc))
+        self.cached.setEnabled(self.config is not None)
+        self._reset()
+
+    def _reset(self) -> None:
+        self.check.setChecked(False)
+        self._ready()
+
+    def _ready(self) -> None:
+        self.submit.setEnabled(
+            self.config is not None and bool(self.actor.text().strip()) and self.check.isChecked()
+        )
+
+    def _submit(self) -> None:
+        if self.config and self.submit.isEnabled():
+            self.consent = OpeningImageConsent.confirmed(
+                self.request, self.config, self.actor.text()
+            )
+            self.accept()

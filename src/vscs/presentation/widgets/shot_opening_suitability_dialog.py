@@ -44,6 +44,7 @@ from vscs.infrastructure.production_execution.qwen_shot_opening_provider import 
 
 from .automation_progress import AutomationProgressRunner
 from .governed_reference_suitability_guided_dialog import GovernedReferenceSuitabilityGuidedDialog
+from .openai_opening_dialog import OpenAIOpeningDialog
 from .spatial_opening_dialog import SpatialOpeningDialog
 
 
@@ -60,7 +61,7 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         super().__init__(authoring, package, parent)
         self.notice.setText(
             "Review provider suitability explicitly. Opening candidate generation is a separate, "
-            "consent-bound local still-image action. Saving or approving suitability never submits "
+            "consent-bound still-image action. OpenAI is external and paid. Saving or approving suitability never submits "
             "an image or video job."
         )
         self.preparation = ShotOpeningPreparationService(
@@ -89,6 +90,9 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         cpu_actions.addWidget(self.spatial_button)
         self.spatial_button.clicked.connect(self._compose_spatial)
         layout.addLayout(cpu_actions)
+        self.openai_opening_button = QPushButton("OpenAI Opening Frame…", panel)
+        self.openai_opening_button.clicked.connect(self._openai_opening)
+        layout.addWidget(self.openai_opening_button)
         self.anchored_opening_button.clicked.connect(self._compose_anchored_opening)
         self.opening_preflight_button.clicked.connect(self._verify_opening)
         self.generate_opening_button.clicked.connect(self._generate_opening)
@@ -217,6 +221,59 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
             self._show_candidate(str(candidate.image_path))
         except Exception as exc:
             QMessageBox.warning(self, "Opening candidate blocked", str(exc))
+
+    def _openai_opening(self) -> None:
+        from vscs.application.caps.openai_master_candidates import ImageSettings
+        from vscs.infrastructure.ai.openai_opening_image import OpenAIOpeningProvider
+
+        try:
+            if any(
+                s.included and s.role is ReferenceRole.START_FRAME_REFERENCE for s in self._states
+            ):
+                raise ValueError(
+                    "Clear Use on the previous start frame first. Its history is retained."
+                )
+            configuration = self.authoring.projects.configuration
+            settings = ImageSettings.resolve(configuration)
+            request = self.preparation.prepare(self.package.shot_id, self._target())
+            layout = SpatialOpeningDialog(request, self, target_only=True)
+            if layout.exec() != QDialog.DialogCode.Accepted or not layout.target_layers:
+                return
+            dialog = OpenAIOpeningDialog(
+                request, layout.target_layers, settings.model, settings.quality, self
+            )
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.config is None:
+                return
+            config = dialog.config
+            consent = dialog.consent
+            if consent is None:
+                cached = self.candidates.current_candidates(request, config)
+                if not cached:
+                    QMessageBox.information(
+                        self,
+                        "OpenAI opening",
+                        "No matching saved candidate. Nothing was submitted.",
+                    )
+                    return
+                labels = [item.attempt_id for item in cached]
+                chosen, ok = QInputDialog.getItem(
+                    self, "Saved OpenAI openings", "Review attempt", labels, 0, False
+                )
+                if ok:
+                    self._show_candidate(str(cached[labels.index(chosen)].image_path))
+                return
+            if settings != ImageSettings.resolve(configuration):
+                raise ValueError("OpenAI settings changed. Review the request again.")
+            provider = OpenAIOpeningProvider(config)
+            candidate = self.progress.run(
+                "One paid OpenAI opening edit",
+                request.shot_id,
+                lambda: self.candidates.generate(request, consent, provider),
+                may_charge=True,
+            )
+            self._show_candidate(str(candidate.image_path))
+        except Exception as exc:
+            QMessageBox.warning(self, "OpenAI opening blocked", str(exc))
 
     def _compose_spatial(self) -> None:
         try:
