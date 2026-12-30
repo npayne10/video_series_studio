@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+
 from vscs.application.production_execution import (
     GovernedInternalRenderSpanCompiler,
     GovernedIntroductionKeyframeRequirementCompiler,
@@ -23,12 +24,11 @@ from vscs.application.timed_asset_presence import (
     TimedAssetPresence,
     TimedAssetPresencePlan,
 )
-from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
-
 from vscs.infrastructure.production_execution import (
     MiniMaxH3SpanAdapterCompiler,
     MiniMaxH3SpanAdapterError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_span_adapter import (
     MINIMAX_H3_DURATION_VALIDATION_CANDIDATES_SECONDS,
     MINIMAX_H3_MAXIMUM_DIRECT_DURATION_SECONDS,
@@ -1112,17 +1112,17 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
     explicit_motion: bool,
 ) -> None:
     from PIL import Image
+
     from vscs.application.production_execution.governed_reference_compilation import (
         GovernedReferenceCompiler,
     )
     from vscs.application.provider_reference_capacity import project_provider_reference_capacity
-    from vscs.infrastructure.production_execution.provider_policy_profiles import (
-        MINIMAX_H3_POLICY_PROFILE_ID,
-    )
-
     from vscs.infrastructure.production_execution import (
         MiniMaxH3ComfyUIWorkflowCompiler,
         default_provider_policy_profile_registry,
+    )
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        MINIMAX_H3_POLICY_PROFILE_ID,
     )
 
     shot = "EP-001-SCN-001-SHT-001"
@@ -1357,12 +1357,11 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
         from vscs.application.production_execution.provider_span_governance import (
             ProviderSpanGovernanceCompiler,
         )
-        from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
-            MiniMaxH3PromptMetadataValidator,
-        )
-
         from vscs.infrastructure.production_execution.h3_motion_contract import (
             compile_h3_motion_contract,
+        )
+        from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+            MiniMaxH3PromptMetadataValidator,
         )
 
         governance = ProviderSpanGovernanceCompiler().compile(compiled).spans[0]
@@ -1458,13 +1457,12 @@ def test_h3_governed_tracking_fidelity(
     from vscs.application.production_execution.provider_span_governance import (
         ProviderSpanGovernance,
     )
-    from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
-        MiniMaxH3PromptMetadataValidator,
-    )
-
     from vscs.infrastructure.production_execution.h3_motion_contract import (
         TRACK_RULE,
         compile_h3_motion_contract,
+    )
+    from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+        MiniMaxH3PromptMetadataValidator,
     )
 
     camera = {

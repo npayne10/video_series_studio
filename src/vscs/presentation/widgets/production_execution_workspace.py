@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from vscs.application.production_execution import (
     GovernedRetryOverrideStatus,
     IntroductionIdentityCandidateStatus,
@@ -51,7 +52,6 @@ from vscs.application.production_execution import (
     TimedSpanAcceptanceState,
     TimedSpanAcceptanceStatus,
 )
-
 from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
     MiniMaxH3AutomatedExecutionError,
 )
@@ -562,14 +562,6 @@ class ProductionExecutionWorkspace(QWidget):
         trajectory: bool = False,
         multi_anchor: bool = False,
     ) -> None:
-        from vscs.infrastructure.production_execution.h3_trajectory_review import (
-            H3TrajectoryReviewService,
-        )
-        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
-            H3ControlledQualificationDialog,
-        )
-        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
-
         from vscs.infrastructure.production_execution.h3_controlled_qualification import (
             H3ControlledQualificationService,
         )
@@ -579,7 +571,14 @@ class ProductionExecutionWorkspace(QWidget):
         from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
             H3MultiAnchorQualificationService,
         )
+        from vscs.infrastructure.production_execution.h3_trajectory_review import (
+            H3TrajectoryReviewService,
+        )
+        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
+            H3ControlledQualificationDialog,
+        )
         from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
+        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
 
         task_id = self._selected_task_id
         try:
