@@ -82,12 +82,9 @@ def test_inventory_includes_dynamic_story_and_planning_workspaces(
         assert any("Readiness" in title for title in h3["tab_path"])
         assert "Production Tasks" not in h3["tab_path"]
         assembly = controls[by_name["Episode Assembly"]["index"]]
-        obsolete = next(
-            button
-            for button in assembly["buttons"]
-            if button["object_name"] == "episodeDeclareComplete"
-        )
-        assert obsolete["enabled"] is False
+        names = [button["object_name"] for button in assembly["buttons"]]
+        assert "episodeDeclareComplete" not in names
+        assert names.count("open_episode_shots_complete_dialog") == 1
 
         path = write_runtime_ui_inventory(window, tmp_path / "inventory.json")
         assert json.loads(path.read_text(encoding="utf-8"))["workspaces"] == workspaces

@@ -358,3 +358,9 @@ This procedure supersedes earlier H3 navigation instructions.
 6. Approve and select Generated Media separately. Reconcile task completion under Task workflow. In **Episode Assembly**, select the governed episode and choose **Episode / Video Shots Complete…** to qualify the shot set, timeline and final output.
 
 Arrival remains on hold pending local no-generation qualification. Verify the exact scheduled task, the approved opening and both required assets throughout frames 0–359 at 24 fps. Stop before GPU authorisation.
+
+### AP3-AUTO-18A — Episode Assembly UI Consolidation
+
+In **Episode Assembly → Authoritative Episode Coverage**, select a governed episode. **Resolve Episode Shot Set** displays coverage and outstanding evidence. The single **Episode / Video Shots Complete…** button opens the qualification review for the selected episode. It is disabled until an episode is selected in the current project. Refreshing the episode list clears the selection.
+
+Inspecting a persisted timeline revision is read-only. Opening review does not declare completion, publish a timeline or start assembly. The existing checks for completed tasks and approved, selected media still apply.

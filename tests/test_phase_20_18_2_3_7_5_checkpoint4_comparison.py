@@ -77,4 +77,4 @@ def test_comparison_ui_starts_read_only_and_fails_closed(qtbot, tmp_path):
     workspace._compare_revisions()
     assert workspace.compare_status.text().startswith("BLOCKED:")
     assert workspace.compare_table.rowCount() == 0
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()

@@ -78,4 +78,4 @@ def test_ui_autofill_requires_staged_approved_media(qtbot, tmp_path):
     qtbot.addWidget(workspace)
     workspace._autofill_source_frames()
     assert workspace.draft_status.text().startswith("BLOCKED:")
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()

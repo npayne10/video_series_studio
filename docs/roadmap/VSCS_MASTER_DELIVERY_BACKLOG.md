@@ -653,3 +653,5 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 
 
 - [ ] **AP3-AUTO-18 — Unified Production Execution and Workflow Consolidation** (2026-12-30). Immediate production blocker. Verify planning handoff, scheduled H3 readiness, controlled launch safeguards, recovery and Episode Assembly in CI and local UI before Arrival generation.
+
+- [ ] **AP3-AUTO-18A — Episode Assembly UI Consolidation** (2026-12-30). One episode qualification entry under Authoritative Episode Coverage. Removed the duplicate timeline control and outdated integration notice. Confirm selection and review on Windows before acceptance.

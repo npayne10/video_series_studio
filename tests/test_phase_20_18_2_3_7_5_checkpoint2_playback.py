@@ -50,5 +50,5 @@ def test_playback_buttons_fail_closed_until_preview_verified(qtbot, tmp_path):
     else:
         assert workspace.playback_audio is not None
     workspace._start_playback()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
     assert workspace.playback_player.mediaStatus() is not None

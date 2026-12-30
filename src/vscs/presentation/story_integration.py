@@ -328,11 +328,7 @@ def install_story_browser() -> None:
         planning = window.production_package_workspace
         execution = window.production_execution_workspace
         assembly = window.episode_assembly_workspace
-        assembly.episode_shots_complete_button.clicked.connect(
-            lambda: planning._open_episode_shots_complete_dialog(
-                assembly.episode_selector.currentData()
-            )
-        )
+        assembly.set_episode_review_handler(planning._open_episode_shots_complete_dialog)
 
         def handoff(*, recovery: bool = False) -> None:
             task = planning._selected_persisted_production_task()

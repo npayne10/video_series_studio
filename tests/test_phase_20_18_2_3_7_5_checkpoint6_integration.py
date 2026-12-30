@@ -107,7 +107,7 @@ def test_checkpoint6_ui_invalidation_clears_all_review_tools(qtbot, tmp_path):
     assert not widget.boundary_inspect.isEnabled()
     assert not widget.audio_inspect_button.isEnabled()
     assert widget.audio_table.rowCount() == 0
-    assert not widget.complete_button.isEnabled()
+    assert not widget.episode_shots_complete_button.isEnabled()
 
 
 def test_checkpoint6_assembly_comparison_does_not_authorize_completion(qtbot, tmp_path):
@@ -116,5 +116,5 @@ def test_checkpoint6_assembly_comparison_does_not_authorize_completion(qtbot, tm
     a, b = _revisions()
     comparison = compare_assembly_revisions(a, b)
     assert comparison.duration_delta == Fraction(-1)
-    assert not widget.complete_button.isEnabled()
+    assert not widget.episode_shots_complete_button.isEnabled()
     assert widget._selected_revision is None

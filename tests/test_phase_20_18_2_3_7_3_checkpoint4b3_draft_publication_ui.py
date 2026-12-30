@@ -11,7 +11,7 @@ def test_publication_blocks_without_verified_scope(qtbot, tmp_path):
     workspace._publish_draft()
     assert "BLOCKED" in workspace.draft_status.text()
     assert not (tmp_path / ".vscs" / "episode_assembly").exists()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_blocker_details_use_actual_line_breaks(qtbot, tmp_path):

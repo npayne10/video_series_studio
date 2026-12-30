@@ -413,3 +413,9 @@ If Shot discovery stops at episode_plans.json, check the active project and open
 - Check the approved Story and governed Shot binding. Run Prepare OpenAI MASTER Prompt (Offline). Compare the parent ID, reference, version and digest. Resolve missing or conflicting evidence before any request.
 - For a legacy import, cancel the named review once and verify no change. Repeat in OpenAI MASTER Candidate Workflow, confirm the correct context, close before generation and reopen to verify reuse. Check that the original audit, both assets and parent image remain unchanged.
 - In disposable data, change the parent version or revoke the lock. Expect renewed review or a blocker. Never proceed with a missing input. Only after separate generation consent, inspect the candidate for matching continents, colour, limb and absence of ships or technology. Record results separately from MASTER approval.
+
+### AP3-AUTO-18A — Episode Assembly UI Consolidation
+
+In **Episode Assembly → Authoritative Episode Coverage**, select a governed episode. **Resolve Episode Shot Set** displays coverage and outstanding evidence. The single **Episode / Video Shots Complete…** button opens the qualification review for the selected episode. It is disabled until an episode is selected in the current project. Refreshing the episode list clears the selection.
+
+Inspecting a persisted timeline revision is read-only. Opening review does not declare completion, publish a timeline or start assembly. The existing checks for completed tasks and approved, selected media still apply.
