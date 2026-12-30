@@ -3236,7 +3236,7 @@ See [AP2-HW](../AP2_HW_Centralised_Hardware_Qualification.md).
 ### AP2-EXEC-01 — Controlled single-span H3 execution
 
 After current task authority and hardware checks, select the Current READY
-video task under **Production Tasks → Review Controlled H3 Execution…**.
+video task under **Production Execution → Review Controlled H3 Execution…**.
 Review exact fingerprint bindings, endpoint, model, frame counts and resolution.
 For no-generation qualification click **Cancel (No Generation)**; review alone
 never submits a job. Only after separate explicit operator authorization enter
@@ -3268,7 +3268,7 @@ See [AP2-PROG-01](../AP2_PROG_01_Centralised_Provider_Execution_Progress_Monitor
 
 ### AP2-MOTION-01 — Governed H3 motion conditioning review
 
-Select the current READY video ProductionTask in **Production Tasks → Review H3
+Select the current READY video ProductionTask in **Production Execution → Review H3
 Motion (No Generation)**. For a supported full-shot single-span reviewed
 `push_in`, inspect exact ComfyUI node 138 conditioning, opening guide and SHA-256,
 ordered reference slots, plan/prompt/model/workflow fingerprints and frame/size
@@ -3303,7 +3303,7 @@ completes media/tasks. See
 
 ### AP2-MOTION-03 — Governed H3 trajectory review (no generation)
 
-After both earlier H3 candidates have explicit failed temporal QC, select the current READY video task in Production Tasks and choose **Review H3 Trajectory (No Generation)**. Inspect the four CPU composition proxies, unchanged reference inputs and exact guide conditioning graph. Enter the human reviewer, observations, and explicit decision; attest inspection of the stationary single-prop composition and record. This creates review-only evidence, never a GPU submission, media approval or task completion. Preserve prior claims and media. See [qualification procedure](../AP2_MOTION_03_Governed_Camera_Trajectory_and_Viewpoint_Control.md).
+After both earlier H3 candidates have explicit failed temporal QC, select the current READY scheduled video task in Production Execution and choose **Review H3 Trajectory (No Generation)**. Inspect the four CPU composition proxies, unchanged reference inputs and exact guide conditioning graph. Enter the human reviewer, observations, and explicit decision; attest inspection of the stationary single-prop composition and record. This creates review-only evidence, never a GPU submission, media approval or task completion. Preserve prior claims and media. See [qualification procedure](../AP2_MOTION_03_Governed_Camera_Trajectory_and_Viewpoint_Control.md).
 
 ### AP2-MOTION-04 — Governed multi-anchor H3 execution and temporal visual qualification
 
@@ -3315,26 +3315,18 @@ In **Production Tasks**, select the required persisted task row in the shared
 table. The action tabs above it change only which controls are displayed; the
 selection, status, governed context and task data stay shared.
 
-- **Task workflow** (default): **Compile Production Tasks** and **Refresh Task
-  Readiness** under Prepare tasks; scheduling priority is separate. Use
-  **Reconcile Task Completion** for the selected task after approved,
-  authoritative Generated Media selection. **Episode / Video Shots Complete…**
-  opens the independent shot-set completion gate, not task reconciliation.
-- **H3 qualification**: use the read-only readiness/motion checks first. Initial
-  and corrective execution each require explicit authorization; after either,
-  use **Review H3 Temporal Visual QC…**. Only with the required predecessor
-  evidence, review trajectory (no generation), then multi-anchor execution
-  and its separate temporal QC. These are controlled qualification procedures,
-  not required actions for every task.
-- **Recovery and exceptions**: **Supersede Obsolete Task** only with the current
-  governed replacement; **Reconcile Accepted Provider Production** only for
-  exact qualifying legacy provider evidence, not ordinary H3 media binding.
-  Disabled actions retain their existing eligibility rules.
+### AP3-AUTO-18 — Unified Production Execution and Workflow Consolidation
 
-Earlier procedures that identify an H3 action in Production Tasks now locate
-it within **H3 qualification**; supersession and accepted-provider recovery
-are in **Recovery and exceptions**. No change to commands, approvals, task
-states or authorization. See [AP2-UI-01](../AP2_UI_01_Production_Task_Workflow_Layout.md).
+This procedure supersedes earlier H3 navigation instructions.
+
+1. In Production Planning, review the current package and approve it. Under Production Tasks → Task workflow, compile tasks, refresh readiness and set priority. Approve the schedule and compile the approved queue. Select the current READY video task and choose **Open in Production Execution**. If the task is absent, check Scheduling. Never substitute another row.
+2. **Execution Preparation** shows the scheduled task, profile and provider. Select production and MiniMax H3 for Arrival. **Prepare Execution Package** prepares execution inputs for workflows requiring a compiled package. A single-span H3 review uses current governed authority directly.
+3. **Readiness & Preview** offers single-span H3 readiness and exact motion review without generation. Check the opening guide, reference order, prompt, frames and hardware. For governed multi-span work validate provider readiness after the required keyframes. Align H3 endpoint and output folder with the configured ComfyUI renderer. The input folder defaults to the sibling input directory unless VSCS_H3_COMFYUI_INPUT_DIR is configured.
+4. **Generate & Monitor** offers controlled execution for single-span H3 and automated orchestration for multiple spans. Review the exact task and evidence before separate one-use authorisation. Stop on a stale schedule, changed plan or existing claim. Never delete claims to retry.
+5. **Quality & Continuity** holds temporal QC, boundary and span review. **Recovery & Exceptions** holds corrective and trajectory reviews, multi-anchor attempts, retry controls and historical recovery. For legacy passed provider evidence, use **Open Provider Recovery…** from the matching planning task and confirm the task ID in Execution. Supersede obsolete tasks in Planning.
+6. Approve and select Generated Media separately. Reconcile task completion under Task workflow. In **Episode Assembly**, select the governed episode and choose **Episode / Video Shots Complete…** to qualify the shot set, timeline and final output.
+
+Arrival remains on hold pending local no-generation qualification. Verify the exact scheduled task, the approved opening and both required assets throughout frames 0–359 at 24 fps. Stop before GPU authorisation.
 
 ### AP2-MEDIA-01 — Governed Generated Media authority binding and task completion
 
@@ -3342,7 +3334,7 @@ After successful multi-anchor temporal QC, use **Generated Media** > **Submit fo
 
 ### AP2-EP-01 — Governed Episode completion, assembly and final output qualification
 
-Use **Production Tasks > Task workflow > Episode / Video Shots Complete…** for
+Use **Episode Assembly > Episode / Video Shots Complete…** for
 the selected Shot's governed Episode. This path starts with **Verify Episode
 Readiness (Read Only)**. It resolves all planned Shots (not the currently
 visible task table), verifies current completed tasks, authoritative selections,

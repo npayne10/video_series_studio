@@ -13,11 +13,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from vscs.application.production_execution import (
-    ProductionExecutionError,
-    ProviderExecutionReadiness,
-    ProviderExecutionReadinessState,
-)
 from vscs.application.production_tasks import (
     ProductionTask,
     ProductionTaskState,
@@ -25,6 +20,12 @@ from vscs.application.production_tasks import (
 )
 from vscs.domain.generated_media import GeneratedMediaKind
 from vscs.infrastructure.configuration.hardware_observation import observe_hardware
+
+from vscs.application.production_execution import (
+    ProductionExecutionError,
+    ProviderExecutionReadiness,
+    ProviderExecutionReadinessState,
+)
 
 from .h3_hardware import H3HardwareReadiness
 from .h3_live_acceptance_evidence import validate_h3_acceptance_output
@@ -214,6 +215,7 @@ class H3ControlledQualificationService:
         return task
 
     def _prepare(self, task_id: str) -> H3QualificationPreparation:
+        self.backend.require_scheduled_h3(task_id, "production")
         task = self._task(task_id)
         report = self.service.preflight(task_id)
         if report.span_count != 1 or report.task_id != task_id or report.shot_id != task.shot_id:
@@ -341,6 +343,7 @@ class H3ControlledQualificationService:
         # Shared claim prevents the legacy/normal execution route from duplicating
         # this attempt. It survives crashes and failures; never delete on error.
         phase("Persisting exclusive launch claim and authorized evidence")
+        self.backend.require_scheduled_h3(task.task_id, "production")
         claim = self._claim(task, readiness)
         root = self._execution_root(claim, fresh)
         root.mkdir(parents=True, exist_ok=False)

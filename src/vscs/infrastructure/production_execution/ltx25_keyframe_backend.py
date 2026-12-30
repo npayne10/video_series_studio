@@ -9,6 +9,33 @@ import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
+from vscs.application.production_package import ProductionPackageService
+from vscs.application.production_tasks import ProductionTask
+from vscs.application.provider_execution import DurableExecutionJob, ProviderExecutionOutput
+from vscs.application.rendering import RenderRequest
+from vscs.application.rendering.workflows import (
+    WorkflowCompatibilityValidator,
+    WorkflowManifest,
+    WorkflowRegistry,
+)
+from vscs.application.timed_asset_presence import (
+    TimedAssetPresenceError,
+    TimedAssetPresencePlan,
+)
+from vscs.domain.generated_media import (
+    GeneratedMedia,
+    GeneratedMediaKind,
+    GeneratedMediaProvenance,
+    GeneratedMediaScope,
+    GeneratedMediaState,
+)
+from vscs.infrastructure.generated_media import LocalGeneratedMediaFileStore
+from vscs.infrastructure.rendering import (
+    ComfyUIWorkflowCompiler,
+    ProductionPackageComfyUIAdapter,
+)
+
 from vscs.application.production_execution import (
     CompiledProductionPackage,
     GovernedClosingBoundaryFrame,
@@ -39,31 +66,6 @@ from vscs.application.production_execution import (
     normalize_execution_profile,
     provider_video_rebaseline_contract,
     resolve_provider_audio_policy,
-)
-from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
-from vscs.application.production_tasks import ProductionTask
-from vscs.application.provider_execution import DurableExecutionJob, ProviderExecutionOutput
-from vscs.application.rendering import RenderRequest
-from vscs.application.rendering.workflows import (
-    WorkflowCompatibilityValidator,
-    WorkflowManifest,
-    WorkflowRegistry,
-)
-from vscs.application.timed_asset_presence import (
-    TimedAssetPresenceError,
-    TimedAssetPresencePlan,
-)
-from vscs.domain.generated_media import (
-    GeneratedMedia,
-    GeneratedMediaKind,
-    GeneratedMediaProvenance,
-    GeneratedMediaScope,
-    GeneratedMediaState,
-)
-from vscs.infrastructure.generated_media import LocalGeneratedMediaFileStore
-from vscs.infrastructure.rendering import (
-    ComfyUIWorkflowCompiler,
-    ProductionPackageComfyUIAdapter,
 )
 
 from .automated_introduction_boundary import (
@@ -514,6 +516,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         endpoint: str,
         comfyui_output_directory: Path | None,
         managed_media_directory: str = "Media Output",
+        authority_packages: ProductionPackageService | None = None,
         lease_duration_seconds: float = 120.0,
     ) -> None:
         super().__init__(
@@ -523,12 +526,51 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             managed_media_directory=managed_media_directory,
             lease_duration_seconds=lease_duration_seconds,
         )
+        self.authority_packages = authority_packages
         self.package_compilation = CurrentAuthorityLTX25GovernedKeyframeCompilationService(
             self.project_directory
         )
         self.provider_policy_registry = default_provider_policy_profile_registry()
         self.provider_policy_selections = ProviderPolicySelectionStore(self.project_directory)
         self.provider_production_adoptions = ProviderProductionAdoptionStore(self.project_directory)
+
+    def require_scheduled_h3(self, task_id: str, profile: str) -> None:
+        if (
+            profile != "production"
+            or self.provider_policy_selections.selected_profile(task_id, profile).profile_id
+            != MINIMAX_H3_POLICY_PROFILE_ID
+        ):
+            raise ProductionExecutionError("Select MiniMax H3 in the production profile.")
+        if not any(candidate.task_id == task_id for candidate in self.candidates()):
+            raise ProductionExecutionError("Task is absent from the approved executable schedule.")
+
+    def scheduled_h3_service(
+        self, task_id: str, profile: str, *, spans: bool = False
+    ) -> MiniMaxH3AutomatedExecutionService:
+        self.require_scheduled_h3(task_id, profile)
+        output = self.comfyui_output_directory
+        configured = os.getenv("VSCS_H3_COMFYUI_OUTPUT_DIR", "").strip()
+        endpoint = os.getenv("VSCS_H3_COMFYUI_ENDPOINT", "").strip().rstrip("/")
+        if (
+            output is None
+            or (configured and Path(configured).resolve() != output.resolve())
+            or (endpoint and endpoint != self.endpoint.rstrip("/"))
+        ):
+            raise ProductionExecutionError(
+                "Align H3 endpoint and output folder with the configured ComfyUI renderer."
+            )
+        source = os.getenv("VSCS_H3_COMFYUI_INPUT_DIR", "").strip()
+        return MiniMaxH3AutomatedExecutionService(
+            self.project_directory,
+            endpoint=self.endpoint,
+            comfyui_input_directory=Path(source) if source else output.parent / "input",
+            comfyui_output_directory=output,
+            task_repository=self.tasks,
+            authority_packages=self.authority_packages,
+            package_compiler=self.package_compilation if spans else None,
+            policy_profile=self.provider_policy_selections.selected_profile(task_id, profile),
+            execution_profile=profile,
+        )
 
     def provider_policy_profiles(self) -> tuple[ProviderPolicyProfile, ...]:
         """Expose enabled governed video-provider profiles to the normal execution UI."""
@@ -655,33 +697,11 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 )
                 package_fingerprint = compiled.package_fingerprint
                 if provider_profile.profile_id == MINIMAX_H3_POLICY_PROFILE_ID:
-                    comfyui_output_directory = self.comfyui_output_directory
-                    if comfyui_output_directory is None:
-                        blockers.append(
-                            "Configure the ComfyUI output folder before H3 provider preflight."
-                        )
-                    else:
-                        comfyui_input_directory = (
-                            comfyui_output_directory.parent / "input"
-                        ).resolve(strict=False)
-                        if not comfyui_input_directory.is_dir():
-                            blockers.append(
-                                "MiniMax H3 requires the ComfyUI input folder beside the "
-                                f"configured output folder: {comfyui_input_directory}"
-                            )
-                        else:
-                            preflight = MiniMaxH3AutomatedExecutionService(
-                                self.project_directory,
-                                endpoint=self.endpoint,
-                                comfyui_input_directory=comfyui_input_directory,
-                                comfyui_output_directory=comfyui_output_directory,
-                                task_repository=self.tasks,
-                                package_compiler=self.package_compilation,
-                                policy_profile=provider_profile,
-                                execution_profile=normalized,
-                            ).preflight(task.task_id)
-                            provider_plan_id = preflight.plan_id
-                            provider_plan_fingerprint = preflight.plan_fingerprint
+                    preflight = self.scheduled_h3_service(
+                        task.task_id, normalized, spans=True
+                    ).preflight(task.task_id)
+                    provider_plan_id = preflight.plan_id
+                    provider_plan_fingerprint = preflight.plan_fingerprint
                 elif provider_profile.profile_id == LTX25_CANDIDATE_C_POLICY_PROFILE_ID:
                     ltx_plan = LTX25SpanProviderConditioningCompiler(
                         self.project_directory,
@@ -980,6 +1000,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         self,
         task_id: str,
         *,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
         profile: str,
     ) -> TimedSpanAcceptanceStatus:
         """Execute governed spans through the operator-selected provider policy profile."""
@@ -994,6 +1015,8 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             raise ProductionExecutionError(
                 "Provider-selectable production is not ready to execute: " + detail
             )
+        if authorized_readiness is not None and authorized_readiness != readiness:
+            raise ProductionExecutionError("Readiness changed after review. Validate again.")
         try:
             package = self.package_compilation.require_current(task, profile=normalized)
             assert package.path is not None
@@ -1028,30 +1051,29 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 ).run(package.path)
                 status = result.acceptance_status
             elif provider_profile.profile_id == MINIMAX_H3_POLICY_PROFILE_ID:
-                comfyui_output_directory = self.comfyui_output_directory
-                if comfyui_output_directory is None:
+                if readiness.span_count <= 1:
                     raise ProductionExecutionError(
-                        "Configure the ComfyUI output folder before H3 span orchestration."
+                        "Use Review Controlled H3 Execution for a single span."
                     )
-                comfyui_input_directory = (comfyui_output_directory.parent / "input").resolve(
-                    strict=False
-                )
-                if not comfyui_input_directory.is_dir():
-                    raise ProductionExecutionError(
-                        "MiniMax H3 requires the ComfyUI input folder beside the configured "
-                        f"output folder: {comfyui_input_directory}"
-                    )
+                if authorized_readiness is None:
+                    raise ProductionExecutionError("Explicit H3 authorization required.")
+                service = self.scheduled_h3_service(task.task_id, normalized, spans=True)
+                report = service.preflight(task.task_id)
+                if (
+                    report.plan_fingerprint != readiness.provider_plan_fingerprint
+                    or report.span_count != readiness.span_count
+                ):
+                    raise ProductionExecutionError("H3 plan changed after review.")
+                hardware = service.hardware_readiness()
+                self.require_scheduled_h3(task.task_id, normalized)
                 self._claim_h3_direct_execution(task, readiness)
-                h3_result = MiniMaxH3AutomatedExecutionService(
-                    self.project_directory,
-                    endpoint=self.endpoint,
-                    comfyui_input_directory=comfyui_input_directory,
-                    comfyui_output_directory=comfyui_output_directory,
-                    task_repository=self.tasks,
-                    package_compiler=self.package_compilation,
-                    policy_profile=provider_profile,
-                    execution_profile=normalized,
-                ).execute(task.task_id)
+                h3_result = service.execute(
+                    task.task_id,
+                    operator_authorized=True,
+                    expected_preflight_fingerprint=report.plan_fingerprint,
+                    expected_preflight=report,
+                    expected_hardware=hardware,
+                )
                 status = TimedSpanFunctionalAcceptanceService(self.project_directory).status(
                     package.path,
                     direct_approved_keyframes=True,

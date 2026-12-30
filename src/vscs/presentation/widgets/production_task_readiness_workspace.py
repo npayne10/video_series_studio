@@ -2,24 +2,19 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, cast
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QDialog,
     QGridLayout,
     QLabel,
     QMessageBox,
     QPushButton,
     QTabWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
-
 from vscs.application.generated_media import (
     GeneratedMediaPersistenceService,
     ProductionTaskCompletionReconciliationService,
@@ -36,10 +31,9 @@ from vscs.infrastructure.generated_media import (
     JsonGeneratedMediaSelectionRepository,
 )
 from vscs.infrastructure.production.task_repository import JsonProductionTaskRepository
+
 from vscs.infrastructure.production_execution import (
     AcceptedProviderProductionReconciliationService,
-    MiniMaxH3AutomatedExecutionError,
-    MiniMaxH3AutomatedExecutionService,
 )
 
 
@@ -83,7 +77,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "and production-authority fingerprint all pass Phase 20.13 reconciliation."
         )
         self.production_task_reconcile_accepted_provider_button = QPushButton(
-            "Reconcile Accepted Provider Production",
+            "Open Provider Recovery…",
             group,
         )
         self.production_task_reconcile_accepted_provider_button.setObjectName(
@@ -93,59 +87,10 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Backfill exact passed provider functional-acceptance evidence into Generated "
             "Media authority without rerendering or replacing an existing selection."
         )
-        self.h3_verify_readiness_button = QPushButton("Verify H3 Readiness (No Generation)", group)
-        self.h3_verify_readiness_button.setObjectName("h3_verify_readiness_button")
-        self.h3_verify_readiness_button.setToolTip(
-            "Read-only H3 preflight: reload persisted authority, verify current references "
-            "and provider policy, then query live hardware and dependencies. "
-            "Never submit a provider job or approve media."
-        )
-        self.h3_motion_review_button = QPushButton("Review H3 Motion (No Generation)", group)
-        self.h3_motion_review_button.setObjectName("h3_motion_review_button")
-        self.h3_motion_review_button.setEnabled(False)
-        self.h3_motion_review_button.setToolTip(
-            "Inspect exact compiled H3 conditioning, reference order, opening guide and workload. No generation."
-        )
-        self.h3_qualify_execution_button = QPushButton("Review Controlled H3 Execution…", group)
-        self.h3_qualify_execution_button.setObjectName("h3_qualify_execution_button")
-        self.h3_qualify_execution_button.setEnabled(False)
-        self.h3_corrective_execution_button = QPushButton("Review Corrective H3 Execution…", group)
-        self.h3_corrective_execution_button.setObjectName("h3_corrective_execution_button")
-        self.h3_corrective_execution_button.setEnabled(False)
-        self.h3_temporal_qc_button = QPushButton("Review H3 Temporal Visual QC…", group)
-        self.h3_temporal_qc_button.setObjectName("h3_temporal_qc_button")
-        self.h3_temporal_qc_button.setEnabled(False)
-        self.h3_trajectory_review_button = QPushButton(
-            "Review H3 Trajectory (No Generation)", group
-        )
-        self.h3_trajectory_review_button.setObjectName("h3_trajectory_review_button")
-        self.h3_trajectory_review_button.setEnabled(False)
-        self.h3_trajectory_review_button.setToolTip(
-            "Review chained timeline composition guides after both earlier candidates were rejected. No execution."
-        )
-        self.h3_multi_anchor_execution_button = QPushButton(
-            "Review Multi-Anchor H3 Execution…", group
-        )
-        self.h3_multi_anchor_execution_button.setObjectName("h3_multi_anchor_execution_button")
-        self.h3_multi_anchor_execution_button.setEnabled(False)
-        self.h3_multi_anchor_execution_button.setToolTip(
-            "Review accepted trajectory, distinct live payload and hardware; separate one-use authorization required."
-        )
-        self.h3_multi_anchor_qc_button = QPushButton("Review Multi-Anchor Temporal QC…", group)
-        self.h3_multi_anchor_qc_button.setObjectName("h3_multi_anchor_qc_button")
-        self.h3_multi_anchor_qc_button.setEnabled(False)
-        self.h3_multi_anchor_qc_button.setToolTip(
-            "Inspect the exact generated multi-anchor candidate; no generation or media approval."
-        )
+        self.open_execution_button = QPushButton("Open in Production Execution", group)
+        self.open_execution_button.setEnabled(False)
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
-        self.episode_shots_complete_button = QPushButton("Episode / Video Shots Complete…", group)
-        self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
-        self.episode_shots_complete_button.setToolTip(
-            "Open the independent Episode qualification: verify completed tasks and selected "
-            "media, review continuity, publish an immutable timeline, then separately "
-            "authorize CPU assembly and final QC. No GPU or media approval."
-        )
         self.production_task_supersede_button.setToolTip(
             "Select an obsolete ProductionTask row. VSCS will preserve it as durable provenance "
             "and supersede it only when a governed replacement compiled from current READY UPD "
@@ -221,47 +166,8 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             self.production_task_priority_apply_button,
         )
         action_row(workflow, 3, "Selected task", self.production_task_reconcile_completion_button)
-        action_row(workflow, 4, "Episode / video", self.episode_shots_complete_button)
+        action_row(workflow, 4, "Execution", self.open_execution_button)
         workflow.setRowStretch(5, 1)
-
-        h3 = action_page(
-            "production_task_h3_actions",
-            "H3 qualification",
-            "For a current READY video task only. Execution requires separate authorization; "
-            "record temporal QC after each candidate. Corrective and multi-anchor attempts require prior evidence.",
-        )
-        action_row(
-            h3,
-            1,
-            "Read-only preparation",
-            self.h3_verify_readiness_button,
-            self.h3_motion_review_button,
-        )
-        action_row(
-            h3,
-            2,
-            "Initial execution",
-            self.h3_qualify_execution_button,
-            self.h3_temporal_qc_button,
-        )
-        corrective_guidance = QLabel("After corrective execution, use the same temporal QC above.")
-        corrective_guidance.setWordWrap(True)
-        action_row(
-            h3,
-            3,
-            "Corrective execution",
-            self.h3_corrective_execution_button,
-            corrective_guidance,
-        )
-        action_row(h3, 4, "Multi-anchor preparation", self.h3_trajectory_review_button)
-        action_row(
-            h3,
-            5,
-            "Multi-anchor qualification",
-            self.h3_multi_anchor_execution_button,
-            self.h3_multi_anchor_qc_button,
-        )
-        h3.setRowStretch(6, 1)
 
         recovery = action_page(
             "production_task_recovery_actions",
@@ -288,33 +194,9 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_reconcile_completion_button.clicked.connect(
             self._production_task_reconcile_completion
         )
-        self.production_task_reconcile_accepted_provider_button.clicked.connect(
-            self._production_task_reconcile_accepted_provider
-        )
-        self.h3_verify_readiness_button.clicked.connect(self._verify_h3_operator_readiness)
-        self.h3_motion_review_button.clicked.connect(
-            lambda: self._verify_h3_operator_readiness(inspect_motion=True)
-        )
-        self.h3_qualify_execution_button.clicked.connect(self._open_h3_controlled_qualification)
-        self.h3_corrective_execution_button.clicked.connect(
-            lambda: self._open_h3_controlled_qualification(corrective=True)
-        )
-        self.h3_trajectory_review_button.clicked.connect(
-            lambda: self._open_h3_controlled_qualification(trajectory=True)
-        )
-        self.h3_multi_anchor_execution_button.clicked.connect(
-            lambda: self._open_h3_controlled_qualification(multi_anchor=True)
-        )
-        self.h3_multi_anchor_qc_button.clicked.connect(
-            lambda: self._open_h3_controlled_qualification(multi_anchor=True, temporal_qc=True)
-        )
-        self.h3_temporal_qc_button.clicked.connect(
-            lambda: self._open_h3_controlled_qualification(corrective=True, temporal_qc=True)
-        )
         self.production_task_supersede_button.clicked.connect(
             self._production_task_supersede_obsolete
         )
-        self.episode_shots_complete_button.clicked.connect(self._open_episode_shots_complete_dialog)
         self.production_task_priority_apply_button.clicked.connect(
             self._production_task_apply_priority
         )
@@ -327,15 +209,13 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_table.itemSelectionChanged.connect(
             self._refresh_production_task_supersession_eligibility
         )
-        self.production_task_table.itemSelectionChanged.connect(
-            self._refresh_h3_operator_readiness_eligibility
-        )
+        self.production_task_table.itemSelectionChanged.connect(self._refresh_execution_handoff)
         self.production_task_table.itemSelectionChanged.connect(
             self._refresh_production_task_priority_control
         )
         self._refresh_production_tasks()
 
-    def _open_episode_shots_complete_dialog(self: Any) -> None:
+    def _open_episode_shots_complete_dialog(self: Any, episode_id: str) -> None:
         from vscs.infrastructure.episode_output_qualification import (
             EpisodeOutputQualificationService,
         )
@@ -349,10 +229,9 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 self, "Episode / Video Shots Complete", "Open a VSCS project first."
             )
             return
-        episode_id = self.production_task_episode_id.text().strip()
         if not episode_id:
             QMessageBox.information(
-                self, "Episode / Video Shots Complete", "Select a governed Shot first."
+                self, "Episode / Video Shots Complete", "Select a governed Episode first."
             )
             return
         reviews = self.packages.planning.reviews
@@ -735,7 +614,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     def _refresh_production_task_priority_control(self: Any, *_args: Any) -> None:
@@ -813,7 +692,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_readiness_status.setText(message)
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     def _current_replacement_production_task(self: Any) -> ProductionTask | None:
@@ -925,19 +804,16 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Refresh Task Readiness before creating a new schedule revision."
         )
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
-    def _refresh_h3_operator_readiness_eligibility(self: Any) -> None:
-        button = getattr(self, "h3_verify_readiness_button", None)
+    def _refresh_execution_handoff(self: Any) -> None:
+        button = getattr(self, "open_execution_button", None)
         if button is None:
             return
         task = self._selected_persisted_production_task()
         blocker = self.production_scheduling.task_authority_blocker(task) if task else ""
-        button.setToolTip(
-            blocker
-            or "H3 preflight: verify current persisted authority and live inventory; no generation."
-        )
+        button.setToolTip(blocker or "Locate this task in the approved schedule. No generation.")
         button.setEnabled(
             bool(
                 task is not None
@@ -947,201 +823,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 and task.task_type.value == "video_generation"
                 and self.projects.project_directory is not None
             )
-        )
-
-        motion = getattr(self, "h3_motion_review_button", None)
-        if motion is not None:
-            motion.setEnabled(button.isEnabled())
-        qualify = getattr(self, "h3_qualify_execution_button", None)
-        if qualify is not None:
-            qualify.setEnabled(button.isEnabled())
-            qualify.setToolTip(
-                blocker
-                or "Review exact one-span H3 authority; separate one-use confirmation is required before any GPU submission."
-            )
-
-        for name in (
-            "h3_corrective_execution_button",
-            "h3_temporal_qc_button",
-            "h3_trajectory_review_button",
-            "h3_multi_anchor_execution_button",
-            "h3_multi_anchor_qc_button",
-        ):
-            control = getattr(self, name, None)
-            if control is not None:
-                control.setEnabled(button.isEnabled())
-
-    def _open_h3_controlled_qualification(
-        self: Any,
-        *,
-        corrective: bool = False,
-        temporal_qc: bool = False,
-        trajectory: bool = False,
-        multi_anchor: bool = False,
-    ) -> None:
-        from vscs.infrastructure.production_execution.h3_controlled_qualification import (
-            H3ControlledQualificationService,
-        )
-        from vscs.infrastructure.production_execution.h3_corrective_qualification import (
-            H3CorrectiveQualificationService,
-        )
-        from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
-            H3MultiAnchorQualificationService,
-        )
-        from vscs.infrastructure.production_execution.h3_trajectory_review import (
-            H3TrajectoryReviewService,
-        )
-        from vscs.infrastructure.production_execution.ltx25_keyframe_backend import (
-            LocalComfyUIProductionExecutionBackend,
-        )
-        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
-            H3ControlledQualificationDialog,
-        )
-        from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
-        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
-
-        task = self._selected_persisted_production_task()
-        if task is None or self.production_scheduling.task_authority_blocker(task):
-            self.production_task_readiness_status.setText("Select a current READY video task.")
-            return
-        endpoint = os.environ.get("VSCS_H3_COMFYUI_ENDPOINT", "").strip()
-        input_directory = os.environ.get("VSCS_H3_COMFYUI_INPUT_DIR", "").strip()
-        output_directory = os.environ.get("VSCS_H3_COMFYUI_OUTPUT_DIR", "").strip()
-        if not all((endpoint, input_directory, output_directory)):
-            self.production_task_readiness_status.setText(
-                "H3 qualification BLOCKED: configure the existing H3 endpoint, input and output directories."
-            )
-            return
-        try:
-            service = MiniMaxH3AutomatedExecutionService.from_project_services(
-                self.projects,
-                self.packages.planning,
-                endpoint=endpoint,
-                comfyui_input_directory=Path(input_directory),
-                comfyui_output_directory=Path(output_directory),
-            )
-            backend = LocalComfyUIProductionExecutionBackend(
-                service.project_directory,
-                endpoint=service.endpoint,
-                comfyui_output_directory=service.comfyui_output_directory,
-                managed_media_directory=self.projects.configuration.settings.workspace.media_output_directory,
-            )
-            if trajectory:
-                trajectory_service = H3TrajectoryReviewService(service, backend)
-                trajectory_proposal = trajectory_service.prepare(task.task_id)
-                trajectory_dialog = H3TrajectoryReviewDialog(
-                    trajectory_service, trajectory_proposal, self
-                )
-                trajectory_dialog.exec()
-                self.production_task_readiness_status.setText(trajectory_dialog.result_message)
-                return
-            qualification = (
-                H3MultiAnchorQualificationService(service, backend, task.task_id)
-                if multi_anchor
-                else H3CorrectiveQualificationService(service, backend)
-                if corrective or temporal_qc
-                else H3ControlledQualificationService(service, backend)
-            )
-            if temporal_qc:
-                assert isinstance(qualification, H3CorrectiveQualificationService)
-                qc = H3TemporalQCDialog(qualification, task.task_id, self)
-                qc.exec()
-                self.production_task_readiness_status.setText(qc.result_message)
-                return
-            prepared = qualification.prepare(task.task_id)
-        except (OSError, ValueError, RuntimeError) as exc:
-            self.production_task_readiness_status.setText(
-                f"H3 qualification review BLOCKED: {exc}. No provider job submitted."
-            )
-            return
-        dialog = H3ControlledQualificationDialog(qualification, prepared, self)
-        dialog.exec()
-        self.production_task_readiness_status.setText(dialog.result_message)
-
-    def _verify_h3_operator_readiness(self: Any, *, inspect_motion: bool = False) -> None:
-        """Operator-only read-only preflight. No execute() or provider submission."""
-        task = self._selected_persisted_production_task()
-        if task is None or task.task_type.value != "video_generation":
-            self.production_task_readiness_status.setText(
-                "Select a persisted VIDEO_GENERATION task to verify H3 readiness."
-            )
-            return
-        endpoint = os.environ.get("VSCS_H3_COMFYUI_ENDPOINT", "").strip()
-        input_directory = os.environ.get("VSCS_H3_COMFYUI_INPUT_DIR", "").strip()
-        output_directory = os.environ.get("VSCS_H3_COMFYUI_OUTPUT_DIR", "").strip()
-        if not all((endpoint, input_directory, output_directory)):
-            self.production_task_readiness_status.setText(
-                "H3 preflight BLOCKED: configure VSCS_H3_COMFYUI_ENDPOINT, "
-                "VSCS_H3_COMFYUI_INPUT_DIR and VSCS_H3_COMFYUI_OUTPUT_DIR. "
-                "No provider request was sent."
-            )
-            return
-        try:
-            planning = self.packages.planning
-            service = MiniMaxH3AutomatedExecutionService.from_project_services(
-                self.projects,
-                planning,
-                endpoint=endpoint,
-                comfyui_input_directory=Path(input_directory),
-                comfyui_output_directory=Path(output_directory),
-            )
-            preflight = service.preflight(task.task_id)
-        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
-            self.production_task_readiness_status.setText(
-                f"H3 preflight BLOCKED: {exc}. No provider request was sent."
-            )
-            return
-        if inspect_motion:
-            if not preflight.motion_review:
-                self.production_task_readiness_status.setText(
-                    "AP2-MOTION-01 applies only to a full-shot single-span governed push-in. "
-                    "No provider job submitted."
-                )
-                return
-            dialog = QDialog(self)
-            dialog.setWindowTitle("AP2-MOTION-01 — Governed H3 Motion Review (No Generation)")
-            dialog.resize(960, 720)
-            layout = QVBoxLayout(dialog)
-            details = QTextEdit(dialog)
-            details.setObjectName("h3_motion_review_details")
-            details.setReadOnly(True)
-            details.setPlainText(preflight.motion_review)
-            layout.addWidget(details)
-            close = QPushButton("Close (No Generation)", dialog)
-            close.clicked.connect(dialog.accept)
-            layout.addWidget(close)
-            dialog.exec()
-            self.production_task_readiness_status.setText(
-                "H3 governed motion conditioning displayed; no provider job submitted or visual approval recorded."
-            )
-            return
-        resolution = preflight.resolution
-        frame_pairs = ", ".join(
-            f"{governed}/{native}"
-            for governed, native in zip(
-                preflight.governed_frame_counts, preflight.native_frame_counts, strict=True
-            )
-        )
-        summary = (
-            f"H3 authority READY: {preflight.span_count} governed span(s); "
-            f"policy {preflight.provider_profile_id}. "
-            f"Expected native {resolution.native_width}x{resolution.native_height}; "
-            f"governed output {resolution.target_width}x{resolution.target_height}; "
-            f"fit {resolution.fit_width}x{resolution.target_height}, "
-            f"{resolution.pad_left}px side padding each. Native size unverified. "
-            f"Governed/native frames per span: {frame_pairs}. "
-        )
-        try:
-            hardware = service.hardware_readiness()
-        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
-            self.production_task_readiness_status.setText(
-                f"{summary}\nH3 hardware BLOCKED: {exc}. "
-                "No provider job submitted or media approved."
-            )
-            return
-        self.production_task_readiness_status.setText(
-            f"{summary}\n{hardware.label()} "
-            "Readiness only — no provider job submitted or media approved."
         )
 
     def readiness_refresh_tasks(self: Any) -> None:
@@ -1192,7 +873,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
 
     def readiness_compile_tasks(self: Any) -> None:
         original_compile_tasks(self)
@@ -1220,7 +901,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     workspace_type.__init__ = readiness_init
@@ -1261,10 +942,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
     workspace_type._production_task_supersede_obsolete = _production_task_supersede_obsolete
     workspace_type._refresh_production_tasks = readiness_refresh_tasks
     workspace_type._compile_production_tasks = readiness_compile_tasks
-    workspace_type._refresh_h3_operator_readiness_eligibility = (
-        _refresh_h3_operator_readiness_eligibility
-    )
-    workspace_type._open_h3_controlled_qualification = _open_h3_controlled_qualification
-    workspace_type._verify_h3_operator_readiness = _verify_h3_operator_readiness
+    workspace_type._refresh_execution_handoff = _refresh_execution_handoff
     workspace_type._production_task_refresh_readiness = _production_task_refresh_readiness
     workspace_type._production_task_readiness_workspace_installed = True

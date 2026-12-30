@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
 from vscs.application.episode_assembly_audio_readiness import inspect_assembly_audio
 from vscs.application.episode_assembly_boundaries import (
     boundary_pair,
@@ -141,6 +140,16 @@ class EpisodeAssemblyWorkspace(QWidget):
         self.resolve_button.setObjectName("episodeResolveShotSet")
         self.resolve_button.clicked.connect(self.resolve_coverage)
         episode_form.addRow(self.resolve_button)
+        self.episode_shots_complete_button = QPushButton(
+            "Episode / Video Shots Complete…", episode_group
+        )
+        self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
+        self.episode_shots_complete_button.setToolTip(
+            "Open the independent Episode qualification: verify completed tasks and selected "
+            "media, review continuity, publish an immutable timeline, then separately "
+            "authorize CPU assembly and final QC. No GPU or media approval."
+        )
+        episode_form.addRow(self.episode_shots_complete_button)
         coverage_layout.addWidget(episode_group)
         form_group = QGroupBox("Persisted Assembly Timeline Revision", self)
         form = QFormLayout(form_group)

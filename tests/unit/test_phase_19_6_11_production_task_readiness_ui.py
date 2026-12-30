@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QTextEdit
-
 from vscs.application.production_tasks import (
     ProductionAuthorityType,
     ProductionCapability,
@@ -331,8 +330,7 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
     assert workspace.production_task_table.item(0, 2).text() == "ready"
     assert workspace.production_task_table.item(0, 10).text() == "Obsolete"
     assert "Obsolete UPD authority" in workspace.production_task_readiness_status.text()
-    assert not workspace.h3_verify_readiness_button.isEnabled()
-    assert not workspace.h3_motion_review_button.isEnabled()
+    assert not workspace.open_execution_button.isEnabled()
 
     # A successful compile persists the replacement, retaining the old task until
     # the operator explicitly confirms supersession. A blocked compile does not
@@ -369,16 +367,11 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
             assert workspace.production_task_table.item(row, 10).text() == "Current"
             break
     qapp.processEvents()
-    assert workspace.h3_verify_readiness_button.isEnabled()
-    assert workspace.h3_motion_review_button.isEnabled()
+    assert workspace.open_execution_button.isEnabled()
+    workspace.open_execution_button.click()
+    assert window.production_execution_workspace._selected_task_id is None
     # The other H3 review controls use the same current/READY gate even
     # when their action tab was not active during the readiness refresh.
-    assert workspace.h3_qualify_execution_button.isEnabled()
-    assert workspace.h3_corrective_execution_button.isEnabled()
-    assert workspace.h3_temporal_qc_button.isEnabled()
-    assert workspace.h3_trajectory_review_button.isEnabled()
-    assert workspace.h3_multi_anchor_execution_button.isEnabled()
-    assert workspace.h3_multi_anchor_qc_button.isEnabled()
 
 
 def test_h3_motion_review_displays_exact_conditioning_without_live_call(
@@ -387,21 +380,14 @@ def test_h3_motion_review_displays_exact_conditioning_without_live_call(
     application_context: ApplicationContext,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from vscs.infrastructure.production_execution import MiniMaxH3AutomatedExecutionService
 
     projects = application_context.services.require(ProjectService)
     projects.create(tmp_path / "Project", name="Project")
     window = application_context.create_main_window()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
-    workspace = window.production_package_workspace
+    workspace = window.production_execution_workspace
     task = replace(_task(), state=ProductionTaskState.READY)
-    workspace._selected_persisted_production_task = lambda: task
-    for name, value in (
-        ("VSCS_H3_COMFYUI_ENDPOINT", "http://127.0.0.1:8188"),
-        ("VSCS_H3_COMFYUI_INPUT_DIR", str(tmp_path)),
-        ("VSCS_H3_COMFYUI_OUTPUT_DIR", str(tmp_path)),
-    ):
-        monkeypatch.setenv(name, value)
+    workspace._selected_task_id = task.task_id
     calls = []
     exact = "EXACT COMFYUI TEXT INPUT (node 138)\n<Picture 1> literal prompt"
 
@@ -413,10 +399,11 @@ def test_h3_motion_review_displays_exact_conditioning_without_live_call(
         pytest.fail("Review must not perform live hardware probing or execute a provider job")
 
     monkeypatch.setattr(
-        MiniMaxH3AutomatedExecutionService,
-        "from_project_services",
-        lambda *args, **kwargs: SimpleNamespace(
-            preflight=preflight, hardware_readiness=forbidden, execute=forbidden
+        workspace,
+        "_scheduled_h3",
+        lambda: (
+            SimpleNamespace(preflight=preflight, hardware_readiness=forbidden, execute=forbidden),
+            None,
         ),
     )
 
@@ -430,7 +417,7 @@ def test_h3_motion_review_displays_exact_conditioning_without_live_call(
     monkeypatch.setattr(QDialog, "exec", inspect)
     workspace._verify_h3_operator_readiness(inspect_motion=True)
     assert calls == [task.task_id]
-    assert "no provider job submitted" in workspace.production_task_readiness_status.text()
+    assert "no provider job submitted" in workspace.summary.text()
 
 
 def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
@@ -468,20 +455,7 @@ def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
                 workspace.production_task_priority_combo,
                 workspace.production_task_priority_apply_button,
                 workspace.production_task_reconcile_completion_button,
-                workspace.episode_shots_complete_button,
-            ),
-        ),
-        (
-            "H3 qualification",
-            (
-                workspace.h3_verify_readiness_button,
-                workspace.h3_motion_review_button,
-                workspace.h3_qualify_execution_button,
-                workspace.h3_temporal_qc_button,
-                workspace.h3_corrective_execution_button,
-                workspace.h3_trajectory_review_button,
-                workspace.h3_multi_anchor_execution_button,
-                workspace.h3_multi_anchor_qc_button,
+                workspace.open_execution_button,
             ),
         ),
         (
@@ -518,5 +492,4 @@ def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
     assert not workspace.production_task_priority_apply_button.isEnabled()
     assert not any(control.isEnabled() for control in groups[1][1])
     assert not any(control.isEnabled() for control in groups[2][1])
-    tabs.setCurrentIndex(0)
     assert workspace.production_task_reconcile_completion_button.isVisibleTo(tabs)

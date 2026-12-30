@@ -70,9 +70,6 @@ from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionCompilerService,
 )
 from vscs.presentation.dialogs.guided_first_scene_editor_dialog import GuidedFirstSceneEditorDialog
-from vscs.presentation.widgets import episode_planner as episode_planner_module
-from vscs.presentation.widgets import production_planning_workspace as planning_workspace_module
-from vscs.presentation.widgets import story_browser as story_browser_module
 from vscs.presentation.widgets.asset_resolver_integration import install_asset_resolver_navigation
 from vscs.presentation.widgets.automation_story_workspace import AutomationStoryWorkspaceWidget
 from vscs.presentation.widgets.camera_planner_integration import install_camera_planner_navigation
@@ -94,9 +91,6 @@ from vscs.presentation.widgets.production_scheduling_workspace import (
 from vscs.presentation.widgets.production_task_compiler_workspace import (
     install_production_task_compiler_workspace,
 )
-from vscs.presentation.widgets.production_task_readiness_workspace import (
-    install_production_task_readiness_workspace,
-)
 from vscs.presentation.widgets.story_hierarchical_navigation import (
     install_story_hierarchical_navigation,
 )
@@ -105,6 +99,13 @@ from vscs.presentation.widgets.timed_asset_presence_workspace import (
 )
 from vscs.presentation.widgets.universal_production_description_compiler_workspace import (
     UniversalProductionDescriptionCompilerWorkspace,
+)
+
+from vscs.presentation.widgets import episode_planner as episode_planner_module
+from vscs.presentation.widgets import production_planning_workspace as planning_workspace_module
+from vscs.presentation.widgets import story_browser as story_browser_module
+from vscs.presentation.widgets.production_task_readiness_workspace import (
+    install_production_task_readiness_workspace,
 )
 from vscs.presentation.windows.main_window import MainWindow
 
@@ -325,6 +326,45 @@ def install_story_browser() -> None:
         window.content_stack.removeWidget(production_placeholder)
         production_placeholder.deleteLater()
         window.content_stack.insertWidget(6, window.production_package_workspace)
+        planning = window.production_package_workspace
+        execution = window.production_execution_workspace
+        assembly = window.episode_assembly_workspace
+        assembly.episode_shots_complete_button.clicked.connect(
+            lambda: planning._open_episode_shots_complete_dialog(
+                assembly.episode_selector.currentData()
+            )
+        )
+
+        def handoff(*, recovery: bool = False) -> None:
+            task = planning._selected_persisted_production_task()
+            if task is None:
+                return
+            if not recovery and planning.production_scheduling.task_authority_blocker(task):
+                planning._refresh_execution_handoff()
+                return
+            window._select_navigation_item(window.content_stack.indexOf(execution))
+            execution.select_task(task.task_id, recovery=recovery)
+
+        def recover() -> None:
+            task = planning._selected_persisted_production_task()
+            if (
+                task is None
+                or task.task_id != execution.recovery_task_id
+                or planning.projects.project_directory != execution.recovery_project
+            ):
+                execution.summary.setText(
+                    "Reopen Provider Recovery from the matching planning task."
+                )
+                return
+            planning._production_task_reconcile_accepted_provider()
+
+        def open_recovery() -> None:
+            handoff(recovery=True)
+            execution.recovery_project = planning.projects.project_directory
+
+        planning.open_execution_button.clicked.connect(handoff)
+        planning.production_task_reconcile_accepted_provider_button.clicked.connect(open_recovery)
+        execution.recover_provider_button.clicked.connect(recover)
         install_story_hierarchical_navigation(window)
 
     def update_status(window: Any, section: str) -> None:

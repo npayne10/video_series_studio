@@ -9,17 +9,14 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-
 from tests.test_h3_isolated_live_generation_acceptance import _report
 from tests.test_monolithic_h3_output_governance import _backend, _task
-from vscs.application.production_execution import ProductionExecutionError
 from vscs.application.production_tasks import ProductionTaskState, ProductionTaskType
 from vscs.domain.generated_media import GeneratedMediaState
 from vscs.infrastructure.configuration.hardware_observation import (
     HardwareObservation,
     parse_comfy_runtime,
 )
-from vscs.infrastructure.production_execution import h3_controlled_qualification as qualification
 from vscs.infrastructure.production_execution.h3_hardware import H3HardwareReadiness
 from vscs.infrastructure.production_execution.minimax_h3_comfyui_provider import (
     LiveMiniMaxH3ComfyUISpanProvider,
@@ -27,6 +24,9 @@ from vscs.infrastructure.production_execution.minimax_h3_comfyui_provider import
 from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
     H3ControlledQualificationDialog,
 )
+
+from vscs.application.production_execution import ProductionExecutionError
+from vscs.infrastructure.production_execution import h3_controlled_qualification as qualification
 
 
 @pytest.fixture
@@ -65,6 +65,7 @@ def scope(tmp_path, monkeypatch):
     provider = LiveMiniMaxH3ComfyUISpanProvider(
         tmp_path, endpoint=endpoint, comfyui_input_directory=source, comfyui_output_directory=output
     )
+    backend.require_scheduled_h3 = lambda *_: None
     backend.endpoint = endpoint
     backend.comfyui_output_directory = output
     backend.tasks = SimpleNamespace(get=lambda task_id: task if task_id == task.task_id else None)
@@ -317,10 +318,11 @@ def test_ap2_progress_dialog_updates_without_fake_percentage(scope, qtbot, monke
 
 @pytest.fixture
 def corrective_scope(scope, monkeypatch):
-    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
     from vscs.infrastructure.production_execution.provider_production_adoption_store import (
         ProviderProductionAdoptionStore,
     )
+
+    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
 
     first, state, task, _ = scope
     first.backend.provider_production_adoptions = ProviderProductionAdoptionStore(
@@ -472,13 +474,14 @@ def test_trajectory_review_requires_both_rejected_candidates_and_preserves_claim
     scope, monkeypatch
 ):
     from tests.unit.test_ap2_motion03_h3_trajectory import make_trajectory
-    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
     from vscs.infrastructure.production_execution.h3_trajectory_review import (
         H3TrajectoryReviewService,
     )
     from vscs.infrastructure.production_execution.provider_production_adoption_store import (
         ProviderProductionAdoptionStore,
     )
+
+    from vscs.infrastructure.production_execution import h3_corrective_qualification as correction
 
     first, state, task, _ = scope
     root = first.service.project_directory / "trajectory-fixture"
@@ -571,15 +574,6 @@ def test_multi_anchor_third_attempt_with_real_orchestration_and_fake_provider(
     """
     from tests.unit.test_ap2_motion03_h3_trajectory import make_trajectory
     from tests.unit.test_ap2_motion04_h3_multi_anchor import PrefixTransport
-    from vscs.infrastructure.production_execution import (
-        h3_corrective_qualification as correction,
-    )
-    from vscs.infrastructure.production_execution import (
-        minimax_h3_automated_execution as automated,
-    )
-    from vscs.infrastructure.production_execution import (
-        minimax_h3_span_orchestration as orchestration,
-    )
     from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
         H3MultiAnchorQualificationService,
     )
@@ -594,6 +588,16 @@ def test_multi_anchor_third_attempt_with_real_orchestration_and_fake_provider(
         ProviderProductionAdoptionStore,
     )
     from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
+
+    from vscs.infrastructure.production_execution import (
+        h3_corrective_qualification as correction,
+    )
+    from vscs.infrastructure.production_execution import (
+        minimax_h3_automated_execution as automated,
+    )
+    from vscs.infrastructure.production_execution import (
+        minimax_h3_span_orchestration as orchestration,
+    )
 
     first, state, task, _ = scope
     project = first.service.project_directory
@@ -829,3 +833,17 @@ def test_multi_anchor_third_attempt_with_real_orchestration_and_fake_provider(
         )
     else:
         assert media.state is GeneratedMediaState.REJECTED
+
+
+def test_schedule_withdrawal_blocks_claim(scope):
+    service, state, task, _ = scope
+    prepared = service.prepare(task.task_id)
+
+    def withdrawn(*args):
+        raise ProductionExecutionError("schedule withdrawn")
+
+    service.backend.require_scheduled_h3 = withdrawn
+    with pytest.raises(ProductionExecutionError, match="schedule withdrawn"):
+        service.execute(prepared, prepared.phrase)
+    assert not state.calls
+    assert not service.backend._h3_claim_path(task.task_id, "production").exists()

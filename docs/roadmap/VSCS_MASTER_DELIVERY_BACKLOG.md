@@ -650,3 +650,6 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 **Xorix checkpoint (2026-12-26).** The operator confirmed reviewed decisions and a successful save of CAP-PLN-002 source v2.0 to the existing Draft v1.0. Review02 showed geography, atmosphere and illumination populated. The save grants no production approval. Offline knowledge review, saved profile readback and refreshed readiness remain unverified.
 
 **2026-12-26 follow-up.** The operator confirmed Xorix persistence and a refresh showing two canonical-ready identities, three requiring authority review and one local decision. The Zagkron proposal shows nine facts, two capabilities and ten constraints. Its generic summaries repeat reviewed attributes. Approval and persistence of the Zagkron proposal remain unconfirmed.
+
+
+ - [ ] **AP3-AUTO-18 — Unified Production Execution and Workflow Consolidation** (2026-12-30). Immediate production blocker. Verify planning handoff, scheduled H3 readiness, controlled launch safeguards, recovery and Episode Assembly in CI and local UI before Arrival generation.

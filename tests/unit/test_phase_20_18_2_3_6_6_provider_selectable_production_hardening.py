@@ -6,6 +6,14 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from vscs.application.production_tasks import (
+    ProductionAuthorityType,
+    ProductionCapability,
+    ProductionTask,
+    ProductionTaskAuthority,
+    ProductionTaskState,
+    ProductionTaskType,
+)
 
 import vscs.infrastructure.production_execution.ltx25_keyframe_backend as backend_module
 from vscs.application.production_execution import (
@@ -14,14 +22,6 @@ from vscs.application.production_execution import (
     ProviderExecutionReadinessState,
     TimedSpanAcceptanceState,
     TimedSpanAcceptanceStatus,
-)
-from vscs.application.production_tasks import (
-    ProductionAuthorityType,
-    ProductionCapability,
-    ProductionTask,
-    ProductionTaskAuthority,
-    ProductionTaskState,
-    ProductionTaskType,
 )
 from vscs.infrastructure.production_execution import (
     MINIMAX_H3_POLICY_PROFILE_ID,
@@ -84,11 +84,18 @@ class _H3Execution:
     def preflight(self, task_id: str):
         assert task_id == "PT-FIRST-REAL-SHOT-001"
         return SimpleNamespace(
+            span_count=2,
             plan_id="H3SPANPLAN-FIRST-REAL-SHOT",
             plan_fingerprint="a" * 64,
         )
 
-    def execute(self, task_id: str):
+    def hardware_readiness(self):
+        return "verified"
+
+    def execute(self, task_id: str, **kwargs):
+        assert kwargs["operator_authorized"] is True
+        assert kwargs["expected_hardware"] == "verified"
+        assert kwargs["expected_preflight_fingerprint"] == "a" * 64
         assert task_id == "PT-FIRST-REAL-SHOT-001"
         type(self).executed = True
         return SimpleNamespace(final_path="assembled.mp4")
@@ -212,6 +219,7 @@ def _backend(tmp_path: Path, monkeypatch):
     )
     task = _task()
     backend.tasks.save(task)
+    backend.candidates = lambda: (task,)
     backend.package_compilation = _PackageCompilation(package_path)  # type: ignore[assignment]
     backend.provider_policy_selections.select(
         task.task_id,
@@ -288,6 +296,9 @@ def test_h3_normal_production_records_generated_and_accepted_adoption(
 
     generated = backend.run_automated_timed_span_orchestration_for_profile(
         task.task_id,
+        authorized_readiness=backend.provider_execution_readiness_for_profile(
+            task.task_id, profile="production"
+        ),
         profile="production",
     )
 

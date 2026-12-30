@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QApplication
-
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
 from vscs.presentation.runtime_ui_inventory import (
     collect_runtime_ui_inventory,
@@ -70,13 +69,17 @@ def test_inventory_includes_dynamic_story_and_planning_workspaces(
             for tabs in packages["tabs"]
             for page in tabs["pages"]
         )
+        execution = controls[by_name["Production Execution"]["index"]]
+        assert not any(
+            button["object_name"] == "h3_verify_readiness_button" for button in packages["buttons"]
+        )
         h3 = next(
             button
-            for button in packages["buttons"]
+            for button in execution["buttons"]
             if button["object_name"] == "h3_verify_readiness_button"
         )
-        assert "H3 qualification" in h3["tab_path"]
-        assert "Production Tasks" in h3["tab_path"]
+        assert any("Readiness" in title for title in h3["tab_path"])
+        assert "Production Tasks" not in h3["tab_path"]
         assembly = controls[by_name["Episode Assembly"]["index"]]
         obsolete = next(
             button

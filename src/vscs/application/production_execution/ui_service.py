@@ -206,6 +206,7 @@ class _RunAutomatedTimedSpanOrchestrationForProfile(Protocol):
         task_id: str,
         *,
         profile: str,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
     ) -> TimedSpanAcceptanceStatus: ...
 
 
@@ -583,6 +584,7 @@ class ProductionExecutionUiService:
         task_id: str,
         *,
         profile: str | None = None,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
     ) -> TimedSpanAcceptanceStatus:
         normalized = self._task_id(task_id, "running automated timed-span orchestration")
         execution_profile = self._resolve_profile(normalized, profile)
@@ -594,6 +596,10 @@ class ProductionExecutionUiService:
         if operation is None:
             raise ProductionExecutionError(
                 "This execution backend does not support automated timed-span orchestration."
+            )
+        if authorized_readiness is not None:
+            return cast(_RunAutomatedTimedSpanOrchestrationForProfile, operation)(
+                normalized, profile=execution_profile, authorized_readiness=authorized_readiness
             )
         return cast(_RunAutomatedTimedSpanOrchestrationForProfile, operation)(
             normalized,

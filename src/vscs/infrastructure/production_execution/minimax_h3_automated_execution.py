@@ -101,7 +101,9 @@ def _motion_review_text(
     plan: MiniMaxH3SpanExecutionPlan,
     jobs: list[MiniMaxH3ComfyUICompiledJob],
 ) -> str:
-    if len(plan.spans) == 1 and MOTION_RULE in plan.spans[0].prompt_validated_rules:
+    if len(plan.spans) == 1 and (
+        MOTION_RULE in plan.spans[0].prompt_validated_rules or (jobs and "138" in jobs[0].workflow)
+    ):
         resolution = plan.spans[0].resolution
         execution, job = plan.spans[0], jobs[0]
         node = job.workflow.get("138")
@@ -123,7 +125,7 @@ def _motion_review_text(
             for slot in execution.reference_slots
         )
         return (
-            f"AP2-MOTION-01 — compiled conditioning, NOT visual qualification\n"
+            f"H3 — compiled conditioning, NOT visual qualification\n"
             f"Task: {compiled.task_id} | Shot: {compiled.shot_id}\n"
             f"Plan: {plan.fingerprint}\nWorkflow: {job.workflow_fingerprint}\n"
             f"Prompt: {execution.prompt_fingerprint}\n"
