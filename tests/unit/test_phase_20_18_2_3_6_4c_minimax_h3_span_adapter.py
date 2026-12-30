@@ -1443,7 +1443,10 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
 
 
 @pytest.mark.parametrize(("side", "aft"), [("right", "left"), ("left", "right")])
-def test_h3_governed_tracking_fidelity(tmp_path: Path, side: str, aft: str) -> None:
+@pytest.mark.parametrize("asset_format", ["named", "production", "prefixed"])
+def test_h3_governed_tracking_fidelity(
+    tmp_path: Path, side: str, aft: str, asset_format: str
+) -> None:
     from vscs.application.production_execution.provider_prompt_validation import (
         ProviderPromptValidationError,
     )
@@ -1465,17 +1468,35 @@ def test_h3_governed_tracking_fidelity(tmp_path: Path, side: str, aft: str) -> N
         "screen_direction": f"{aft}_to_{side}",
         "shot_size": "wide",
         "angle": "eye_level",
-        "camera_constraints": ["No close-up characters.", "One continuous 15-second shot."],
+        "camera_constraints": [
+            "No close-up characters, weapons fire, generated text, or title cards.",
+            "One continuous 15-second shot.",
+        ],
         "continuity_notes": "Maintain the approach.",
         "focal_length_mm": 50,
     }
+    assets = [
+        {"category": "ship", "asset_id": "S1", "name": "Aurora"},
+        {"category": "planet", "asset_id": "P1", "name": "Haven"},
+    ]
+    if asset_format != "named":
+        for asset in assets:
+            name = asset.pop("name")
+            if asset_format == "prefixed" and asset["category"] == "ship":
+                name = "ISS " + name
+            asset["requirement"] = (
+                f"{name} is required by the governed Shot/Scene contract and must remain canonically identifiable where visible."
+            )
     authority = {
-        "assets": [
-            {"category": "ship", "name": "Aurora", "asset_id": "S1"},
-            {"category": "planet", "name": "Haven", "asset_id": "P1"},
-        ],
+        "assets": assets,
         "camera": camera,
-        "shot": {"required_action": "Aurora advances."},
+        "shot": {
+            "required_action": "Aurora advances.",
+            "shot_constraints": [
+                "One continuous shot.",
+                "No close-up characters, weapons fire, generated text or title cards.",
+            ],
+        },
         "action_performance": {
             "opening_state": "Aurora is already approaching Haven.",
             "temporal_narrative": "Aurora advances.",
@@ -1517,6 +1538,7 @@ def test_h3_governed_tracking_fidelity(tmp_path: Path, side: str, aft: str) -> N
     assert contract == compile_h3_motion_contract(compiled, gov, slots)
     text = " ".join((contract.positive_prompt, contract.motion_prompt, contract.negative_prompt))
     for instruction in (
+        "One continuous",
         "15-second tracking shot",
         f"{aft} to {side}",
         f"bow pointing screen {side}",
@@ -1549,6 +1571,15 @@ def test_h3_governed_tracking_fidelity(tmp_path: Path, side: str, aft: str) -> N
         ).validated_rules
 
     assert TRACK_RULE in validate_tracking(False)
+    unresolved = [
+        {"category": "ship", "asset_id": "S1", "requirement": "Unrelated is required."},
+        assets[1],
+    ]
+    with pytest.raises(ValueError, match="unresolved orbital heading"):
+        compile_h3_motion_contract(
+            replace(compiled, production_authority={**authority, "assets": unresolved}), gov, slots
+        )
+    assert compiled.production_authority == authority
     with pytest.raises(ProviderPromptValidationError):
         validate_tracking(True)
     for change, message in [

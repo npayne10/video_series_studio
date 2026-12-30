@@ -378,3 +378,5 @@ After **Approve Schedule** and **Compile Approved Queue**, select a current queu
 ## AP3-AUTO-21 — Arrival motion acceptance
 
 For EP-001-SCN-001-SHT-001 inspect the H3-010 review without launching a job. Compare frame zero to the approved refined guide. Verify Picture 1 is Xorix and Picture 2 is ISG Mauritania. Expect one continuous 15-second track, 360 editorial frames at 24 fps, left-to-right approach, bow right and stern and rear engines left. Keep distant Xorix on the right, retain the 50 mm ship-relative view and hold the composition in the final moments. Reject reversed markings, unintended reframing and duplicated action instructions. These checks concern the prompt. Actual adherence awaits controlled generation and visual review.
+
+**Windows follow-up.** The first H3-010 review retained direction but omitted the bow and engine sides. The corrected compiler reads production-format asset requirements. Repeat readiness and motion review on the same approved guide and verify the bow points right toward Xorix with the stern and rear engines left. Visual qualification remains pending.

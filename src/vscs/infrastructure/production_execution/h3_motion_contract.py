@@ -36,11 +36,11 @@ def _constraints(value: object) -> tuple[str, ...]:
     return ()
 
 
-def _sentences(*values: str, exclude: str = "") -> str:
+def _sentences(*values: str, exclude: str = "", tracking: bool = False) -> str:
     """Keep reviewed language; deduplicate whole sentences, not arbitrary fragments."""
     result: list[str] = []
     seen = {
-        sentence.casefold().rstrip(".!?")
+        _tracking_key(sentence) if tracking else sentence.casefold().rstrip(".!?")
         for sentence in re.split(r"(?<=[.!?])\s+", _text(exclude))
         if sentence
     }
@@ -48,11 +48,48 @@ def _sentences(*values: str, exclude: str = "") -> str:
         for sentence in re.split(r"(?<=[.!?])\s+", _text(value)):
             if not sentence:
                 continue
-            key = sentence.casefold().rstrip(".!?")
+            key = _tracking_key(sentence) if tracking else sentence.casefold().rstrip(".!?")
             if key not in seen:
                 seen.add(key)
                 result.append(sentence if sentence.endswith((".", "!", "?")) else sentence + ".")
     return " ".join(result)
+
+
+def _tracking_asset(asset: dict[str, Any], opening: str, composition: str) -> dict[str, Any]:
+    """Read the same governed requirement prefix used by span identity resolution."""
+    name = _text(asset.get("name"))
+    if not name:
+        match = re.match(r"^(.+?)\s+is\s+required\b", _text(asset.get("requirement")), re.I)
+        if match:
+            name = match[1]
+    # Accept a vessel's short form only when both reviewed fields corroborate it.
+    if asset.get("category") == "ship" and (parts := re.fullmatch(r"[A-Z]{2,6} (.+)", name)):
+        short = parts[1]
+        if (
+            not re.search(rf"\b{re.escape(name)}\b", opening, re.I)
+            and re.search(rf"\b{re.escape(short)}\b", opening, re.I)
+            and re.search(rf"\b{re.escape(short)}\b", composition, re.I)
+        ):
+            name = short
+    return {**asset, "name": name}
+
+
+def _tracking_key(sentence: str) -> str:
+    """Collapse equivalent boilerplate without discarding distinct qualifiers."""
+    key = sentence.casefold().rstrip(".!?")
+    if re.fullmatch(
+        r"one continuous(?: \d+(?:\.\d+)?[ -]second)?(?: tracking)? shot(?: from the approved frame-0 guide)?",
+        key,
+    ):
+        return "one continuous shot"
+    if key.startswith("no close-up characters, weapons fire, generated text"):
+        return key.replace(", or title cards", " or title cards")
+    if key in {
+        "do not invent ship specifications or unsupported canon details",
+        "do not introduce unsupported ship specifications or other canon details",
+    }:
+        return "no unsupported ship specifications or canon details"
+    return key
 
 
 def _tracking_guidance(
@@ -101,20 +138,34 @@ def _tracking_guidance(
     assets = [asset for asset in (production.get("assets") or ()) if isinstance(asset, dict)]
     orbital: list[str] = []
     if {"ship", "planet"} <= {asset.get("category") for asset in assets}:
+        composition = _text(camera.get("composition"))
+        resolved = [_tracking_asset(asset, opening, composition) for asset in assets]
         orbital = orbital_layout(
             {
-                "opening_assets": assets,
+                "opening_assets": resolved,
                 "opening_state": opening,
                 "constraints": evidence,
                 "environment": production.get("environment"),
             },
             camera,
         )
+        if (
+            len(orbital) == 1
+            and re.search(r"\bapproach(?:ing|es)\b", opening, re.I)
+            and re.search(r"\bahead\b", composition, re.I)
+        ):
+            raise ProviderPromptPolicyError(
+                "H3-010 unresolved orbital heading. Check the governed ship and planet requirements, "
+                "opening approach and destination side before generation."
+            )
     return (
         f"One continuous {seconds:g}-second tracking shot from the approved frame-0 guide. "
         "Preserve its opening orientation, spatial relationships and direction of travel. "
         "Never mirror the guide or reverse markings.",
-        *orbital,
+        *(orbital[1:] if orbital else ()),
+        "Preserve hull proportions and orbital attitude. Never invent hull lettering."
+        if orbital
+        else "",
     )
 
 
@@ -255,6 +306,7 @@ def compile_h3_motion_contract(
         *_constraints(shot.get("shot_constraints")),
         *_constraints(lighting.get("lighting_constraints")),
         *_constraints(environment.get("environment_constraints")),
+        tracking=tracking,
     )
     motion = _sentences(
         movement_notes,
@@ -267,9 +319,10 @@ def compile_h3_motion_contract(
         else "Keep one uninterrupted trajectory, with no cuts, alternate views, abrupt reframing or orbit. "
         "Maintain the approved visual identity, lighting and environment from opening to closing.",
         exclude=positive,
+        tracking=tracking,
     )
     already_conditioned = {
-        sentence.casefold().rstrip(".!?")
+        _tracking_key(sentence) if tracking else sentence.casefold().rstrip(".!?")
         for sentence in re.split(r"(?<=[.!?])\s+", positive + " " + motion)
     }
     negative = "; ".join(
@@ -288,7 +341,9 @@ def compile_h3_motion_contract(
                 "geometry deformation",
                 "flicker",
             )
-            if part.strip() and part.strip().casefold().rstrip(".!?") not in already_conditioned
+            if part.strip()
+            and (_tracking_key(part.strip()) if tracking else part.strip().casefold().rstrip(".!?"))
+            not in already_conditioned
         )
     )
     # A bounded, verifiable contract is preferable to truncation. This is an

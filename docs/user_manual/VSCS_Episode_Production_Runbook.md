@@ -436,3 +436,5 @@ After **Approve Schedule** and **Compile Approved Queue**, select a current queu
 2. Review H3 motion. For a single full-shot track with all assets active, expect H3-010. Compare the guide checksum and picture order against the approved plan. Inspect node 138 for editorial seconds, direction, tracking notes, physical orientation and the approved ending. Check that no action sentence repeats.
 3. If the instructions conflict or a required detail is missing, stop before launch and review Camera and Action & Performance. Revalidate changed planning inputs and downstream approvals. Leave multi-span introductions scoped to their own spans.
 4. Record the prompt fingerprint. Close the review without generation. Obtain separate authorisation before a live attempt.
+
+**Orbital tracking check.** If H3 reports an unresolved orbital heading, inspect the ship and planet requirements, named opening approach and destination side in Camera. Never edit the compiled workflow to bypass this check. Verify explicit bow and stern sides in node 138 before launch.
