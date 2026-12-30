@@ -429,3 +429,10 @@ Check the capability menu and state before choosing **Register / Update Resource
 **Create Schedule Revision** refreshes task readiness before scheduling. Review assignments, priorities and deferrals. Confirm or correct the reviewer suggestion from the session or task approver. Edit the factual notes as necessary. Each revision gets a fresh draft. Add a reason when rejecting. Approval, queue compilation and lease recovery are separate operator actions.
 
 After **Approve Schedule** and **Compile Approved Queue**, select a current queue row and choose **Open in Production Execution**. Validate the exact task, profile, references and hardware before any separately authorised run.
+
+## AP3-AUTO-21 — H3 tracking preflight
+
+1. Select the approved queued shot, MiniMax H3 and production. Verify H3 readiness without generation.
+2. Review H3 motion. For a single full-shot track with all assets active, expect H3-010. Compare the guide checksum and picture order against the approved plan. Inspect node 138 for editorial seconds, direction, tracking notes, physical orientation and the approved ending. Check that no action sentence repeats.
+3. If the instructions conflict or a required detail is missing, stop before launch and review Camera and Action & Performance. Revalidate changed planning inputs and downstream approvals. Leave multi-span introductions scoped to their own spans.
+4. Record the prompt fingerprint. Close the review without generation. Obtain separate authorisation before a live attempt.

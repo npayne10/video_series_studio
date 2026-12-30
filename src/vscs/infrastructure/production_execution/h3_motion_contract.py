@@ -1,4 +1,4 @@
-"""AP2-MOTION-01: preserve explicit single-span push-in authority in H3 conditioning."""
+"""Preserve reviewed full-shot push-in and tracking authority in H3 conditioning."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from vscs.application.production_execution.provider_prompt_policy import (
     ProviderPromptPolicyResult,
 )
 from vscs.application.production_execution.provider_span_governance import ProviderSpanGovernance
+from vscs.application.production_execution.shot_opening_preparation import orbital_layout
 from vscs.application.production_execution.span_scoped_provider_inputs import SpanReferenceSlot
 from vscs.domain.camera_height import relative_height_text
 
+TRACK_RULE = "H3-010-governed-tracking"
 MOTION_RULE = "H3-009-governed-continuous-push-in"
 
 
@@ -53,22 +55,81 @@ def _sentences(*values: str, exclude: str = "") -> str:
     return " ".join(result)
 
 
+def _tracking_guidance(
+    production: dict[str, Any], camera: dict[str, Any], opening: str, seconds: float
+) -> tuple[str, ...]:
+    """Qualify explicit movement without guessing a subject heading from a camera pan."""
+    action = _mapping(production.get("action_performance"))
+    shot = _mapping(production.get("shot"))
+    timing = _constraints(action.get("timing_notes"))
+    evidence = _sentences(
+        opening,
+        _text(action.get("closing_state")),
+        _text(action.get("temporal_narrative")),
+        _text(action.get("performance_direction")),
+        _text(shot.get("required_action")),
+        _text(camera.get("composition")),
+        _text(camera.get("movement_notes")),
+        _text(camera.get("continuity_notes")),
+        *_constraints(camera.get("camera_constraints")),
+        *_constraints(shot.get("shot_constraints")),
+        *timing,
+    )
+    direction = _text(camera.get("screen_direction")).casefold()
+    destination = {"left_to_right": "right", "right_to_left": "left"}.get(direction)
+    for clause in re.split(r"[.!?;]\s+", evidence.casefold()):
+        if re.match(r"(?:never|do not|avoid|no)\b", clause):
+            continue
+        if re.match(
+            r"(?:(?:the )?camera (?:remains |stays |is )?|keep (?:the )?camera |use a )(?:locked|static|stationary|fixed in place)\b",
+            clause,
+        ):
+            raise ProviderPromptPolicyError("H3-010 tracking conflicts with a stationary camera")
+        if destination:
+            reverse = "left" if destination == "right" else "right"
+            if re.search(rf"\b{destination}[-_ ]to[-_ ]{reverse}\b", clause):
+                raise ProviderPromptPolicyError(
+                    "H3-010 conflicting screen direction in reviewed shot"
+                )
+        for duration in re.findall(
+            r"\b(\d+(?:\.\d+)?)[ -]second(?:s)? (?:continuous )?(?:shot|take)\b", clause
+        ):
+            if abs(float(duration) - seconds) > 0.001:
+                raise ProviderPromptPolicyError(
+                    "H3-010 shot duration conflicts with editorial frames"
+                )
+    assets = [asset for asset in (production.get("assets") or ()) if isinstance(asset, dict)]
+    orbital: list[str] = []
+    if {"ship", "planet"} <= {asset.get("category") for asset in assets}:
+        orbital = orbital_layout(
+            {
+                "opening_assets": assets,
+                "opening_state": opening,
+                "constraints": evidence,
+                "environment": production.get("environment"),
+            },
+            camera,
+        )
+    return (
+        f"One continuous {seconds:g}-second tracking shot from the approved frame-0 guide. "
+        "Preserve its opening orientation, spatial relationships and direction of travel. "
+        "Never mirror the guide or reverse markings.",
+        *orbital,
+    )
+
+
 def compile_h3_motion_contract(
     compiled: CompiledProductionPackage,
     governance: ProviderSpanGovernance,
     reference_slots: tuple[SpanReferenceSlot, ...],
 ) -> ProviderPromptPolicyResult | None:
-    """Only qualify one full-shot, explicitly governed push-in; never infer a move.
-
-    Existing multi-span and non-push-in policies remain unchanged. The source
-    authority, not coarse shot-size labels, owns composition and camera travel.
-    The H3 workflow has one text input, not a separate negative-conditioning
-    socket: explicit positive orchestration is placed first.
-    """
+    """Use unscoped production prose only for an eligible full-shot span."""
     production = compiled.production_authority
     camera = _mapping(production.get("camera"))
+    move = _text(camera.get("movement")).casefold()
+    tracking = move == "track"
     if (
-        _text(camera.get("movement")).casefold() != "push_in"
+        move not in {"push_in", "track"}
         or governance.sequence_number != 1
         or governance.global_start_frame != 0
         or governance.local_frame_count != compiled.frame_count
@@ -92,31 +153,36 @@ def compile_h3_motion_contract(
     movement_notes = _text(camera.get("movement_notes"))
     if not composition or not movement_notes:
         raise ProviderPromptPolicyError(
-            "AP2-MOTION-01 requires reviewed camera composition and movement notes for a push-in"
+            f"{move} requires reviewed camera composition and movement notes"
         )
     # Explicit, affirmative contradictions in the reviewed movement prose need
     # human correction. Do not attempt to infer arbitrary natural-language intent.
-    camera_prose = _sentences(
-        composition,
-        movement_notes,
-        _text(camera.get("continuity_notes")),
-        *_constraints(camera.get("camera_constraints")),
-    )
-    for sentence in re.split(r"(?<=[.!?])\s+", camera_prose):
-        if re.match(
-            r"^(?:the\s+)?camera\s+(?:remains?\s+locked|stays?\s+static|"
-            r"is\s+(?:static|locked)|orbits?|pans?|tilts?|pulls?\s+back|zooms?\s+out)\b",
-            sentence,
-            re.IGNORECASE,
-        ):
-            raise ProviderPromptPolicyError(
-                "AP2-MOTION-01 push-in conflicts with reviewed camera prose; review Camera authority"
-            )
+    if not tracking:
+        camera_prose = _sentences(
+            composition,
+            movement_notes,
+            _text(camera.get("continuity_notes")),
+            *_constraints(camera.get("camera_constraints")),
+        )
+        for sentence in re.split(r"(?<=[.!?])\s+", camera_prose):
+            if re.match(
+                r"^(?:the\s+)?camera\s+(?:remains?\s+locked|stays?\s+static|"
+                r"is\s+(?:static|locked)|orbits?|pans?|tilts?|pulls?\s+back|zooms?\s+out)\b",
+                sentence,
+                re.IGNORECASE,
+            ):
+                raise ProviderPromptPolicyError(
+                    "AP2-MOTION-01 push-in conflicts with reviewed camera prose; review Camera authority"
+                )
 
     # Recompile non-camera scene prose from the same full-shot authority. This
     # avoids the optional coarse camera sentence and its word-budget truncation.
     # Future-asset scoping is preserved by the full-shot/no-future gate above.
     scene = ProductionProviderPromptCompiler().compile({**production, "camera": {}})
+    if tracking and scene.omitted_optional_sections:
+        raise ProviderPromptPolicyError(
+            "H3-010 omitted scene instructions: " + ", ".join(scene.omitted_optional_sections)
+        )
     shot = _mapping(production.get("shot"))
     action = _mapping(production.get("action_performance"))
     continuity = _mapping(production.get("continuity"))
@@ -148,11 +214,32 @@ def compile_h3_motion_contract(
     )
     # Unlike a generic negative keyword list, these are the explicit shot/camera
     # constraints, including affirmative coverage and natural occlusion clauses.
+    opening = (
+        _text(action.get("opening_state"))
+        or _text(continuity.get("opening_state"))
+        or _text(continuity.get("effective_opening_state"))
+    )
+    guidance: tuple[str, ...]
+    if tracking:
+        if compiled.frames_per_second <= 0:
+            raise ProviderPromptPolicyError("H3-010 requires a positive editorial frame rate")
+        guidance = _tracking_guidance(
+            production, camera, opening, compiled.frame_count / compiled.frames_per_second
+        )
+        framing = " ".join(
+            _text(camera.get(k)).replace("_", " ") for k in ("shot_size", "angle")
+        ).strip()
+        if framing:
+            guidance += (f"Use {framing} framing.",)
+    else:
+        guidance = (
+            "One continuous uninterrupted shot from the approved local frame-0 guide. "
+            "The guide establishes the opening composition, physical pose, viewpoint and visible surfaces. "
+            "Advance the camera along the initial viewing axis in a continuous push-in; "
+            "retain the governed framing and viewpoint throughout. Use camera travel, not a zoom.",
+        )
     positive = _sentences(
-        "One continuous uninterrupted shot from the approved local frame-0 guide. "
-        "The guide establishes the opening composition, physical pose, viewpoint and visible surfaces. "
-        "Advance the camera along the initial viewing axis in a continuous push-in; "
-        "retain the governed framing and viewpoint throughout. Use camera travel, not a zoom.",
+        *guidance,
         composition,
         *_constraints(camera.get("camera_constraints")),
         lens,
@@ -163,7 +250,7 @@ def compile_h3_motion_contract(
         "Reference images establish canonical identity and appearance; they are not alternative shots "
         "or target viewpoints. Preserve identity-critical geometry, materials, markings and component "
         "placement throughout, with naturally occluded features remaining occluded as governed.",
-        _text(action.get("opening_state")) or _text(continuity.get("opening_state")),
+        opening,
         scene.positive_prompt,
         *_constraints(shot.get("shot_constraints")),
         *_constraints(lighting.get("lighting_constraints")),
@@ -172,9 +259,12 @@ def compile_h3_motion_contract(
     motion = _sentences(
         movement_notes,
         _text(camera.get("continuity_notes")),
+        *(_constraints(action.get("timing_notes")) if tracking else ()),
         scene.motion_prompt,
         _text(action.get("closing_state")) or _text(continuity.get("closing_state")),
-        "Keep one uninterrupted trajectory, with no cuts, alternate views, abrupt reframing or orbit. "
+        "Maintain the reviewed tracking path and preserve identity throughout."
+        if tracking
+        else "Keep one uninterrupted trajectory, with no cuts, alternate views, abrupt reframing or orbit. "
         "Maintain the approved visual identity, lighting and environment from opening to closing.",
         exclude=positive,
     )
@@ -206,7 +296,7 @@ def compile_h3_motion_contract(
     word_count = len((positive + " " + motion + " " + negative).split())
     if word_count > 800:
         raise ProviderPromptPolicyError(
-            f"AP2-MOTION-01 conditioning has {word_count} words (limit 800); review governed prose instead of truncating"
+            f"{move} conditioning has {word_count} words (limit 800); review governed prose instead of truncating"
         )
     return ProviderPromptPolicyResult(
         provider_id="minimax-h3-ref2va",
@@ -214,6 +304,9 @@ def compile_h3_motion_contract(
         positive_prompt=positive,
         motion_prompt=motion,
         negative_prompt=negative,
-        learned_rules=(MOTION_RULE, "opening_guide_composition_not_reference_view_switch"),
+        learned_rules=(
+            TRACK_RULE if tracking else MOTION_RULE,
+            "opening_guide_composition_not_reference_view_switch",
+        ),
         source_governance_fingerprint=governance.fingerprint,
     )

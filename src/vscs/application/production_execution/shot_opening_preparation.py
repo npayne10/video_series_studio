@@ -149,7 +149,7 @@ def _exterior_identity(source: str) -> str:
     return "\n".join(visible)
 
 
-def _orbital_layout(intent: dict[str, Any], camera: dict[str, Any]) -> list[str]:
+def orbital_layout(intent: dict[str, Any], camera: dict[str, Any]) -> list[str]:
     """Resolve only a single named ship approaching a named planet at frame zero."""
     assets = intent["opening_assets"]
     ships = [a for a in assets if a.get("category") == "ship"]
@@ -241,7 +241,7 @@ def _opening_prompt(
         "deep_space",
     }
     physical = (
-        _orbital_layout(intent, camera)
+        orbital_layout(intent, camera)
         if orbital
         else [
             "Preserve the reviewed subject orientation, support/contact with the surface and "

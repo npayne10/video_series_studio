@@ -657,3 +657,5 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 - [ ] **AP3-AUTO-18A — Episode Assembly UI Consolidation** (2026-12-30). One episode qualification entry under Authoritative Episode Coverage. Removed the duplicate timeline control and outdated integration notice. Confirm selection and review on Windows before acceptance.
 
 - [ ] **AP3-AUTO-19 — Intelligent Scheduling and Resource Automation** (2026-12-30). Implemented resource and worker suggestions, controlled capability selection, review drafts and queue handoff. Verify local GPU detection, Arrival assignment and no-generation handoff on Windows before acceptance.
+
+- [ ] **AP3-AUTO-21 — Governed Motion and Provider Prompt Fidelity** (2026-12-30). H3 full-shot tracking uses reviewed camera, timing and opening guidance. Confirm Arrival node 138, heading, final hold and retained guide in Windows before live qualification. AP3-AUTO-20 remains separate.

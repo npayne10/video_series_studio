@@ -3521,3 +3521,9 @@ Check the capability menu and state before choosing **Register / Update Resource
 **Create Schedule Revision** refreshes task readiness before scheduling. Review assignments, priorities and deferrals. Confirm or correct the reviewer suggestion from the session or task approver. Edit the factual notes as necessary. Each revision gets a fresh draft. Add a reason when rejecting. Approval, queue compilation and lease recovery are separate operator actions.
 
 After **Approve Schedule** and **Compile Approved Queue**, select a current queue row and choose **Open in Production Execution**. Validate the exact task, profile, references and hardware before any separately authorised run.
+
+## AP3-AUTO-21 — Governed Motion and Provider Prompt Fidelity
+
+Under **Production Execution → Readiness & Preview**, verify H3 readiness and select **Review H3 Motion (No Generation)**. For a single full-shot track with all assets active, look for `H3-010-governed-tracking` and inspect the exact text sent to node 138. Check the frame-zero guide, ordered pictures, editorial duration, screen direction, composition, camera path, timing and closing state. The guide controls initial placement. References preserve identity even when the source faces the other way.
+
+A named ship approaching a named planet with a specified destination side uses the opening layout rules. Other subjects receive no inferred bow direction. Missing composition or movement notes, explicit conflicting directions or shot durations, and excessive prompt length require a review of the source instructions. Rebuild any stale approvals after changing those instructions. Whole repeated sentences are removed. Review paraphrases manually. Multi-span and introduction prompts retain their scoped policy. A successful check confirms the compiled instructions only. Live submission and visual review remain separate decisions.

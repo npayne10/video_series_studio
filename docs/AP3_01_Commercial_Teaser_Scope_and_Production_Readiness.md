@@ -374,3 +374,7 @@ Check the capability menu and state before choosing **Register / Update Resource
 **Create Schedule Revision** refreshes task readiness before scheduling. Review assignments, priorities and deferrals. Confirm or correct the reviewer suggestion from the session or task approver. Edit the factual notes as necessary. Each revision gets a fresh draft. Add a reason when rejecting. Approval, queue compilation and lease recovery are separate operator actions.
 
 After **Approve Schedule** and **Compile Approved Queue**, select a current queue row and choose **Open in Production Execution**. Validate the exact task, profile, references and hardware before any separately authorised run.
+
+## AP3-AUTO-21 — Arrival motion acceptance
+
+For EP-001-SCN-001-SHT-001 inspect the H3-010 review without launching a job. Compare frame zero to the approved refined guide. Verify Picture 1 is Xorix and Picture 2 is ISG Mauritania. Expect one continuous 15-second track, 360 editorial frames at 24 fps, left-to-right approach, bow right and stern and rear engines left. Keep distant Xorix on the right, retain the 50 mm ship-relative view and hold the composition in the final moments. Reject reversed markings, unintended reframing and duplicated action instructions. These checks concern the prompt. Actual adherence awaits controlled generation and visual review.

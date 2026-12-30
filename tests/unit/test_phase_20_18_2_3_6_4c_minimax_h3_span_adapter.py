@@ -1392,6 +1392,37 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
             )
             is None
         )
+        # Exercise the tracking path through the actual adapter and node routing.
+        tracking_authority = {
+            **authority,
+            "camera": {
+                "movement": "track",
+                "screen_direction": "right_to_left",
+                "composition": "Keep the complete instrument visible.",
+                "movement_notes": "Track laterally. Hold the closing view.",
+            },
+            "action_performance": {"temporal_narrative": "The instrument remains stationary."},
+            "shot": {"required_action": "The instrument remains stationary."},
+        }
+        tracking_package = replace(
+            compiled, production_authority=tracking_authority, composition_plan=tracking_authority
+        )
+        tracking_plan = MiniMaxH3SpanAdapterCompiler(tmp_path).compile(tracking_package)
+        tracking_job = MiniMaxH3ComfyUIWorkflowCompiler(
+            tmp_path,
+            comfyui_input_directory=tmp_path / "input",
+            workflow_path=Path(__file__).resolve().parents[2]
+            / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json",
+        ).compile(tracking_plan.spans[0])
+        tracking_review = _motion_review_text(tracking_package, tracking_plan, [tracking_job])
+        assert "H3-010-governed-tracking" in tracking_review
+        assert "right to left" in tracking_review
+        assert tracking_review.count("Hold the closing view.") == 1
+        assert "bow pointing" not in tracking_review
+        assert tracking_job.workflow["138"]["inputs"]["value"] in tracking_review
+        assert tracking_plan.spans[0].guide_image_sha256 == execution.guide_image_sha256
+        assert tracking_plan.spans[0].reference_slots == execution.reference_slots
+
         # Missing movement notes must block, not silently fallback to vague prose.
         changed = {**authority, "camera": {**authority["camera"], "movement_notes": ""}}
         with pytest.raises(
@@ -1409,3 +1440,133 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
     assert job.workflow["145"]["inputs"]["image"] == job.staged_input_names[2]
     assert job.workflow["144"]["inputs"]["frame_idx"] == 0
     assert job.workflow["136"]["inputs"]["ref_image_size"] == "match"
+
+
+@pytest.mark.parametrize(("side", "aft"), [("right", "left"), ("left", "right")])
+def test_h3_governed_tracking_fidelity(tmp_path: Path, side: str, aft: str) -> None:
+    from vscs.application.production_execution.provider_prompt_validation import (
+        ProviderPromptValidationError,
+    )
+    from vscs.application.production_execution.provider_span_governance import (
+        ProviderSpanGovernance,
+    )
+    from vscs.infrastructure.production_execution.h3_motion_contract import (
+        TRACK_RULE,
+        compile_h3_motion_contract,
+    )
+    from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+        MiniMaxH3PromptMetadataValidator,
+    )
+
+    camera = {
+        "movement": "track",
+        "composition": f"Frame Aurora with distant Haven ahead on the {side}.",
+        "movement_notes": "Track alongside Aurora for 15 seconds. Hold the final composition.",
+        "screen_direction": f"{aft}_to_{side}",
+        "shot_size": "wide",
+        "angle": "eye_level",
+        "camera_constraints": ["No close-up characters.", "One continuous 15-second shot."],
+        "continuity_notes": "Maintain the approach.",
+        "focal_length_mm": 50,
+    }
+    authority = {
+        "assets": [
+            {"category": "ship", "name": "Aurora", "asset_id": "S1"},
+            {"category": "planet", "name": "Haven", "asset_id": "P1"},
+        ],
+        "camera": camera,
+        "shot": {"required_action": "Aurora advances."},
+        "action_performance": {
+            "opening_state": "Aurora is already approaching Haven.",
+            "temporal_narrative": "Aurora advances.",
+            "performance_direction": "Maintain the approach.",
+            "timing_notes": "Hold the final composition. Ease gradually.",
+            "closing_state": "Both remain visible.",
+        },
+    }
+    compiled = replace(
+        _compiled(tmp_path), production_authority=authority, frame_count=360, frames_per_second=24
+    )
+    gov = ProviderSpanGovernance(
+        span_id="span",
+        sequence_number=1,
+        global_start_frame=0,
+        global_through_frame=359,
+        local_start_frame=0,
+        local_through_frame=359,
+        local_frame_count=360,
+        active_asset_ids=("P1", "S1"),
+        active_character_asset_ids=(),
+        introduced_asset_ids=(),
+        introduced_character_asset_ids=(),
+        future_asset_ids=(),
+        future_character_asset_ids=(),
+        exact_active_character_count=0,
+        has_character_introduction=False,
+        source_execution_id="exec",
+        source_execution_plan_fingerprint="plan",
+    )
+    slots = tuple(
+        SpanReferenceSlot(
+            i, f"<Picture {i}>", f"ref{i}", asset, "primary_identity", "image.png", asset
+        )
+        for i, asset in enumerate(("P1", "S1"), 1)
+    )
+    contract = compile_h3_motion_contract(compiled, gov, slots)
+    assert contract is not None
+    assert contract == compile_h3_motion_contract(compiled, gov, slots)
+    text = " ".join((contract.positive_prompt, contract.motion_prompt, contract.negative_prompt))
+    for instruction in (
+        "15-second tracking shot",
+        f"{aft} to {side}",
+        f"bow pointing screen {side}",
+        f"rear engines on the {aft}",
+        "Never mirror the guide",
+        "Hold the final composition",
+        "Ease gradually",
+        "Maintain the approach",
+        "Aurora advances",
+        "Both remain visible",
+        "No close-up characters",
+        "50 mm",
+    ):
+        assert text.count(instruction) == 1
+    assert text.index("<Picture 1>") < text.index("<Picture 2>")
+    assert "push-in" not in text
+    validator = MiniMaxH3PromptMetadataValidator()
+
+    def validate_tracking(tamper: bool) -> tuple[str, ...]:
+        assert contract is not None
+        return validator.validate(
+            governance=gov,
+            policy=replace(contract, motion_prompt="Move.") if tamper else contract,
+            reference_slots=slots,
+            provider_frame_count=362,
+            guide_frame_idx=0,
+            guide_semantics="frame_state_anchor",
+            temporal_asset_gate=False,
+            expected_motion_contract=contract,
+        ).validated_rules
+
+    assert TRACK_RULE in validate_tracking(False)
+    with pytest.raises(ProviderPromptValidationError):
+        validate_tracking(True)
+    for change, message in [
+        ({"movement_notes": ""}, "movement notes"),
+        ({"movement_notes": "The camera remains locked."}, "stationary camera"),
+        ({"movement_notes": "One continuous 8-second shot."}, "duration"),
+        ({"screen_direction": f"{side}_to_{aft}"}, "heading"),
+        ({"continuity_notes": f"Move {side}-to-{aft}."}, "direction"),
+        ({"movement_notes": "Track " + "steadily " * 801}, "800"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            compile_h3_motion_contract(
+                replace(
+                    compiled, production_authority={**authority, "camera": {**camera, **change}}
+                ),
+                gov,
+                slots,
+            )
+    assert (
+        compile_h3_motion_contract(compiled, replace(gov, future_asset_ids=("X",)), slots) is None
+    )

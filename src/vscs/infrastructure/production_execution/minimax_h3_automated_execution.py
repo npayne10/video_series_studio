@@ -18,7 +18,7 @@ from vscs.application.provider_reference_capacity import project_provider_refere
 from vscs.infrastructure.production import JsonProductionTaskRepository
 
 from .h3_hardware import H3HardwareReadiness
-from .h3_motion_contract import MOTION_RULE
+from .h3_motion_contract import MOTION_RULE, TRACK_RULE
 from .h3_persisted_authority_gate import verify_persisted_h3_reference_authority
 from .h3_reference_selection_governance import H3ReferenceGovernanceError
 from .h3_resolution import H3ResolutionPlan
@@ -102,7 +102,7 @@ def _motion_review_text(
     jobs: list[MiniMaxH3ComfyUICompiledJob],
 ) -> str:
     if len(plan.spans) == 1 and (
-        MOTION_RULE in plan.spans[0].prompt_validated_rules
+        any(rule in plan.spans[0].prompt_validated_rules for rule in (MOTION_RULE, TRACK_RULE))
         or (jobs and "138" in getattr(jobs[0], "workflow", {}))
     ):
         resolution = plan.spans[0].resolution
@@ -131,6 +131,7 @@ def _motion_review_text(
             f"Plan: {plan.fingerprint}\nWorkflow: {job.workflow_fingerprint}\n"
             f"Prompt: {execution.prompt_fingerprint}\n"
             f"Model: {job.model_config_fingerprint}\n"
+            f"Validated rules: {', '.join(execution.prompt_validated_rules)}\n"
             f"Opening guide (frame 0): {execution.guide_image_path}\n"
             f"Opening SHA-256: {execution.guide_image_sha256}\n"
             f"Direct references (retained in governed order):\n{refs}\n"
