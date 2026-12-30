@@ -6,14 +6,6 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
-from vscs.application.production_tasks import (
-    ProductionAuthorityType,
-    ProductionCapability,
-    ProductionTask,
-    ProductionTaskAuthority,
-    ProductionTaskState,
-    ProductionTaskType,
-)
 
 import vscs.infrastructure.production_execution.ltx25_keyframe_backend as backend_module
 from vscs.application.production_execution import (
@@ -22,6 +14,14 @@ from vscs.application.production_execution import (
     ProviderExecutionReadinessState,
     TimedSpanAcceptanceState,
     TimedSpanAcceptanceStatus,
+)
+from vscs.application.production_tasks import (
+    ProductionAuthorityType,
+    ProductionCapability,
+    ProductionTask,
+    ProductionTaskAuthority,
+    ProductionTaskState,
+    ProductionTaskType,
 )
 from vscs.infrastructure.production_execution import (
     MINIMAX_H3_POLICY_PROFILE_ID,

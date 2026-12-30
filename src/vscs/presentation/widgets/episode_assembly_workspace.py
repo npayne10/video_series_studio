@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from vscs.application.episode_assembly_audio_readiness import inspect_assembly_audio
 from vscs.application.episode_assembly_boundaries import (
     boundary_pair,

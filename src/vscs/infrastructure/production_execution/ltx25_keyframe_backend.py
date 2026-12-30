@@ -9,33 +9,6 @@ import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
-from vscs.application.production_package import ProductionPackageService
-from vscs.application.production_tasks import ProductionTask
-from vscs.application.provider_execution import DurableExecutionJob, ProviderExecutionOutput
-from vscs.application.rendering import RenderRequest
-from vscs.application.rendering.workflows import (
-    WorkflowCompatibilityValidator,
-    WorkflowManifest,
-    WorkflowRegistry,
-)
-from vscs.application.timed_asset_presence import (
-    TimedAssetPresenceError,
-    TimedAssetPresencePlan,
-)
-from vscs.domain.generated_media import (
-    GeneratedMedia,
-    GeneratedMediaKind,
-    GeneratedMediaProvenance,
-    GeneratedMediaScope,
-    GeneratedMediaState,
-)
-from vscs.infrastructure.generated_media import LocalGeneratedMediaFileStore
-from vscs.infrastructure.rendering import (
-    ComfyUIWorkflowCompiler,
-    ProductionPackageComfyUIAdapter,
-)
-
 from vscs.application.production_execution import (
     CompiledProductionPackage,
     GovernedClosingBoundaryFrame,
@@ -66,6 +39,32 @@ from vscs.application.production_execution import (
     normalize_execution_profile,
     provider_video_rebaseline_contract,
     resolve_provider_audio_policy,
+)
+from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
+from vscs.application.production_package import ProductionPackageService
+from vscs.application.production_tasks import ProductionTask
+from vscs.application.provider_execution import DurableExecutionJob, ProviderExecutionOutput
+from vscs.application.rendering import RenderRequest
+from vscs.application.rendering.workflows import (
+    WorkflowCompatibilityValidator,
+    WorkflowManifest,
+    WorkflowRegistry,
+)
+from vscs.application.timed_asset_presence import (
+    TimedAssetPresenceError,
+    TimedAssetPresencePlan,
+)
+from vscs.domain.generated_media import (
+    GeneratedMedia,
+    GeneratedMediaKind,
+    GeneratedMediaProvenance,
+    GeneratedMediaScope,
+    GeneratedMediaState,
+)
+from vscs.infrastructure.generated_media import LocalGeneratedMediaFileStore
+from vscs.infrastructure.rendering import (
+    ComfyUIWorkflowCompiler,
+    ProductionPackageComfyUIAdapter,
 )
 
 from .automated_introduction_boundary import (

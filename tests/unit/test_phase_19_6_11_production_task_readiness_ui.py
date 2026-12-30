@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QTextEdit
+
 from vscs.application.production_tasks import (
     ProductionAuthorityType,
     ProductionCapability,

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QToolBar,
     QWidget,
 )
+
 from vscs.application.assets import AssetService
 from vscs.application.behaviours import ensure_behaviour_profile_service
 from vscs.application.caps import (
@@ -30,6 +31,7 @@ from vscs.application.caps import (
 )
 from vscs.application.episode_assembly_scope import verified_episode_assembly_scope
 from vscs.application.generated_media import GeneratedMediaUiService
+from vscs.application.production_execution import ProductionExecutionUiService
 from vscs.application.projects import ProjectError, ProjectService
 from vscs.application.provider_capability_validation import ProviderCapabilityValidationService
 from vscs.application.story import (
@@ -46,6 +48,7 @@ from vscs.infrastructure.generated_media import (
 )
 from vscs.infrastructure.logging import LoggingService
 from vscs.infrastructure.plugins import PluginManager
+from vscs.infrastructure.production_execution import LocalComfyUIProductionExecutionBackend
 from vscs.infrastructure.provider_capability_validation import (
     JsonCapabilityValidationRepository,
     ltx23_video_validation_pack,
@@ -68,15 +71,12 @@ from vscs.presentation.widgets.cap_visual_identity_preparation import (
 )
 from vscs.presentation.widgets.comfyui_feedback_window import ComfyUIFeedbackWindow
 from vscs.presentation.widgets.dashboard import DashboardWidget
+from vscs.presentation.widgets.episode_assembly_workspace import EpisodeAssemblyWorkspace
 from vscs.presentation.widgets.generated_media_workspace import GeneratedMediaWorkspaceWidget
+from vscs.presentation.widgets.production_execution_workspace import ProductionExecutionWorkspace
 from vscs.presentation.widgets.provider_capability_validation_workspace import (
     ProviderCapabilityValidationWorkspace,
 )
-
-from vscs.application.production_execution import ProductionExecutionUiService
-from vscs.infrastructure.production_execution import LocalComfyUIProductionExecutionBackend
-from vscs.presentation.widgets.episode_assembly_workspace import EpisodeAssemblyWorkspace
-from vscs.presentation.widgets.production_execution_workspace import ProductionExecutionWorkspace
 
 
 class MainWindow(QMainWindow):

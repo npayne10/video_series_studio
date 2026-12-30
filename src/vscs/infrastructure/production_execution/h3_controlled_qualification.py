@@ -13,6 +13,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from vscs.application.production_execution import (
+    ProductionExecutionError,
+    ProviderExecutionReadiness,
+    ProviderExecutionReadinessState,
+)
 from vscs.application.production_tasks import (
     ProductionTask,
     ProductionTaskState,
@@ -20,12 +25,6 @@ from vscs.application.production_tasks import (
 )
 from vscs.domain.generated_media import GeneratedMediaKind
 from vscs.infrastructure.configuration.hardware_observation import observe_hardware
-
-from vscs.application.production_execution import (
-    ProductionExecutionError,
-    ProviderExecutionReadiness,
-    ProviderExecutionReadinessState,
-)
 
 from .h3_hardware import H3HardwareReadiness
 from .h3_live_acceptance_evidence import validate_h3_acceptance_output

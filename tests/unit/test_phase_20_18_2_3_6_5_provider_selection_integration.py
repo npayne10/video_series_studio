@@ -5,6 +5,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
 
+import vscs.infrastructure.production_execution.ltx25_keyframe_backend as backend_module
+from vscs.application.production_execution import (
+    ProductionExecutionUiService,
+    TimedSpanAcceptanceState,
+)
 from vscs.application.production_tasks import (
     ProductionAuthorityType,
     ProductionCapability,
@@ -12,12 +17,6 @@ from vscs.application.production_tasks import (
     ProductionTaskAuthority,
     ProductionTaskState,
     ProductionTaskType,
-)
-
-import vscs.infrastructure.production_execution.ltx25_keyframe_backend as backend_module
-from vscs.application.production_execution import (
-    ProductionExecutionUiService,
-    TimedSpanAcceptanceState,
 )
 from vscs.infrastructure.production_execution import (
     LTX25_CANDIDATE_C_POLICY_PROFILE_ID,

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from vscs.application.generated_media import (
     GeneratedMediaPersistenceService,
     ProductionTaskCompletionReconciliationService,
@@ -31,7 +32,6 @@ from vscs.infrastructure.generated_media import (
     JsonGeneratedMediaSelectionRepository,
 )
 from vscs.infrastructure.production.task_repository import JsonProductionTaskRepository
-
 from vscs.infrastructure.production_execution import (
     AcceptedProviderProductionReconciliationService,
 )

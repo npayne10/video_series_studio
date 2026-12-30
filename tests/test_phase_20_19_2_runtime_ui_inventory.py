@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QApplication
+
 from vscs.bootstrap import BootstrapOptions, StartupMode, build_application_context
 from vscs.presentation.runtime_ui_inventory import (
     collect_runtime_ui_inventory,
