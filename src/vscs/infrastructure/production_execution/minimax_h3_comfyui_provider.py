@@ -21,6 +21,7 @@ from vscs.infrastructure.rendering import (
 )
 
 from .h3_hardware import H3HardwareReadiness, validate_h3_resources
+from .h3_motion_contract import TRACK_RULE
 from .h3_resolution import H3ResolutionPlan
 from .minimax_h3_span_adapter import MiniMaxH3SpanExecution
 
@@ -283,6 +284,10 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
 
     @staticmethod
     def _provider_prompt(execution: MiniMaxH3SpanExecution) -> str:
+        # BasicGuider has only positive conditioning. Keep the validated negative
+        # policy in the contract and its fingerprint, outside node 138.
+        if TRACK_RULE in execution.prompt_validated_rules:
+            return f"{execution.positive_prompt.strip()} {execution.motion_prompt.strip()}"
         return (
             f"{execution.positive_prompt.strip()}\n\n"
             f"Motion:\n{execution.motion_prompt.strip()}\n\n"

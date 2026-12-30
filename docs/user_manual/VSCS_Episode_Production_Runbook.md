@@ -438,3 +438,14 @@ After **Approve Schedule** and **Compile Approved Queue**, select a current queu
 4. Record the prompt fingerprint. Close the review without generation. Obtain separate authorisation before a live attempt.
 
 **Orbital tracking check.** If H3 reports an unresolved orbital heading, inspect the ship and planet requirements, named opening approach and destination side in Camera. Never edit the compiled workflow to bypass this check. Verify explicit bow and stern sides in node 138 before launch.
+
+### AP3-AUTO-22 — Single-span continuity triage
+
+Use the temporal inspector in Quality & Continuity. For archived or rejected attempts, use the technical.json beside the attempt's outcome.json. With the VSCS environment active, pass the exact paths for the selected attempt, project and configured ComfyUI output directory.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m vscs.infrastructure.production_execution.h3_temporal_analysis $technical $project $output
+```
+
+Match the printed delivery SHA-256 to the managed candidate. This read-only check uses the recorded native filename, receipt checksum and expected counts. It cannot authenticate an arbitrary copied JSON report. Missing, moved or changed native media leaves origin unresolved. Inspect zero-based frames 191 and 192 in both files for Arrival. A common event predates VSCS normalization. If only delivery flags, inspect the raw pair manually before blaming assembly. Preserve both originals and every claim. Never schedule an automatic retry. Require explicit visual review before continuity publication.

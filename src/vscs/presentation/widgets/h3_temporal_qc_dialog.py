@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
+    QScrollArea,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -31,8 +31,14 @@ class H3TemporalQCDialog(QDialog):
         self.media, self.path, corrective = service.review_target(task_id)
         self.result_message = "Temporal QC cancelled; no decision saved."
         self.setWindowTitle(f"{service.qualification_stage} — Human Temporal Visual QC")
-        self.resize(780, 630)
-        layout = QVBoxLayout(self)
+        self.resize(940, 850)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        layout = QVBoxLayout(content)
         details = QLabel(
             f"{'Multi-anchor candidate' if service.qualification_stage == 'AP2-MOTION-04' else 'Corrective candidate' if corrective else 'First candidate — record visual failure before correction'}\n"
             f"Media: {self.media.media_id}\nSHA-256: {self.media.file.checksum_sha256}\n{self.path}\n"
@@ -58,7 +64,10 @@ class H3TemporalQCDialog(QDialog):
             label = QLabel(description, self)
             label.setWordWrap(True)
             form.addRow(label, combo)
-        self.reviewer = QLineEdit(self)
+        self.reviewer = QComboBox(self)
+        self.reviewer.setEditable(True)
+        self.reviewer.addItem("")
+        self.reviewer.setPlaceholderText("Confirm reviewer or enter name")
         form.addRow("Human reviewer", self.reviewer)
         layout.addLayout(form)
         self.watched = QCheckBox(
@@ -70,15 +79,29 @@ class H3TemporalQCDialog(QDialog):
             "Record observed results, failure timestamps and any relevant comparison."
         )
         layout.addWidget(self.notes)
+        from vscs.presentation.widgets.h3_temporal_inspector import Inspector
+
+        try:
+            inputs = service.screening_inputs(
+                task_id, self.media.media_id, self.media.file.checksum_sha256 or ""
+            )
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+            layout.insertWidget(2, QLabel(f"Advisory scan unavailable — {exc}", self))
+        else:
+            if inputs.reviewer:
+                self.reviewer.addItem(inputs.reviewer)
+            self.inspector = Inspector(inputs, self)
+            self.inspector.draft.connect(self.notes.append)
+            layout.insertWidget(2, self.inspector)
         self.status = QLabel("No media approval or provider execution will occur.", self)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         save = QPushButton("Record Explicit Temporal QC Decision", self)
         save.clicked.connect(self._save)
-        layout.addWidget(save)
+        outer.addWidget(save)
         close = QPushButton("Cancel / Close", self)
         close.clicked.connect(self.reject)
-        layout.addWidget(close)
+        outer.addWidget(close)
 
     def _play(self) -> None:
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path))):
@@ -95,7 +118,7 @@ class H3TemporalQCDialog(QDialog):
                 self.task_id,
                 media_id=self.media.media_id,
                 checksum=self.media.file.checksum_sha256 or "",
-                reviewer=self.reviewer.text(),
+                reviewer=self.reviewer.currentText(),
                 checks={key: combo.currentIndex() == 1 for key, combo in self.criteria.items()},
                 notes=self.notes.toPlainText(),
                 watched_full_clip=self.watched.isChecked(),

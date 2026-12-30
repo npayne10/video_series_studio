@@ -89,6 +89,12 @@ def _tracking_key(sentence: str) -> str:
         "do not introduce unsupported ship specifications or other canon details",
     }:
         return "no unsupported ship specifications or canon details"
+    if key in {
+        "show the aftermath of emergence without a complex jump-space effect",
+        "show the aftermath of emergence, not a complex jump-space effect",
+        "show the aftermath of emergence without introducing a complex jump-space effect",
+    }:
+        return "aftermath only"
     return key
 
 
@@ -163,6 +169,12 @@ def _tracking_guidance(
         "Preserve its opening orientation, spatial relationships and direction of travel. "
         "Never mirror the guide or reverse markings.",
         *(orbital[1:] if orbital else ()),
+        "Track alongside at a steady distance with the entire hull and the distant planet disc inside the wide frame through the closing hold."
+        if len(orbital) > 1
+        and _text(camera.get("shot_size")).lower() == "wide"
+        and "alongside" in _text(camera.get("movement_notes")).lower()
+        and "hold" in evidence.casefold()
+        else "",
         "Preserve hull proportions and orbital attitude. Never invent hull lettering."
         if orbital
         else "",
@@ -321,6 +333,10 @@ def compile_h3_motion_contract(
         exclude=positive,
         tracking=tracking,
     )
+    if tracking:
+        if re.search(r"\[shot\s+\d+", positive + " " + motion, re.I):
+            raise ProviderPromptPolicyError("H3-010 tracking prose contains a reserved shot marker")
+        positive = "integrated_multimodal_description: [Shot 1] " + positive
     already_conditioned = {
         _tracking_key(sentence) if tracking else sentence.casefold().rstrip(".!?")
         for sentence in re.split(r"(?<=[.!?])\s+", positive + " " + motion)

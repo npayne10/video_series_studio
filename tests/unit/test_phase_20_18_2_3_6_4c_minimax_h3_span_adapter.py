@@ -6,7 +6,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-
 from vscs.application.production_execution import (
     GovernedInternalRenderSpanCompiler,
     GovernedIntroductionKeyframeRequirementCompiler,
@@ -24,11 +23,12 @@ from vscs.application.timed_asset_presence import (
     TimedAssetPresence,
     TimedAssetPresencePlan,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
+
 from vscs.infrastructure.production_execution import (
     MiniMaxH3SpanAdapterCompiler,
     MiniMaxH3SpanAdapterError,
 )
-from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_span_adapter import (
     MINIMAX_H3_DURATION_VALIDATION_CANDIDATES_SECONDS,
     MINIMAX_H3_MAXIMUM_DIRECT_DURATION_SECONDS,
@@ -1112,17 +1112,17 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
     explicit_motion: bool,
 ) -> None:
     from PIL import Image
-
     from vscs.application.production_execution.governed_reference_compilation import (
         GovernedReferenceCompiler,
     )
     from vscs.application.provider_reference_capacity import project_provider_reference_capacity
+    from vscs.infrastructure.production_execution.provider_policy_profiles import (
+        MINIMAX_H3_POLICY_PROFILE_ID,
+    )
+
     from vscs.infrastructure.production_execution import (
         MiniMaxH3ComfyUIWorkflowCompiler,
         default_provider_policy_profile_registry,
-    )
-    from vscs.infrastructure.production_execution.provider_policy_profiles import (
-        MINIMAX_H3_POLICY_PROFILE_ID,
     )
 
     shot = "EP-001-SCN-001-SHT-001"
@@ -1357,11 +1357,12 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
         from vscs.application.production_execution.provider_span_governance import (
             ProviderSpanGovernanceCompiler,
         )
-        from vscs.infrastructure.production_execution.h3_motion_contract import (
-            compile_h3_motion_contract,
-        )
         from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
             MiniMaxH3PromptMetadataValidator,
+        )
+
+        from vscs.infrastructure.production_execution.h3_motion_contract import (
+            compile_h3_motion_contract,
         )
 
         governance = ProviderSpanGovernanceCompiler().compile(compiled).spans[0]
@@ -1415,6 +1416,10 @@ def test_ap2_15_second_instrument_shape_compiles_with_two_square_supporting_refe
             / "resources/workflows/manual/minimax_h3_ref2va_sht002_baseline_api.json",
         ).compile(tracking_plan.spans[0])
         tracking_review = _motion_review_text(tracking_package, tracking_plan, [tracking_job])
+        text138 = tracking_job.workflow["138"]["inputs"]["value"]
+        assert text138.count("[Shot 1]") == 1
+        assert "Negative constraints:" not in text138
+        assert "camera cut" in tracking_plan.spans[0].negative_prompt
         assert "H3-010-governed-tracking" in tracking_review
         assert "right to left" in tracking_review
         assert tracking_review.count("Hold the closing view.") == 1
@@ -1453,12 +1458,13 @@ def test_h3_governed_tracking_fidelity(
     from vscs.application.production_execution.provider_span_governance import (
         ProviderSpanGovernance,
     )
+    from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
+        MiniMaxH3PromptMetadataValidator,
+    )
+
     from vscs.infrastructure.production_execution.h3_motion_contract import (
         TRACK_RULE,
         compile_h3_motion_contract,
-    )
-    from vscs.infrastructure.production_execution.minimax_h3_prompt_validation import (
-        MiniMaxH3PromptMetadataValidator,
     )
 
     camera = {

@@ -27,6 +27,7 @@ from .h3_controlled_qualification import (
     _write_once,
 )
 from .h3_live_acceptance_evidence import validate_h3_acceptance_output
+from .h3_temporal_analysis import ReviewInputs, receipt_inputs
 from .minimax_h3_comfyui_provider import LiveMiniMaxH3ComfyUISpanProvider
 
 TEMPORAL_CRITERIA = (
@@ -36,7 +37,7 @@ TEMPORAL_CRITERIA = (
     ),
     (
         "motion",
-        "Continuous slow camera travel along initial axis; no cuts, jumps, orbit or reversal.",
+        "Continuous camera travel along the reviewed path; no cuts, jumps, orbit or reversal.",
     ),
     (
         "framing",
@@ -180,6 +181,35 @@ class H3CorrectiveQualificationService(H3ControlledQualificationService):
                 "Media is already rejected; inspect existing review evidence"
             )
         return media, path, corrective
+
+    def screening_inputs(self, task_id: str, media_id: str, checksum: str) -> ReviewInputs:
+        task = self._ready_task(task_id)
+        corrective = self._correction_claim(task_id).exists()
+        media, path, authorized, technical = self._media_for_review(task, corrective=corrective)
+        if media.media_id != media_id or media.file.checksum_sha256 != checksum:
+            raise ProductionExecutionError("Candidate changed. Reopen temporal review.")
+        output = self.service.comfyui_output_directory
+        if str(output) != authorized.get("output_directory"):
+            raise ProductionExecutionError("H3 output directory changed")
+        return receipt_inputs(path, checksum, output, technical, task.authority.approved_by or "")
+
+    def candidate_summary(self, task_id: str) -> str:
+        task = self._ready_task(task_id)
+        corrective = self._correction_claim(task_id).exists()
+        media, _, _, technical = self._media_for_review(task, corrective=corrective)
+        record = self._root(task_id, corrective=corrective) / "temporal_qc.json"
+        state = "pending human review"
+        if record.exists():
+            qc = _read(record)
+            if (
+                qc.get("media_id") != media.media_id
+                or qc.get("media_sha256") != media.file.checksum_sha256
+                or qc.get("task_authority") != task.authority.fingerprint
+                or qc.get("decision") not in ("pass", "fail")
+            ):
+                raise ProductionExecutionError("Review evidence mismatch")
+            state = str(qc["decision"]).upper()
+        return f"H3 single span • {media.media_id} • {technical['final']['frame_count']} delivery frames • Temporal QC {state}"
 
     def _temporal_review_provenance(self) -> dict[str, str]:
         return {}

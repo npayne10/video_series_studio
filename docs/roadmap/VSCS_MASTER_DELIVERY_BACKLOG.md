@@ -661,3 +661,7 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 - [ ] **AP3-AUTO-21 — Governed Motion and Provider Prompt Fidelity** (2026-12-30). H3 full-shot tracking uses reviewed camera, timing and opening guidance. Confirm Arrival node 138, heading, final hold and retained guide in Windows before live qualification. AP3-AUTO-20 remains separate.
 
 - [ ] **AP3-AUTO-21 correction** (2026-12-30). Windows review exposed a missing heading with production-format asset requirements. Recheck the actual node 138 bow and stern text after the compiler correction before accepting Arrival.
+
+### AP3-AUTO-22 — Intelligent Temporal QC and Governed Camera Continuity
+
+Implemented for qualification. Local synthetic and offscreen screening tested. Arrival delivery reproduces a single abrupt event at frame 192. Native comparison, Windows UI, corrected live result and owner acceptance remain open. Hold the failed framing example for regression. No production media in source control. Check CI on the task commit. Next compare the retained native output, then separately qualify the revised tracking prompt with fixed references, seed and workload. If necessary, qualify moving two-asset guides separately. Do not repurpose the stationary single-prop trajectory approval. Track semantic asset coverage and physical camera verification separately from image-change heuristics.

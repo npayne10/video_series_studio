@@ -35,7 +35,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
 from vscs.application.production_execution import (
     GovernedRetryOverrideStatus,
     IntroductionIdentityCandidateStatus,
@@ -52,6 +51,7 @@ from vscs.application.production_execution import (
     TimedSpanAcceptanceState,
     TimedSpanAcceptanceStatus,
 )
+
 from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
     MiniMaxH3AutomatedExecutionError,
 )
@@ -562,6 +562,14 @@ class ProductionExecutionWorkspace(QWidget):
         trajectory: bool = False,
         multi_anchor: bool = False,
     ) -> None:
+        from vscs.infrastructure.production_execution.h3_trajectory_review import (
+            H3TrajectoryReviewService,
+        )
+        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
+            H3ControlledQualificationDialog,
+        )
+        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
+
         from vscs.infrastructure.production_execution.h3_controlled_qualification import (
             H3ControlledQualificationService,
         )
@@ -571,14 +579,7 @@ class ProductionExecutionWorkspace(QWidget):
         from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
             H3MultiAnchorQualificationService,
         )
-        from vscs.infrastructure.production_execution.h3_trajectory_review import (
-            H3TrajectoryReviewService,
-        )
-        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
-            H3ControlledQualificationDialog,
-        )
         from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
-        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
 
         task_id = self._selected_task_id
         try:
@@ -603,6 +604,7 @@ class ProductionExecutionWorkspace(QWidget):
                 assert isinstance(qualification, H3CorrectiveQualificationService)
                 qc = H3TemporalQCDialog(qualification, task_id, self)
                 qc.exec()
+                self._refresh_timed_span_status()
                 self.summary.setText(qc.result_message)
                 return
             prepared = qualification.prepare(task_id)
@@ -613,6 +615,7 @@ class ProductionExecutionWorkspace(QWidget):
             return
         dialog = H3ControlledQualificationDialog(qualification, prepared, self)
         dialog.exec()
+        self._refresh_timed_span_status()
         self.summary.setText(dialog.result_message)
 
     def _verify_h3_operator_readiness(self: Any, *, inspect_motion: bool = False) -> None:
@@ -1260,6 +1263,31 @@ class ProductionExecutionWorkspace(QWidget):
             and self._provider_policy_profile.execution_adapter_id
             == "minimax_h3_automated_execution"
         )
+        if (
+            h3_selected
+            and self._selected_task_id
+            and status.state is TimedSpanAcceptanceState.PACKAGE_REQUIRED
+            and self.profile.currentText() == "production"
+        ):
+            from vscs.infrastructure.production_execution.h3_corrective_qualification import (
+                H3CorrectiveQualificationService,
+            )
+
+            self.timed_span_state.setText(
+                "Multi-span package required only for span orchestration. Single-span H3 uses separate qualification."
+            )
+            self.timed_span_detail.setText(
+                "Use Review H3 Temporal Visual QC for an eligible single-span candidate."
+            )
+            try:
+                service, backend = self._scheduled_h3()
+                summary = H3CorrectiveQualificationService(service, backend).candidate_summary(
+                    self._selected_task_id
+                )
+            except (RuntimeError, ValueError, OSError, AttributeError, KeyError, TypeError) as exc:
+                self.timed_span_detail.setText(f"Single-span H3 status unavailable — {exc}")
+            else:
+                self.timed_span_detail.setText(summary)
         h3_requires_approved_keyframes = h3_selected and bool(
             status.pending_keyframe_requirement_ids
         )

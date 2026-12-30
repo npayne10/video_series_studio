@@ -125,6 +125,11 @@ def _motion_review_text(
             f"{slot.picture_tag} | {slot.reference_id} | {slot.asset_id} | {slot.source_path}"
             for slot in execution.reference_slots
         )
+        audit = (
+            f"Review-only exclusions (outside node 138): {execution.negative_prompt}\n\n"
+            if TRACK_RULE in execution.prompt_validated_rules
+            else ""
+        )
         return (
             f"H3 — compiled conditioning, NOT visual qualification\n"
             f"Task: {compiled.task_id} | Shot: {compiled.shot_id}\n"
@@ -138,7 +143,7 @@ def _motion_review_text(
             f"Reference slot fingerprint: {execution.reference_slot_fingerprint}\n"
             f"Editorial/native frames: {execution.governed_frame_count}/{execution.provider_frame_count} at 24 fps\n"
             f"Native: {resolution.native_width}x{resolution.native_height}; delivery: {resolution.target_width}x{resolution.target_height}\n\n"
-            f"EXACT COMFYUI TEXT INPUT (node 138)\n\n{actual_prompt}\n\n"
+            f"{audit}EXACT COMFYUI TEXT INPUT (node 138)\n\n{actual_prompt}\n\n"
             "Review only: no provider job submitted, previous launch claims and media untouched. "
             "Prompt authority does not prove visual compliance."
         )

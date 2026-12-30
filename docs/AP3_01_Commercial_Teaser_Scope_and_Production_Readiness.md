@@ -380,3 +380,13 @@ After **Approve Schedule** and **Compile Approved Queue**, select a current queu
 For EP-001-SCN-001-SHT-001 inspect the H3-010 review without launching a job. Compare frame zero to the approved refined guide. Verify Picture 1 is Xorix and Picture 2 is ISG Mauritania. Expect one continuous 15-second track, 360 editorial frames at 24 fps, left-to-right approach, bow right and stern and rear engines left. Keep distant Xorix on the right, retain the 50 mm ship-relative view and hold the composition in the final moments. Reject reversed markings, unintended reframing and duplicated action instructions. These checks concern the prompt. Actual adherence awaits controlled generation and visual review.
 
 **Windows follow-up.** The first H3-010 review retained direction but omitted the bow and engine sides. The corrected compiler reads production-format asset requirements. Repeat readiness and motion review on the same approved guide and verify the bow points right toward Xorix with the stern and rear engines left. Visual qualification remains pending.
+
+### AP3-AUTO-22 — Arrival continuity investigation
+
+The first technical run completed on the RTX 5060 Ti with shared memory. The delivery scan found margin/area changes at frames 91, 95 and 114 and one discontinuity at 192 (8.000 s, mean channel change 60.3/255). This example fails the continuous wide track. Human decision state remains independently governed. The single-span normalizer trims the tail and promotes the normalized file without joining clips. Native comparison is pending.
+
+Retain Ref2VA for the two ordered image identities. Keep frame zero, model, seed, 20 steps, res_multistep/simple, 362 native and 360 editorial frames fixed for the first controlled comparison. Test one tracking block without feeding the negative keyword list into BasicGuider. Compare direction, complete silhouette, planet limb, ending hold, continuity, runtime and memory. A result at one seed cannot prove superiority. Test other shots separately before default adoption.
+
+If framing still drifts, evaluate reviewed moving composition guides near the midpoint and closing frame with Ref2VA. A low-detail motion reference is another experiment if the required camera path can be authored. FL2VA first/last alone sacrifices the current direct reference routing. Four-step turbo prioritizes speed. Longer context windows are unnecessary for this length. Native resolution improvement needs independent memory qualification. No alternate workflow is authorized to launch automatically.
+
+Sources: [ComfyUI H3](https://docs.comfy.org/tutorials/video/minimax/minimax-h3), [prompt guidance](https://docs.comfy.org/tutorials/video/minimax/minimax-h3-prompt-guide).
