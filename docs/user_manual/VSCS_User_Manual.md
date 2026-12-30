@@ -3511,3 +3511,13 @@ The refreshed STORY-001 result reports **six entity proposals, two existing XPD 
 In **Episode Assembly → Authoritative Episode Coverage**, select a governed episode. **Resolve Episode Shot Set** displays coverage and outstanding evidence. The single **Episode / Video Shots Complete…** button opens the qualification review for the selected episode. It is disabled until an episode is selected in the current project. Refreshing the episode list clears the selection.
 
 Inspecting a persisted timeline revision is read-only. Opening review does not declare completion, publish a timeline or start assembly. The existing checks for completed tasks and approved, selected media still apply.
+
+### AP3-AUTO-19 — Intelligent Scheduling and Resource Automation
+
+In **Production Packages → Scheduling**, review the current READY task count and resource matches. Opening the tab refreshes the displayed schedule and monitoring. **Refresh hardware** updates the shared inventory in the background. A local GPU supplies a suggested ID such as GPU-RTX5060TI-01. If detection is unavailable, select Manual resource and edit the suggested local ID as needed. **New resource** proposes an unused session ID. Select a registered row to edit it.
+
+Check the capability menu and state before choosing **Register / Update Resource**. The suggested video, image or reference capabilities reflect current task demand. Hardware detection cannot establish availability, installed models or provider readiness. Use the optional worker section only for a worker-based runtime. Choose a registered resource and narrow its inherited capabilities if needed. **New worker** proposes an unused ID. Neither form registers anything automatically.
+
+**Create Schedule Revision** refreshes task readiness before scheduling. Review assignments, priorities and deferrals. Confirm or correct the reviewer suggestion from the session or task approver. Edit the factual notes as necessary. Each revision gets a fresh draft. Add a reason when rejecting. Approval, queue compilation and lease recovery are separate operator actions.
+
+After **Approve Schedule** and **Compile Approved Queue**, select a current queue row and choose **Open in Production Execution**. Validate the exact task, profile, references and hardware before any separately authorised run.

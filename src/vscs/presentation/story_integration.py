@@ -357,6 +357,16 @@ def install_story_browser() -> None:
             handoff(recovery=True)
             execution.recovery_project = planning.projects.project_directory
 
+        def open_queue_entry() -> None:
+            table = planning.scheduling_queue_table
+            row = table.currentRow()
+            if row < 0 or table.item(row, 1) is None:
+                return
+            task_id = table.item(row, 1).text()
+            window._select_navigation_item(window.content_stack.indexOf(execution))
+            execution.select_task(task_id)
+
+        planning.scheduling_open_execution.clicked.connect(open_queue_entry)
         planning.open_execution_button.clicked.connect(handoff)
         planning.production_task_reconcile_accepted_provider_button.clicked.connect(open_recovery)
         execution.recover_provider_button.clicked.connect(recover)
