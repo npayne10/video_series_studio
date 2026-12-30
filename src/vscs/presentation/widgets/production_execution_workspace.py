@@ -313,6 +313,7 @@ class ProductionExecutionWorkspace(QWidget):
         )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self._selection_changed)
 
@@ -399,9 +400,13 @@ class ProductionExecutionWorkspace(QWidget):
         quality = page("Quality && Continuity")
         recovery = page("Recovery && Exceptions")
         prep.addWidget(guidance)
-        prep.addLayout(package_row)
+
         prep.addWidget(QLabel("Video provider"))
         prep.addWidget(self.provider_policy)
+        self.h3_guidance = QLabel()
+        self.h3_guidance.setWordWrap(True)
+        prep.addWidget(self.h3_guidance)
+        prep.addLayout(package_row)
         checks.addWidget(self.validate_provider_readiness_button)
         checks.addWidget(self.provider_readiness_state)
         checks.addWidget(self.details, 1)
@@ -513,6 +518,9 @@ class ProductionExecutionWorkspace(QWidget):
         self._update_start_enabled()
 
     def select_task(self, task_id: str, *, recovery: bool = False) -> None:
+        if self._automated_span_thread is not None or self._execution_active:
+            self.summary.setText("Finish monitoring the active task before switching tasks.")
+            return
         self.refresh()
         self.execution_tabs.setCurrentIndex(4 if recovery else 0)
         if recovery:
@@ -619,12 +627,12 @@ class ProductionExecutionWorkspace(QWidget):
         if inspect_motion:
             if not preflight.motion_review:
                 self.summary.setText(
-                    "AP2-MOTION-01 applies only to a full-shot single-span governed push-in. "
+                    "Exact H3 conditioning is unavailable for this plan. Check span and workflow authority. "
                     "No provider job submitted."
                 )
                 return
             dialog = QDialog(self)
-            dialog.setWindowTitle("AP2-MOTION-01 — Governed H3 Motion Review (No Generation)")
+            dialog.setWindowTitle("Governed H3 Motion Review (No Generation)")
             dialog.resize(960, 720)
             layout = QVBoxLayout(dialog)
             details = QTextEdit(dialog)
@@ -2199,6 +2207,12 @@ class ProductionExecutionWorkspace(QWidget):
             == "minimax_h3_automated_execution"
         )
         single = h3 and (self._timed_span_status is None or self._timed_span_status.span_count <= 1)
+        self.h3_guidance.setVisible(h3)
+        self.h3_guidance.setText(
+            "Select production for H3. For a continuous single span, go directly to Readiness & Preview. "
+            "Use Prepare Execution Package for multiple spans and review the required keyframes."
+        )
+        self.provider_readiness_state.setVisible(not single)
         for control in self.h3_controls:
             control.setVisible(single)
             control.setEnabled(

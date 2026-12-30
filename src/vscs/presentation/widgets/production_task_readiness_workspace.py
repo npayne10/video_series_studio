@@ -119,7 +119,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         )
         # Keep the compiler's original control and every existing signal/eligibility
         # binding, but replace the flat toolbar with purpose-specific action pages.
-        # The task table and readiness status remain common to all three pages.
+        # The task table and readiness status remain common to both pages.
         while actions_layout.count():
             actions_layout.takeAt(0)
         action_tabs = QTabWidget(group)
@@ -171,7 +171,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
 
         recovery = action_page(
             "production_task_recovery_actions",
-            "Recovery and exceptions",
+            "Task maintenance",
             "Use these only for the identified obsolete-authority or legacy provider-evidence gap. "
             "Normal media completion stays in Task workflow.",
         )

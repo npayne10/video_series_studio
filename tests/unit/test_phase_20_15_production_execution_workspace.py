@@ -374,3 +374,36 @@ def test_video_gpu_authorization_requires_exact_copyable_one_use_phrase(
 
     monkeypatch.setattr(QDialog, "exec", reject_mismatch)
     assert not workspace._confirm_one_use_video_gpu_authorization("PT-20-15-UI-001", "production")
+
+
+def test_execution_handoff_preserves_exact_task_and_never_starts(qtbot, tmp_path):
+    backend = WorkspaceBackend(tmp_path / "production_package.json")
+    workspace = ProductionExecutionWorkspace(lambda: ProductionExecutionUiService(backend))
+    qtbot.addWidget(workspace)
+    workspace.select_task(backend.candidate.task_id)
+    assert workspace._selected_task_id == backend.candidate.task_id
+    tabs = workspace.execution_tabs
+    assert [tabs.tabText(i).replace("&&", "&") for i in range(tabs.count())] == [
+        "Execution Preparation",
+        "Readiness & Preview",
+        "Generate & Monitor",
+        "Quality & Continuity",
+        "Recovery & Exceptions",
+    ]
+    for i, button in enumerate(
+        (
+            workspace.compile_package_button,
+            workspace.h3_verify_readiness_button,
+            workspace.h3_qualify_execution_button,
+            workspace.h3_temporal_qc_button,
+            workspace.h3_corrective_execution_button,
+        )
+    ):
+        tabs.setCurrentIndex(i)
+        assert tabs.widget(i).isAncestorOf(button)
+        assert workspace._selected_task_id == backend.candidate.task_id
+    workspace.select_task("missing")
+    assert workspace._selected_task_id is None
+    assert not workspace.start_button.isEnabled()
+    assert not workspace.h3_qualify_execution_button.isEnabled()
+    assert backend.start_calls == 0

@@ -102,7 +102,8 @@ def _motion_review_text(
     jobs: list[MiniMaxH3ComfyUICompiledJob],
 ) -> str:
     if len(plan.spans) == 1 and (
-        MOTION_RULE in plan.spans[0].prompt_validated_rules or (jobs and "138" in jobs[0].workflow)
+        MOTION_RULE in plan.spans[0].prompt_validated_rules
+        or (jobs and "138" in getattr(jobs[0], "workflow", {}))
     ):
         resolution = plan.spans[0].resolution
         execution, job = plan.spans[0], jobs[0]

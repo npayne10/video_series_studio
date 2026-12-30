@@ -92,7 +92,7 @@ def test_production_tasks_exposes_fail_closed_accepted_provider_action(
     qapp.processEvents()
 
     button = workspace.production_task_reconcile_accepted_provider_button
-    assert button.text() == "Reconcile Accepted Provider Production"
+    assert button.text() == "Open Provider Recovery…"
     assert not button.isEnabled()
     assert "functional-acceptance" in button.toolTip().casefold()
 
@@ -107,3 +107,11 @@ def test_production_tasks_exposes_fail_closed_accepted_provider_action(
 
     assert button.isEnabled()
     assert "without rerendering" in button.toolTip()
+    button.click()
+    execution = window.production_execution_workspace
+    assert window.content_stack.currentWidget() is execution
+    assert execution.execution_tabs.currentIndex() == 4
+    assert execution.recovery_task_id == _task().task_id
+    assert execution.recover_provider_button.isEnabled()
+    execution.refresh()
+    assert not execution.recover_provider_button.isEnabled()

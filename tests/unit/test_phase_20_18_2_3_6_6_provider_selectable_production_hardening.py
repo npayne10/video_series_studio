@@ -219,6 +219,12 @@ def _backend(tmp_path: Path, monkeypatch):
     )
     task = _task()
     backend.tasks.save(task)
+    for setting in ("ENDPOINT", "INPUT_DIR", "OUTPUT_DIR"):
+        monkeypatch.delenv("VSCS_H3_COMFYUI_" + setting, raising=False)
+    projects = SimpleNamespace(project_directory=backend.project_directory)
+    backend.authority_packages = SimpleNamespace(
+        projects=projects, planning=SimpleNamespace(projects=projects)
+    )
     backend.candidates = lambda: (task,)
     backend.package_compilation = _PackageCompilation(package_path)  # type: ignore[assignment]
     backend.provider_policy_selections.select(
@@ -358,3 +364,26 @@ def test_provider_execution_rechecks_readiness_and_blocks_missing_keyframe(
         )
 
     assert _H3Execution.executed is False
+
+
+@pytest.mark.parametrize("reason", ["no consent", "changed plan", "withdrawn schedule"])
+def test_h3_authorization_bound_to_review(tmp_path, monkeypatch, reason):
+    from dataclasses import replace
+
+    backend, task = _backend(tmp_path, monkeypatch)
+    review = backend.provider_execution_readiness_for_profile(task.task_id, profile="production")
+    if reason == "no consent":
+        review = None
+    elif reason == "changed plan":
+        review = replace(review, provider_plan_fingerprint="b" * 64)
+    else:
+        backend.candidates = lambda: ()
+    with pytest.raises(
+        ProductionExecutionError,
+        match=r"authorization required|changed after review|approved executable schedule",
+    ):
+        backend.run_automated_timed_span_orchestration_for_profile(
+            task.task_id, profile="production", authorized_readiness=review
+        )
+    assert not _H3Execution.executed
+    assert not backend._h3_claim_path(task.task_id, "production").exists()

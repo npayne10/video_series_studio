@@ -370,9 +370,8 @@ def test_obsolete_ready_row_is_not_h3_ready_and_current_replacement_is_explicit(
     qapp.processEvents()
     assert workspace.open_execution_button.isEnabled()
     workspace.open_execution_button.click()
+    assert window.content_stack.currentWidget() is window.production_execution_workspace
     assert window.production_execution_workspace._selected_task_id is None
-    # The other H3 review controls use the same current/READY gate even
-    # when their action tab was not active during the readiness refresh.
 
 
 def test_h3_motion_review_displays_exact_conditioning_without_live_call(
@@ -460,7 +459,7 @@ def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
             ),
         ),
         (
-            "Recovery and exceptions",
+            "Task maintenance",
             (
                 workspace.production_task_supersede_button,
                 workspace.production_task_reconcile_accepted_provider_button,
@@ -492,5 +491,6 @@ def test_production_task_actions_are_grouped_and_tab_switching_is_read_only(
     assert workspace.production_task_reconcile_completion_button.isEnabled()
     assert not workspace.production_task_priority_apply_button.isEnabled()
     assert not any(control.isEnabled() for control in groups[1][1])
-    assert not any(control.isEnabled() for control in groups[2][1])
+    assert not workspace.open_execution_button.isEnabled()
+    tabs.setCurrentIndex(0)
     assert workspace.production_task_reconcile_completion_button.isVisibleTo(tabs)

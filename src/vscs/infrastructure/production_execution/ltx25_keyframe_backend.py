@@ -540,6 +540,13 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             != MINIMAX_H3_POLICY_PROFILE_ID
         ):
             raise ProductionExecutionError("Select MiniMax H3 in the production profile.")
+        packages = self.authority_packages
+        if (
+            packages is None
+            or packages.planning.projects is not packages.projects
+            or packages.projects.project_directory != self.project_directory
+        ):
+            raise ProductionExecutionError("H3 planning authority does not match the open project.")
         if not any(candidate.task_id == task_id for candidate in self.candidates()):
             raise ProductionExecutionError("Task is absent from the approved executable schedule.")
 
@@ -1023,6 +1030,11 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 task.task_id,
                 normalized,
             )
+            if (
+                provider_profile.fingerprint != readiness.provider_profile_fingerprint
+                or provider_profile.profile_id != readiness.provider_profile_id
+            ):
+                raise ProductionExecutionError("Provider changed after readiness review.")
             if provider_profile.profile_id == LTX25_CANDIDATE_C_POLICY_PROFILE_ID:
                 if self.comfyui_output_directory is None:
                     raise ProductionExecutionError(
