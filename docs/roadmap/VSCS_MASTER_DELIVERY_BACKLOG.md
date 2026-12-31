@@ -668,6 +668,8 @@ Implemented for qualification. Local synthetic and offscreen screening tested. A
 
 ### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
 
+AP3-AUTO-24A fixes the preview crash when adaptive guides omit the legacy horizontal gap. Regression coverage opens both review dialogs with compiled proposals.
+
 Implemented for the 15-second H3 wide orbital track. Live visual acceptance remains open. Preserve the three prior attempts. Require explicit third-candidate motion failure, reviewed adaptive guides and separate single-use authorization. Qualify perceptible travel, hull and planet clearance, steady scale, heading and closing hold before considering media selection. Physical depth and camera speed remain unverified.
 
 ### AP3-AUTO-23 — Governed Multi-Anchor Tracking for Moving Assets

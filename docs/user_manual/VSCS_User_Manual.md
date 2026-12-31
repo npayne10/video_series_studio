@@ -3541,6 +3541,8 @@ In Production Execution → Quality & Continuity, use **Review H3 Temporal Visua
 
 ### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
 
+Adaptive guide labels show the minimum estimated silhouette clearance. The earlier multi-anchor labels show the horizontal gap between bounding boxes. If a previous version failed with `KeyError: 'gap_px'`, reopen the preview after updating VSCS. No new generation or repeated QC decision is required.
+
 1. In Production Execution → Quality & Continuity, use **Review Multi-Anchor Temporal QC** for the third candidate. Watch the managed clip. Only a recorded motion failure makes the adaptive path eligible. Preserve all earlier evidence.
 2. Under Recovery & Exceptions choose **Preview Adaptive Tracking (No Generation)**. Inspect all five PNGs and the **Play trajectory** tab. Play or scrub the 15-second diagram. It shows timing and approximate shapes. The PNGs establish the actual proposed conditioning. Check stars, engine glow, faint seams, limb, margins and identity. Record an explicit composition decision.
 3. The planner treats distant Xorix as fixed. It estimates rightward motion relative to a parallel camera from hull width and 12 seconds of travel, capped at 9% of the native width. It screens every pixel step for six pixels of silhouette clearance and blocks travel below the greater of 24 pixels and 6.5% of hull width (rounded). Horizontal bounding boxes may overlap. Inspect the actual silhouettes. If blocked, review framing before changing any authority.

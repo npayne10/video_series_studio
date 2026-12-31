@@ -147,12 +147,13 @@ class H3TrajectoryReviewDialog(QDialog):
             )
             if tracking:
                 metrics = tracking[i]
-                label.setText(
-                    f"Frame {anchor.frame} · {anchor.frame / 24:.2f}s · +{metrics['advance_px']} px · gap {metrics['gap_px']} px"
+                separation = (
+                    f"estimated silhouette clearance ≥{metrics['clearance_floor_px']} px"
+                    if adaptive
+                    else f"gap {metrics['gap_px']} px"
                 )
-            if adaptive:
                 label.setText(
-                    f"Frame {anchor.frame} · +{tracking[i]['advance_px']} px · estimated silhouette clearance ≥6 px"
+                    f"Frame {anchor.frame} · {anchor.frame / 24:.2f}s · +{metrics['advance_px']} px · {separation}"
                 )
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             column.addWidget(label)

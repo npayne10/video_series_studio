@@ -59,9 +59,15 @@ def test_unsafe(box):
 
 
 @pytest.mark.parametrize("adaptive", [False, True])
-def test_offline_chain(tmp_path, monkeypatch, adaptive):
+def test_offline_chain(tmp_path, monkeypatch, adaptive, qtbot):
+    from PySide6.QtWidgets import QLabel, QTabWidget
+
     from vscs.infrastructure.production_execution import h3_multi_anchor_qualification as multi
     from vscs.infrastructure.production_execution import h3_trajectory_review as review
+    from vscs.presentation.widgets.h3_trajectory_review_dialog import (
+        H3TrajectoryReviewDialog,
+        TrackPreview,
+    )
 
     def node(kind, **inputs):
         return {"class_type": kind, "inputs": inputs}
@@ -102,8 +108,17 @@ def test_offline_chain(tmp_path, monkeypatch, adaptive):
     stream = io.BytesIO()
     opening().resize((1280, 720)).save(stream, format="PNG")
     raw = stream.getvalue()
+    source = tmp_path / "reference.png"
+    source.write_bytes(raw)
     refs = [
-        SimpleNamespace(asset_id=name, to_dict=lambda: {})
+        SimpleNamespace(
+            asset_id=name,
+            to_dict=lambda name=name: {
+                "picture_tag": name,
+                "reference_id": name,
+                "source_path": str(source),
+            },
+        )
         for name in ("CAP-PLN-002", "CAP-SHP-001")
     ]
     span = SimpleNamespace(
@@ -149,6 +164,31 @@ def test_offline_chain(tmp_path, monkeypatch, adaptive):
         and not authority["gpu_execution_authorized"]
     )
     assert len(authority["tracking"]) == 5
+    dialog = H3TrajectoryReviewDialog(SimpleNamespace(), result)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    tabs = dialog.findChild(QTabWidget)
+    assert tabs.tabText(0) == "Tracking guides"
+    labels = [label.text() for label in tabs.widget(0).findChildren(QLabel)]
+    for anchor, metrics in zip(result.anchors, authority["tracking"], strict=True):
+        expected = (
+            f"estimated silhouette clearance ≥{metrics['clearance_floor_px']} px"
+            if adaptive
+            else f"gap {metrics['gap_px']} px"
+        )
+        assert any(
+            label.startswith(f"Frame {anchor.frame} ·") and label.endswith(expected)
+            for label in labels
+        )
+    preview = dialog.findChild(TrackPreview)
+    if adaptive:
+        assert tabs.tabText(1) == "Play trajectory"
+        tabs.setCurrentIndex(1)
+        preview.slider.setValue(359)
+        assert "closing hold" in preview.caption.text()
+    else:
+        assert preview is None
+    dialog.reject()
     workflow = json.loads(result.workflow_json)
     assert graph["126"]["inputs"]["conditioning"] == ["144", 0]
     assert workflow["126"]["inputs"]["conditioning"] == ["207", 0]
