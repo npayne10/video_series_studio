@@ -390,3 +390,9 @@ Retain Ref2VA for the two ordered image identities. Keep frame zero, model, seed
 If framing still drifts, evaluate reviewed moving composition guides near the midpoint and closing frame with Ref2VA. A low-detail motion reference is another experiment if the required camera path can be authored. FL2VA first/last alone sacrifices the current direct reference routing. Four-step turbo prioritizes speed. Longer context windows are unnecessary for this length. Native resolution improvement needs independent memory qualification. No alternate workflow is authorized to launch automatically.
 
 Sources: [ComfyUI H3](https://docs.comfy.org/tutorials/video/minimax/minimax-h3), [prompt guidance](https://docs.comfy.org/tutorials/video/minimax/minimax-h3-prompt-guide).
+
+### AP3-AUTO-23 — Arrival tracking experiment
+
+The two deliveries jump at frames 192 and 193 respectively. The first event was also reported in native output. Confirm the second independently. Hold seed, references, approved opening, prompt, length and model constant and vary only the timeline guides. Use one H3 span with four additional MiniMaxH3AddGuide nodes. This isolates conditioning while preserving the existing execution evidence. Camera movement, 16 GB VRAM fit and visual quality remain unqualified. No automatic fallback.
+
+ComfyUI supports chained image guides (https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_minimax_h3.py). Lightricks documents indexed interpolation (https://github.com/Lightricks/LTX-2/blob/main/packages/ltx-pipelines/docs/pipelines.md). Treat LTX as a separate comparison requiring its own frame grid, memory and identity checks. Neither workflow guarantees continuous physical motion.

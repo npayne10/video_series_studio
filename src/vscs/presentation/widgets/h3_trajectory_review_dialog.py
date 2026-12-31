@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
@@ -45,6 +46,13 @@ class H3TrajectoryReviewDialog(QDialog):
             "viewpoint, required occlusion and complete coverage. These stills constrain selected "
             "frames only; they are not a true 3D camera path. No GPU execution is authorized."
         )
+        authority = json.loads(proposal.authority_json)
+        tracking = authority.get("tracking")
+        if tracking:
+            self.setWindowTitle("AP3-AUTO-23 — Orbital tracking review (No Generation)")
+            heading.setText(
+                "Inspect the whole hull, rightward heading, planet limb and closing hold. These 2D guides shift the left portion of the opening. Check stars and seams. Estimated gaps exclude faint pixels. Physical travel and between-guide continuity require visual QC."
+            )
         heading.setWordWrap(True)
         layout.addWidget(heading)
         tabs = QTabWidget(self)
@@ -59,6 +67,11 @@ class H3TrajectoryReviewDialog(QDialog):
                 f"{anchor.scale_permille / 10:.1f}% projection"
                 + (" (opening preview only)" if anchor.frame == 0 else "")
             )
+            if tracking:
+                metrics = tracking[i]
+                label.setText(
+                    f"Frame {anchor.frame} · {anchor.frame / 24:.2f}s · +{metrics['advance_px']} px · gap {metrics['gap_px']} px"
+                )
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             column.addWidget(label)
             pixmap = QPixmap()
@@ -76,8 +89,13 @@ class H3TrajectoryReviewDialog(QDialog):
             image.setAlignment(Qt.AlignmentFlag.AlignCenter)
             column.addWidget(image)
             grid.addWidget(cell, i // 2, i % 2)
-        tabs.addTab(previews, "Frame composition proposals")
-        authority = json.loads(proposal.authority_json)
+        if tracking:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(previews)
+            tabs.addTab(scroll, "Tracking guides")
+        else:
+            tabs.addTab(previews, "Frame composition proposals")
         references = QWidget(tabs)
         reference_grid = QGridLayout(references)
         for i, ref in enumerate(authority["direct_references"]):
@@ -126,6 +144,10 @@ class H3TrajectoryReviewDialog(QDialog):
             "I inspected every guide and confirm stationary single-prop composition, viewpoint, identity, coverage and occlusion.",
             self,
         )
+        if tracking:
+            self.reviewed.setText(
+                "I inspected all five frames for identity, heading, separation, margins, scale and the closing hold."
+            )
         layout.addWidget(self.reviewed)
         self.notes = QTextEdit(self)
         self.notes.setPlaceholderText(
@@ -159,7 +181,7 @@ class H3TrajectoryReviewDialog(QDialog):
             self.status.setText(f"Trajectory review blocked: {exc}")
             return
         self.result_message = (
-            f"AP2-MOTION-03 composition review recorded: {path}. "
+            f"H3 composition review recorded: {path}. "
             "No generation or media approval; live feasibility and visual qualification pending."
         )
         self.accept()

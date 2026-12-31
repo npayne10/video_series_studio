@@ -449,3 +449,9 @@ python -m vscs.infrastructure.production_execution.h3_temporal_analysis $technic
 ```
 
 Match the printed delivery SHA-256 to the managed candidate. This read-only check uses the recorded native filename, receipt checksum and expected counts. It cannot authenticate an arbitrary copied JSON report. Missing, moved or changed native media leaves origin unresolved. Inspect zero-based frames 191 and 192 in both files for Arrival. A common event predates VSCS normalization. If only delivery flags, inspect the raw pair manually before blaming assembly. Preserve both originals and every claim. Never schedule an automatic retry. Require explicit visual review before continuity publication.
+
+### AP3-AUTO-23 — Arrival
+
+1. Preserve both rejected candidates and verify their linked temporal QC. Check native and delivery around zero-based frames 191–194. A repeated event near eight seconds alone cannot identify the cause.
+2. Under Recovery & Exceptions open Review H3 Trajectory (No Generation). Verify 0 / 96 / 192 / 288 / 359 at 24 fps. Confirm a small positive advance, stable scale, full planet, clear margins and a closing hold. The last frame is at 14.958 seconds. Reject visible strip seams or incorrect layout.
+3. Stop for composition review. The ordinary single-guide route stays closed. Separate live consent is required. If a job is ambiguous inspect evidence and never resubmit. Verify the entire result before publishing a closing boundary.

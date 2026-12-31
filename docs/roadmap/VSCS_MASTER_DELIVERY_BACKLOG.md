@@ -665,3 +665,9 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 ### AP3-AUTO-22 — Intelligent Temporal QC and Governed Camera Continuity
 
 Implemented for qualification. Local synthetic and offscreen screening tested. Arrival delivery reproduces a single abrupt event at frame 192. Native comparison, Windows UI, corrected live result and owner acceptance remain open. Hold the failed framing example for regression. No production media in source control. Check CI on the task commit. Next compare the retained native output, then separately qualify the revised tracking prompt with fixed references, seed and workload. If necessary, qualify moving two-asset guides separately. Do not repurpose the stationary single-prop trajectory approval. Track semantic asset coverage and physical camera verification separately from image-change heuristics.
+
+### AP3-AUTO-23 — Governed Multi-Anchor Tracking for Moving Assets
+
+- [x] Add offline five-guide orbital review, measured scale and gap checks, separate policy and exact staged guide receipt verification. Preserve the earlier prop route and all claims.
+- [ ] Arrival qualification. Record corrective human QC and verify native frames 192–193. Inspect the approved opening projection and all guides on Windows. Any live attempt needs separate authorization. Confirm resource fit, full temporal QC and owner acceptance before continuing. No automatic retries.
+- [ ] If H3 fails, evaluate an independently qualified LTX-2.5 interpolation route with matching composition, duration and review evidence. Keep AP3-AUTO-22A reference comparison separate.

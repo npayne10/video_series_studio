@@ -18,13 +18,13 @@ from tempfile import TemporaryDirectory
 from typing import Any, cast
 
 from PIL import Image, ImageOps
-
 from vscs.application.production_execution import ProductionExecutionError
 from vscs.domain.generated_media import GeneratedMediaKind, GeneratedMediaState
 
 from .h3_controlled_qualification import _write_once
 from .h3_corrective_qualification import H3CorrectiveQualificationService, _read, _sha
-from .h3_motion_contract import MOTION_RULE
+from .h3_motion_contract import MOTION_RULE, TRACK_RULE
+from .h3_tracking_guides import TRACK_POLICY, tracking_guides
 from .ltx25_keyframe_backend import LocalComfyUIProductionExecutionBackend
 from .minimax_h3_automated_execution import MiniMaxH3AutomatedExecutionService
 from .minimax_h3_comfyui_provider import (
@@ -78,8 +78,10 @@ class H3TrajectoryProposal:
 
     def label(self) -> str:
         authority = json.loads(self.authority_json)
+        moving = authority["policy"] == TRACK_POLICY
+        title = "AP3-AUTO-23" if moving else "AP2-MOTION-03"
         return (
-            f"AP2-MOTION-03 — REVIEW ONLY, no provider execution\n"
+            f"{title} — REVIEW ONLY, no provider execution\n"
             f"Task: {self.task_id} | Shot: {authority['shot_id']}\n"
             f"Proposal: {self.fingerprint}\n"
             f"Current package: {authority['package_fingerprint']}\n"
@@ -91,7 +93,7 @@ class H3TrajectoryProposal:
             f"Unchanged direct reference slots: {authority['reference_slot_fingerprint']}\n"
             f"Editorial/native: {authority['editorial_frames']}/{authority['native_frames']} frames at 24 fps\n"
             f"Guide canvas: {authority['native_width']}x{authority['native_height']} (expected native)\n"
-            "Original opening and all canonical reference inputs remain unchanged. Three additional stills "
+            f"Original opening and all canonical reference inputs remain unchanged. {len(self.anchors) - 1} additional stills "
             "are proposed only as timeline composition constraints; they do not prove physical travel "
             "or eliminate between-anchor drift. GPU memory fit and visual compliance remain unverified.\n"
             "Original and corrective launch claims remain permanent. No media approval or generation."
@@ -104,14 +106,34 @@ def _encode_png(image: Image.Image) -> bytes:
     return output.getvalue()
 
 
-def _anchors(execution: MiniMaxH3SpanExecution, opening: bytes) -> tuple[H3TrajectoryAnchor, ...]:
+def _anchors(
+    execution: MiniMaxH3SpanExecution,
+    opening: bytes,
+    *,
+    measurements: list[dict[str, object]] | None = None,
+) -> tuple[H3TrajectoryAnchor, ...]:
     if hashlib.sha256(opening).hexdigest() != execution.guide_image_sha256:
         raise ProductionExecutionError("Opening guide checksum changed before trajectory proposal")
-    # Bound to the actual qualified full-shot 15-second push-in workload.
-    # Current qualification intentionally does not extend it.
+    moving = TRACK_RULE in execution.prompt_validated_rules
+    if moving:
+        refs = execution.reference_slots
+        prompt = execution.positive_prompt.casefold()
+        if (
+            MOTION_RULE in execution.prompt_validated_rules
+            or len(refs) != 2
+            or not refs[0].asset_id.startswith("CAP-PLN-")
+            or not refs[1].asset_id.startswith("CAP-SHP-")
+            or "bow pointing screen right" not in prompt
+            or "track alongside at a steady distance with the entire hull and the distant planet disc inside the wide frame through the closing hold"
+            not in prompt
+            or (execution.resolution.native_width, execution.resolution.native_height) != (608, 352)
+        ):
+            raise ProductionExecutionError(
+                "Tracking requires a wide rightward parallel hold with planet then ship references at 608 by 352"
+            )
     last = execution.governed_frame_count - 1
     if (
-        MOTION_RULE not in execution.prompt_validated_rules
+        (not moving and MOTION_RULE not in execution.prompt_validated_rules)
         or execution.sequence_number != 1
         or execution.global_start_frame != 0
         or execution.guide_frame_idx != 0
@@ -119,11 +141,16 @@ def _anchors(execution: MiniMaxH3SpanExecution, opening: bytes) -> tuple[H3Traje
         or execution.governed_frame_count != 360
         or execution.provider_frame_count != 362
         or (execution.resolution.target_width, execution.resolution.target_height) != (1280, 720)
-        or len({slot.asset_id for slot in execution.reference_slots}) != 1
-        or any(not slot.asset_id.startswith("CAP-PRP-") for slot in execution.reference_slots)
+        or (not moving and len({slot.asset_id for slot in execution.reference_slots}) != 1)
+        or (
+            not moving
+            and any(not slot.asset_id.startswith("CAP-PRP-") for slot in execution.reference_slots)
+        )
     ):
         raise ProductionExecutionError(
-            "AP2-MOTION-03 is limited to the qualified full-shot 360/362-frame push-in"
+            "Tracking requires one 360/362-frame shot with approved frame zero"
+            if moving
+            else "AP2-MOTION-03 is limited to the qualified full-shot 360/362-frame push-in"
         )
     width, height = execution.resolution.native_width, execution.resolution.native_height
     try:
@@ -145,6 +172,16 @@ def _anchors(execution: MiniMaxH3SpanExecution, opening: bytes) -> tuple[H3Traje
     # for byte unchanged in the baseline graph. At frame 12 constrain the
     # early drift; use frame 180 and the last editorial frame (not native tail).
     result: list[H3TrajectoryAnchor] = []
+    if moving:
+        try:
+            for frame, still, metrics in tracking_guides(native):
+                if measurements is not None:
+                    measurements.append(metrics)
+                png = _encode_png(still)
+                result.append(H3TrajectoryAnchor(frame, 1000, png, hashlib.sha256(png).hexdigest()))
+        except ValueError as exc:
+            raise ProductionExecutionError(f"Tracking layout blocked — {exc}") from exc
+        return tuple(result)
     for frame in (0, 12, 180, last):
         scale = 1000 + round((CLOSING_SCALE_PERMILLE - 1000) * frame / last)
         crop_w, crop_h = width * 1000 / scale, height * 1000 / scale
@@ -182,7 +219,10 @@ def compile_trajectory_proposal(
     predecessor_links: tuple[dict[str, str], ...],
 ) -> H3TrajectoryProposal:
     """Compile actual chained native AddGuide wiring, isolated from live execution."""
-    anchors = _anchors(execution, opening)
+    measurements: list[dict[str, object]] = []
+    anchors = _anchors(execution, opening, measurements=measurements)
+    moving = TRACK_RULE in execution.prompt_validated_rules
+    policy = TRACK_POLICY if moving else POLICY
     if (
         baseline.job_id != execution.job_id
         or _fingerprint(baseline.workflow) != baseline.workflow_fingerprint
@@ -220,7 +260,7 @@ def compile_trajectory_proposal(
 
     identity = _fingerprint(
         {
-            "policy": POLICY,
+            "policy": policy,
             "task": task_id,
             "package": package_fingerprint,
             "baseline_plan": baseline_plan_fingerprint,
@@ -266,7 +306,7 @@ def compile_trajectory_proposal(
     # references and original guide must be exactly the prior baseline graph.
     manifest = {
         "schema_version": "1.0",
-        "policy": POLICY,
+        "policy": policy,
         "review_only": True,
         "gpu_execution_authorized": False,
         "approved_media": False,
@@ -293,6 +333,11 @@ def compile_trajectory_proposal(
         "final_conditioning_node": previous,
         "construction": "centered bounded 2D composition proxies, not genuine 3D trajectory",
     }
+    if moving:
+        manifest["tracking"] = measurements
+        manifest["construction"] = (
+            "Constant-scale screen-space tracking proxies with a fixed planet and closing hold"
+        )
     return H3TrajectoryProposal(
         task_id,
         json.dumps(manifest, sort_keys=True, ensure_ascii=False),

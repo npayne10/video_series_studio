@@ -45,7 +45,7 @@ class H3TemporalQCDialog(QDialog):
             "Watch the entire clip; scrub opening, approximately 4s, 8s, 11.7-12s, closing and any other suspect interval. "
             "Assess every criterion over the complete shot against the governed opening and camera authority."
             + (
-                " Compare approved anchors at 0.00s, 0.50s, 7.50s and 14.96s and every interval between them."
+                " Compare every approved anchor listed below and inspect all intervening frames."
                 if service.qualification_stage == "AP2-MOTION-04"
                 else ""
             )

@@ -73,7 +73,11 @@ class H3QualificationPreparation:
             "failure may leave an active or ambiguous provider job. No automatic retry, "
             "media approval, selection or task completion."
             + (
-                "\n\nAP2-MOTION-04: approved guides at frames 0, 12, 180, 359. Three additional image encodings; GPU/RAM fit is NOT established. The stills do not establish a physical 3D trajectory."
+                "\n\nAP3-AUTO-23 — approved guides at frames 0, 96, 192, 288 and 359. Four additional image encodings. GPU/RAM fit and physical travel remain unverified."
+                if self.multi_anchor
+                and len(json.loads(self.predecessor or "{}").get("approved_guide_bindings", []))
+                == 4
+                else "\n\nAP2-MOTION-04: approved guides at frames 0, 12, 180, 359. Three additional image encodings; GPU/RAM fit is NOT established. The stills do not establish a physical 3D trajectory."
                 if self.multi_anchor
                 else ""
             )

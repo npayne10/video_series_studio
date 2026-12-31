@@ -35,7 +35,9 @@ from .h3_corrective_qualification import (
     _read,
     _sha,
 )
-from .h3_trajectory_review import H3TrajectoryProposal, H3TrajectoryReviewService
+from .h3_motion_contract import TRACK_RULE
+from .h3_tracking_guides import TRACK_FRAMES, TRACK_POLICY
+from .h3_trajectory_review import POLICY, H3TrajectoryProposal, H3TrajectoryReviewService
 from .ltx25_keyframe_backend import LocalComfyUIProductionExecutionBackend
 from .minimax_h3_automated_execution import MiniMaxH3AutomatedExecutionService
 from .minimax_h3_comfyui_provider import (
@@ -197,7 +199,13 @@ class MultiAnchorH3WorkflowCompiler(MiniMaxH3ComfyUIWorkflowCompiler):
         # after translating only the original image paths, conditioning and save path.
         comparison = copy.deepcopy(reviewed)
         additional = authority["additional_guide_bindings"]
-        if [row["frame"] for row in additional] != [12, 180, 359]:
+        moving = TRACK_RULE in execution.prompt_validated_rules
+        frames = TRACK_FRAMES if moving else (0, 12, 180, 359)
+        if (
+            authority["policy"] != (TRACK_POLICY if moving else POLICY)
+            or tuple(a.frame for a in self.approved.proposal.anchors) != frames
+            or tuple(row["frame"] for row in additional) != frames[1:]
+        ):
             raise ProductionExecutionError("Unexpected approved H3 guide frames")
         for row in additional:
             comparison.pop(row["load_image_node"])
@@ -277,6 +285,14 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         self._trajectory = H3TrajectoryReviewService(service, backend)
         self._active = False
         self.approved = self._load_approval()
+        if self.approved.authority["policy"] == TRACK_POLICY:
+            self.temporal_criteria = (
+                *TEMPORAL_CRITERIA,
+                (
+                    "trajectory_anchors",
+                    "Compare frames 0, 96, 192, 288 and 359 and all intervals. Entire hull and planet remain separate at steady scale, with rightward tracking and a closing hold.",
+                ),
+            )
         original_provider = getattr(service.orchestrator, "provider", None)
         if (
             not isinstance(service.orchestrator, GovernedMiniMaxH3SpanOrchestrationService)
@@ -543,9 +559,9 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         if _fingerprint(graph) != prepared.report.workflow_fingerprints[0]:
             raise ProductionExecutionError("Authorized live workflow evidence changed")
         names = evidence.get("staged_input_names")
-        if not isinstance(names, list) or tuple(Path(str(i)).name for i in names[-3:]) != tuple(
-            anchor.filename for anchor in self.approved.proposal.anchors[1:]
-        ):
+        if not isinstance(names, list) or tuple(
+            Path(str(i)).name for i in names[-len(self.approved.proposal.anchors) + 1 :]
+        ) != tuple(anchor.filename for anchor in self.approved.proposal.anchors[1:]):
             raise ProductionExecutionError("Provider receipt lacks exact approved timeline inputs")
 
     def execute(
