@@ -22,7 +22,12 @@ from PIL import Image, ImageOps
 from vscs.application.production_execution import ProductionExecutionError
 from vscs.domain.generated_media import GeneratedMediaKind, GeneratedMediaState
 
-from .h3_adaptive_tracking import ADAPTIVE, adaptive_guides
+from .h3_adaptive_tracking import (
+    ADAPTIVE,
+    LEGACY_ADAPTIVE,
+    adaptive_guides,
+    validate_continuous_close,
+)
 from .h3_controlled_qualification import _write_once
 from .h3_corrective_qualification import H3CorrectiveQualificationService, _read, _sha
 from .h3_motion_contract import MOTION_RULE, TRACK_RULE
@@ -82,8 +87,10 @@ class H3TrajectoryProposal:
         authority = json.loads(self.authority_json)
         moving = authority["policy"] == TRACK_POLICY
         title = (
-            "AP3-AUTO-24"
+            "AP3-AUTO-24B"
             if authority["policy"] == ADAPTIVE
+            else "AP3-AUTO-24"
+            if authority["policy"] == LEGACY_ADAPTIVE
             else "AP3-AUTO-23"
             if moving
             else "AP2-MOTION-03"
@@ -119,6 +126,7 @@ def _anchors(
     opening: bytes,
     *,
     adaptive: bool = False,
+    legacy: bool = False,
     measurements: list[dict[str, object]] | None = None,
 ) -> tuple[H3TrajectoryAnchor, ...]:
     if hashlib.sha256(opening).hexdigest() != execution.guide_image_sha256:
@@ -183,7 +191,10 @@ def _anchors(
     result: list[H3TrajectoryAnchor] = []
     if moving:
         try:
-            for frame, still, metrics in (adaptive_guides if adaptive else tracking_guides)(native):
+            if adaptive and not legacy:
+                validate_continuous_close(execution.positive_prompt)
+            guides = adaptive_guides(native, legacy=legacy) if adaptive else tracking_guides(native)
+            for frame, still, metrics in guides:
                 if measurements is not None:
                     measurements.append(metrics)
                 png = _encode_png(still)
@@ -227,16 +238,25 @@ def compile_trajectory_proposal(
     opening: bytes,
     predecessor_links: tuple[dict[str, str], ...],
     adaptive: bool = False,
+    legacy: bool = False,
 ) -> H3TrajectoryProposal:
     """Compile actual chained native AddGuide wiring, isolated from live execution."""
     measurements: list[dict[str, object]] = []
-    anchors = _anchors(execution, opening, adaptive=adaptive, measurements=measurements)
+    anchors = _anchors(
+        execution, opening, adaptive=adaptive, legacy=legacy, measurements=measurements
+    )
     moving = TRACK_RULE in execution.prompt_validated_rules
     if adaptive and (not moving or len(predecessor_links) != 3):
         raise ProductionExecutionError(
             "Adaptive tracking requires three rejected predecessors and orbital tracking"
         )
-    policy = ADAPTIVE if adaptive else TRACK_POLICY if moving else POLICY
+    policy = (
+        (LEGACY_ADAPTIVE if legacy else ADAPTIVE)
+        if adaptive
+        else TRACK_POLICY
+        if moving
+        else POLICY
+    )
     if (
         baseline.job_id != execution.job_id
         or _fingerprint(baseline.workflow) != baseline.workflow_fingerprint
@@ -350,7 +370,9 @@ def compile_trajectory_proposal(
     if moving:
         manifest["tracking"] = measurements
         manifest["construction"] = (
-            "Constant-scale screen-space tracking proxies with a fixed planet and closing hold"
+            "Continuous rightward motion through frame 359. Hold wide framing while easing the approach."
+            if policy == ADAPTIVE
+            else "Constant-scale screen-space tracking proxies with a fixed planet and closing hold"
         )
     return H3TrajectoryProposal(
         task_id,
@@ -388,8 +410,12 @@ class H3TrajectoryReviewService:
         self._previous = H3CorrectiveQualificationService(service, backend)
 
     def prepare(
-        self, task_id: str, *, successor_media_id: str | None = None
+        self, task_id: str, *, successor_media_id: str | None = None, legacy: bool = False
     ) -> H3TrajectoryProposal:
+        if legacy and (not self.adaptive or not successor_media_id):
+            raise ProductionExecutionError(
+                "Legacy adaptive timing is available only for existing media review"
+            )
         task = self._previous._ready_task(task_id)
         if not task.shot_id:
             raise ProductionExecutionError("Trajectory review requires a governed shot")
@@ -576,6 +602,7 @@ class H3TrajectoryReviewService:
                     )
             return compile_trajectory_proposal(
                 adaptive=self.adaptive,
+                legacy=legacy,
                 task_id=task_id,
                 shot_id=task.shot_id,
                 package_fingerprint=report.package_fingerprint,

@@ -73,7 +73,7 @@ class H3QualificationPreparation:
             "failure may leave an active or ambiguous provider job. No automatic retry, "
             "media approval, selection or task completion."
             + (
-                "\n\nAP3-AUTO-24 — Adaptive tracking, five guides. One separate attempt. Confirm travel and coverage in temporal review."
+                "\n\nAP3-AUTO-24B — Continuous rightward tracking through frame 359, five guides. One separate attempt. Confirm travel and coverage in temporal review."
                 if self.multi_anchor
                 and len(json.loads(self.predecessor or "{}").get("predecessors", [])) == 3
                 else "\n\nAP3-AUTO-23 — approved guides at frames 0, 96, 192, 288 and 359. Four additional image encodings. GPU/RAM fit and physical travel remain unverified."

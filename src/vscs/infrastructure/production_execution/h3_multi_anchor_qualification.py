@@ -23,7 +23,7 @@ from vscs.application.production_execution.package_compilation import CompiledPr
 from vscs.application.production_tasks import ProductionTask
 from vscs.domain.generated_media import GeneratedMedia
 
-from .h3_adaptive_tracking import ADAPTIVE
+from .h3_adaptive_tracking import ADAPTIVE, LEGACY_ADAPTIVE
 from .h3_controlled_qualification import (
     H3ControlledQualificationService,
     H3QualificationPreparation,
@@ -209,7 +209,8 @@ class MultiAnchorH3WorkflowCompiler(MiniMaxH3ComfyUIWorkflowCompiler):
         moving = TRACK_RULE in execution.prompt_validated_rules
         frames = TRACK_FRAMES if moving else (0, 12, 180, 359)
         if (
-            authority["policy"] not in ((TRACK_POLICY, ADAPTIVE) if moving else (POLICY,))
+            authority["policy"]
+            not in ((TRACK_POLICY, ADAPTIVE, LEGACY_ADAPTIVE) if moving else (POLICY,))
             or tuple(a.frame for a in self.approved.proposal.anchors) != frames
             or tuple(row["frame"] for row in additional) != frames[1:]
         ):
@@ -298,12 +299,14 @@ class H3MultiAnchorQualificationService(MultiAnchorEvidence):
         self._trajectory = H3TrajectoryReviewService(service, backend, adaptive=adaptive)
         self._active = False
         self.approved = self._load_approval()
-        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE):
+        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE, LEGACY_ADAPTIVE):
             self.temporal_criteria = (
                 *TEMPORAL_CRITERIA,
                 (
                     "trajectory_anchors",
-                    "Compare frames 0, 96, 192, 288 and 359 and all intervals. Entire hull and planet remain separate at steady scale, with rightward tracking and a closing hold.",
+                    "Check frames 0, 96, 192, 288 and 359 and every interval. Maintain scale and separation. Confirm visible rightward movement through the final three seconds without a freeze."
+                    if self.approved.authority["policy"] == ADAPTIVE
+                    else "Compare frames 0, 96, 192, 288 and 359 and all intervals. Entire hull and planet remain separate at steady scale, with rightward tracking and a closing hold.",
                 ),
             )
         original_provider = getattr(service.orchestrator, "provider", None)
@@ -366,7 +369,18 @@ class H3MultiAnchorQualificationService(MultiAnchorEvidence):
                 raise ProductionExecutionError(
                     "Multi-anchor launch is unresolved; inspect evidence, never retry"
                 )
-        proposal = self._trajectory.prepare(task.task_id, successor_media_id=successor_media_id)
+        # Only previously launched media may use the old stationary close.
+        legacy = False
+        if self.adaptive and successor_media_id is not None:
+            bindings = authorized.get("predecessor", {}).get("approved_guide_bindings", [])
+            if len(bindings) != 4 or not all(
+                isinstance(row, dict) and row.get("sha256") for row in bindings
+            ):
+                raise ProductionExecutionError("Missing adaptive guide identity")
+            legacy = bindings[-1]["sha256"] == bindings[-2]["sha256"]
+        proposal = self._trajectory.prepare(
+            task.task_id, successor_media_id=successor_media_id, legacy=legacy
+        )
         approved = load_approved_trajectory(self.backend.project_directory, proposal)
         if successor_media_id is not None:
             predecessor = authorized.get("predecessor", {})
@@ -514,8 +528,12 @@ class H3MultiAnchorQualificationService(MultiAnchorEvidence):
 
     def screening_inputs(self, task_id: str, media_id: str, checksum: str) -> ReviewInputs:
         inputs = super().screening_inputs(task_id, media_id, checksum)
-        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE):
-            return replace(inputs, travel=self.approved.authority["tracking"][-1]["advance_px"])
+        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE, LEGACY_ADAPTIVE):
+            return replace(
+                inputs,
+                continuous=self.approved.authority["policy"] == ADAPTIVE,
+                travel=self.approved.authority["tracking"][-1]["advance_px"],
+            )
         return inputs
 
     def _claim(self, task: ProductionTask, readiness: ProviderExecutionReadiness) -> Path:

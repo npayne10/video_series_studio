@@ -23,7 +23,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vscs.infrastructure.production_execution.h3_adaptive_tracking import ADAPTIVE, offset_at
+from vscs.infrastructure.production_execution.h3_adaptive_tracking import (
+    ADAPTIVE,
+    LEGACY_ADAPTIVE,
+    legacy_offset,
+    projected_offset,
+)
 from vscs.infrastructure.production_execution.h3_trajectory_review import (
     H3TrajectoryProposal,
     H3TrajectoryReviewService,
@@ -33,8 +38,11 @@ from vscs.infrastructure.production_execution.h3_trajectory_review import (
 class TrackPreview(QWidget):
     """Real-time projected blocking diagram. Never synthesise intermediate provider images."""
 
-    def __init__(self, hull: list[int], disc: list[int], travel: int) -> None:
+    def __init__(
+        self, hull: list[int], disc: list[int], travel: int, *, legacy: bool = False
+    ) -> None:
         super().__init__()
+        self.legacy = legacy
         self.hull, self.disc, self.travel = hull, disc, travel
         layout = QVBoxLayout(self)
         layout.addWidget(
@@ -72,7 +80,18 @@ class TrackPreview(QWidget):
             self.timer.stop()
 
     def draw(self, frame: int) -> None:
-        x = offset_at(frame, self.travel)
+        x = (
+            legacy_offset(frame, self.travel)
+            if self.legacy
+            else projected_offset(frame, self.travel)
+        )
+        phase = (
+            "closing hold"
+            if self.legacy and frame >= 288
+            else "continuous approach"
+            if not self.legacy and frame > 192
+            else "parallel tracking"
+        )
         left, t, r, b = self.hull
         a, c, d, e = self.disc
         canvas = QPixmap(608, 352)
@@ -82,21 +101,23 @@ class TrackPreview(QWidget):
         painter.setBrush(QColor("#185278"))
         painter.drawEllipse(a, c, d - a, e - c)
         painter.setBrush(QColor("#bccbd9"))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(float(x), 0.0)
         painter.drawPolygon(
             QPolygon(
                 [
-                    QPoint(left + x, t),
-                    QPoint(r + x - 46, t),
-                    QPoint(r + x, (t + b) // 2),
-                    QPoint(r + x - 52, b),
-                    QPoint(left + x, b),
+                    QPoint(left, t),
+                    QPoint(r - 46, t),
+                    QPoint(r, (t + b) // 2),
+                    QPoint(r - 52, b),
+                    QPoint(left, b),
                 ]
             )
         )
         painter.end()
         self.diagram.setPixmap(canvas)
         self.caption.setText(
-            f"Frame {frame} · {frame / 24:.2f} s · projected travel {x}/{self.travel} native px · {'closing hold' if frame >= 288 else 'parallel tracking'}"
+            f"Frame {frame} · {frame / 24:.2f} s · projected travel {x:.2f}/{self.travel} native px · {phase}"
         )
 
 
@@ -125,11 +146,17 @@ class H3TrajectoryReviewDialog(QDialog):
             heading.setText(
                 "Inspect the whole hull, rightward heading, planet limb and closing hold. These 2D guides shift the left portion of the opening. Check stars and seams. Estimated gaps exclude faint pixels. Physical travel and between-guide continuity require visual QC."
             )
-        adaptive = authority["policy"] == ADAPTIVE
+        continuous = authority["policy"] == ADAPTIVE
+        adaptive = authority["policy"] in (ADAPTIVE, LEGACY_ADAPTIVE)
         if adaptive:
             self.setWindowTitle("AP3-AUTO-24 — Adaptive tracking review (No Generation)")
             heading.setText(
                 "Inspect the exact guides and play the timing diagram. The hull moves relative to a parallel camera. The distant planet remains fixed. Inspect faint edges, star trails, separation and the closing hold."
+            )
+        if continuous:
+            self.setWindowTitle("AP3-AUTO-24B — Continuous tracking review (No Generation)")
+            heading.setText(
+                "Hold the wide composition as the carrier continues rightward through frame 359. Check the hull, stars and planet clearance in the PNGs. Scrub the final three seconds in Play trajectory."
             )
         heading.setWordWrap(True)
         layout.addWidget(heading)
@@ -180,7 +207,12 @@ class H3TrajectoryReviewDialog(QDialog):
             if adaptive:
                 first = tracking[0]
                 tabs.addTab(
-                    TrackPreview(first["hull_box"], first["planet_box"], first["travel_px"]),
+                    TrackPreview(
+                        first["hull_box"],
+                        first["planet_box"],
+                        first["travel_px"],
+                        legacy=not continuous,
+                    ),
                     "Play trajectory",
                 )
         else:
@@ -236,6 +268,10 @@ class H3TrajectoryReviewDialog(QDialog):
         if tracking:
             self.reviewed.setText(
                 "I inspected all five frames for identity, heading, separation, margins, scale and the closing hold."
+            )
+        if continuous:
+            self.reviewed.setText(
+                "I inspected all five guides for identity, heading, scale, clearance and continuous closing motion."
             )
         layout.addWidget(self.reviewed)
         self.notes = QTextEdit(self)

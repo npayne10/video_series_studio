@@ -3539,15 +3539,23 @@ In Production Execution → Quality & Continuity, use **Review H3 Temporal Visua
 3. **Append findings to notes** once if useful. Add observations and choose each criterion. Select the suggested task approver only if they are the actual reviewer, or type a different name. Attest only after full review. **Record Explicit Temporal QC Decision** persists the human decision. Closing without recording leaves review pending. There is no automatic retry, approval, selection, boundary publication or completion.
 4. For a prior decision, inspect a retained technical.json offline using the runbook. Never edit the evidence. Before any separately authorized correction, inspect **Review H3 Motion (No Generation)**. H3-010 sends one [Shot 1] block and displays the separate exclusion list outside BasicGuider's positive input. Check the reviewed motion, exact text, references and unchanged guide. The normal launch and evidence checks still apply.
 
+### AP3-AUTO-24B — Continuous cinematic motion and closing behaviour
+
+For an uninterrupted wide orbital approach, hold framing while continuing travel. Explicit stop or position-hold cues require review of the motion instructions. The planner maintains the previously calculated safe endpoint. With 44 native pixels of travel, frames 0, 96, 192, 288 and 359 advance by 0, 13, 26, 37 and 44 pixels respectively.
+
+Open **Recovery & Exceptions → Preview Adaptive Tracking (No Generation)**. Scrub **Play trajectory** from 12 seconds through the last frame. Compare the last two guides. The diagram uses fractional positions and the PNG guides use whole pixels. Confirm identity, clearances and a continuous approach. A changed path requires a fresh composition review. Existing launch claims still prevent repeat execution.
+
+After separate execution authorization, use **Review Adaptive Temporal QC**. The screening estimates closing travel and flags possible stalls or reversals over three seconds. Inspect playback even when the estimate is within tolerance. Actual camera motion and physical travel require human review.
+
 ### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
 
 Adaptive guide labels show the minimum estimated silhouette clearance. The earlier multi-anchor labels show the horizontal gap between bounding boxes. If a previous version failed with `KeyError: 'gap_px'`, reopen the preview after updating VSCS. No new generation or repeated QC decision is required.
 
 1. In Production Execution → Quality & Continuity, use **Review Multi-Anchor Temporal QC** for the third candidate. Watch the managed clip. Only a recorded motion failure makes the adaptive path eligible. Preserve all earlier evidence.
 2. Under Recovery & Exceptions choose **Preview Adaptive Tracking (No Generation)**. Inspect all five PNGs and the **Play trajectory** tab. Play or scrub the 15-second diagram. It shows timing and approximate shapes. The PNGs establish the actual proposed conditioning. Check stars, engine glow, faint seams, limb, margins and identity. Record an explicit composition decision.
-3. The planner treats distant Xorix as fixed. It estimates rightward motion relative to a parallel camera from hull width and 12 seconds of travel, capped at 9% of the native width. It screens every pixel step for six pixels of silhouette clearance and blocks travel below the greater of 24 pixels and 6.5% of hull width (rounded). Horizontal bounding boxes may overlap. Inspect the actual silhouettes. If blocked, review framing before changing any authority.
+3. The planner treats distant Xorix as fixed. It estimates rightward motion relative to a parallel camera from hull width and the full 15 seconds, capped at 9% of the native width. It screens every pixel step for six pixels of silhouette clearance and blocks travel below the greater of 24 pixels and 6.5% of hull width (rounded). Horizontal bounding boxes may overlap. Inspect the actual silhouettes. If blocked, review framing before changing any authority.
 4. **Review Adaptive H3 Execution** verifies prior evidence and the new review. Cancel for inspection only. A separate one-use phrase permits one attempt with its own claim. Never retry an unresolved launch.
-5. **Review Adaptive Temporal QC** compares estimated horizontal hull movement with the reviewed path. Check the 8-second region, all intervals and the hold from frame 288 through 359. Low-resolution matching can miss vertical drift, changes of scale and occlusion. Confirm convincing travel during playback. Record the decision separately from media approval, selection and boundary publication.
+5. **Review Adaptive Temporal QC** compares estimated horizontal hull movement with the reviewed path. Check the 8-second region, all intervals and continued movement from frame 288 through 359. Low-resolution matching can miss vertical drift, changes of scale and occlusion. Confirm convincing travel during playback. Record the decision separately from media approval, selection and boundary publication.
 
 ### AP3-AUTO-23 — Review wide orbital tracking
 

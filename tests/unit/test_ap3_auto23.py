@@ -185,7 +185,14 @@ def test_offline_chain(tmp_path, monkeypatch, adaptive, qtbot):
         assert tabs.tabText(1) == "Play trajectory"
         tabs.setCurrentIndex(1)
         preview.slider.setValue(359)
-        assert "closing hold" in preview.caption.text()
+        assert "continuous approach" in preview.caption.text()
+        assert result.anchors[-1].sha256 != result.anchors[-2].sha256
+        assert authority["tracking"][-1]["closing_behaviour"] == "continuous_decelerating_track"
+        old_prompt = span.positive_prompt
+        span.positive_prompt += " The carrier comes to a full stop."
+        with pytest.raises(review.ProductionExecutionError, match="position hold"):
+            proposal()
+        span.positive_prompt = old_prompt
     else:
         assert preview is None
     dialog.reject()

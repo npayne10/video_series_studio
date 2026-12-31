@@ -165,6 +165,7 @@ class ReviewInputs:
     reviewer: str
     unavailable: str = ""
     travel: int | None = None
+    continuous: bool = False
 
 
 @dataclass(frozen=True)
@@ -198,7 +199,7 @@ def inspect(inputs: ReviewInputs) -> Report:
     if inputs.travel is not None:
         from .h3_adaptive_tracking import compare_motion
 
-        detail += " " + compare_motion(final.frames, inputs.travel)
+        detail += " " + compare_motion(final.frames, inputs.travel, continuous=inputs.continuous)
     return Report(final, native, detail)
 
 

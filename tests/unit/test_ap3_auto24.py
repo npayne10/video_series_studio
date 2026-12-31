@@ -1,12 +1,17 @@
 """Qualification without provider calls or production writes."""
 
+import itertools
+
 import pytest
 from PIL import Image, ImageDraw
 
 from vscs.infrastructure.production_execution.h3_adaptive_tracking import (
     adaptive_guides,
     compare_motion,
+    legacy_offset,
     offset_at,
+    projected_offset,
+    validate_continuous_close,
 )
 
 
@@ -24,7 +29,9 @@ def test_swept_clearance():
     guides = adaptive_guides(im)
     assert guides[0][1].tobytes() == im.tobytes()
     assert [i for i, _, _ in guides] == [0, 96, 192, 288, 359]
-    assert guides[-1][1].tobytes() == guides[-2][1].tobytes()
+    assert guides[-1][1].tobytes() != guides[-2][1].tobytes()
+    old = adaptive_guides(im, legacy=True)
+    assert old[-1][1].tobytes() == old[-2][1].tobytes() == guides[-1][1].tobytes()
     distance = guides[-1][-1]["advance_px"]
     assert distance > 30
     for frame, image, m in guides:
@@ -57,6 +64,14 @@ def test_motion_screen():
     assert "weak motion" in compare_motion((sample(0),) * 360, 44)
     frames = tuple(sample(offset_at(i, 44)) for i in range(360))
     assert "Within screening" in compare_motion(frames, 44)
+    frozen = frames[:288] + (frames[288],) * 72
+    assert "Possible stationary" in compare_motion(frozen, 44)
+    assert "Possible stationary" in compare_motion(
+        frames[:96] + (frames[96],) * 72 + frames[168:], 44
+    )
+    old = tuple(sample(legacy_offset(i, 44)) for i in range(360))
+    assert "Within screening" in compare_motion(old, 44, continuous=False)
+    assert "Possible stationary" in compare_motion(old, 44)
     assert "drift" in compare_motion((*frames[:160], frames[0], *frames[161:]), 44)
 
 
@@ -69,4 +84,26 @@ def test_preview(qtbot):
     assert panel.timer.isActive()
     panel.timer.stop()
     panel.slider.setValue(359)
-    assert "44/44" in panel.caption.text()
+    assert "44.00/44" in panel.caption.text()
+    assert "continuous approach" in panel.caption.text()
+    panel.slider.setValue(288)
+    assert "closing hold" not in panel.caption.text()
+
+
+def test_continuous_path():
+    assert [offset_at(i, 44) for i in (0, 96, 192, 288, 359)] == [0, 13, 26, 37, 44]
+    for travel in range(24, 56):
+        positions = [projected_offset(i, travel) for i in range(360)]
+        assert positions[0] == 0 and positions[-1] == travel
+        assert all(a < b for a, b in itertools.pairwise(positions))
+        assert positions[-1] - positions[-2] < positions[1]
+    validate_continuous_close("Hold the composition. Continue without stopping.")
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    ["Hold position", "The ship stops", "Come to a full stop", "The carrier remains stationary"],
+)
+def test_conflicting_close(instruction):
+    with pytest.raises(ValueError, match="position hold"):
+        validate_continuous_close(instruction)

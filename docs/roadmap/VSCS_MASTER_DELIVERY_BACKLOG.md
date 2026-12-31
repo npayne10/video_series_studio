@@ -666,6 +666,10 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 
 Implemented for qualification. Local synthetic and offscreen screening tested. Arrival delivery reproduces a single abrupt event at frame 192. Native comparison, Windows UI, corrected live result and owner acceptance remain open. Hold the failed framing example for regression. No production media in source control. Check CI on the task commit. Next compare the retained native output, then separately qualify the revised tracking prompt with fixed references, seed and workload. If necessary, qualify moving two-asset guides separately. Do not repurpose the stationary single-prop trajectory approval. Track semantic asset coverage and physical camera verification separately from image-change heuristics.
 
+### AP3-AUTO-24B — Continuous cinematic motion and closing behaviour
+
+Continuous timing for adaptive H3 orbital tracking. Retain the safe endpoint and five guides. Check for three-second stalls in delivery. Legacy claims remain single use. Live movement and visual acceptance remain pending.
+
 ### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
 
 AP3-AUTO-24A fixes the preview crash when adaptive guides omit the legacy horizontal gap. Regression coverage opens both review dialogs with compiled proposals.
