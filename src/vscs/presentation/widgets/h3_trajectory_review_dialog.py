@@ -252,6 +252,37 @@ class H3TrajectoryReviewDialog(QDialog):
             + json.dumps(json.loads(proposal.workflow_json), indent=2, ensure_ascii=False)
         )
         tabs.addTab(details, "Exact conditioning and evidence")
+        history = service.history(proposal)
+        self.previous = history[-1] if history else None
+        self.reason = QComboBox(self)
+        self.reason.setEditable(True)
+        self.reason.addItems(
+            [
+                "",
+                "Incorrect decision selected",
+                "Reassessed all guides",
+                "Clarified review findings",
+            ]
+        )
+        self.reason.setPlaceholderText("Select or enter a correction reason")
+        self.reconsider = QPushButton("Reconsider decision", self)
+        self.reconsider.setVisible(bool(history))
+        self.reconsider.clicked.connect(self._reconsider)
+        if self.previous:
+            summary = QLabel(f"Saved decision · {self.previous.summary}", self)
+            summary.setTextFormat(Qt.TextFormat.PlainText)
+            summary.setWordWrap(True)
+            layout.addWidget(summary)
+            audit = QTextEdit(tabs)
+            audit.setReadOnly(True)
+            audit.setPlainText(
+                "\n\n".join(
+                    f"{item.summary}\n{item.record.get('correction_reason', 'Original decision')}\n{item.record['notes']}\nSHA-256 {item.digest}"
+                    for item in reversed(history)
+                )
+            )
+            tabs.addTab(audit, "Review history")
+        layout.addWidget(self.reconsider)
         form = QFormLayout()
         self.reviewer = QLineEdit(self)
         form.addRow("Human reviewer", self.reviewer)
@@ -260,6 +291,10 @@ class H3TrajectoryReviewDialog(QDialog):
             ["Not reviewed", "Accept composition proposal only", "Reject composition proposal"]
         )
         form.addRow("Review decision", self.decision)
+        if self.previous:
+            form.addRow("Correction reason", self.reason)
+        else:
+            self.reason.hide()
         layout.addLayout(form)
         self.reviewed = QCheckBox(
             "I inspected every guide and confirm stationary single-prop composition, viewpoint, identity, coverage and occlusion.",
@@ -286,11 +321,47 @@ class H3TrajectoryReviewDialog(QDialog):
         save = QPushButton("Record Explicit Composition Review (No Generation)", self)
         save.clicked.connect(self._save)
         layout.addWidget(save)
+        self.save_button = save
+        if self.previous:
+            self.reviewer.setText(self.previous.record["reviewer"])
+            self.notes.setPlainText(self.previous.record["notes"])
+            self.save_button.setText("Record Revised Composition Review (No Generation)")
+            self._set_editing(False)
+            self.status.setText(
+                "Existing decision preserved. Choose Reconsider decision to record a separate revision."
+            )
+            claim = service.claim_path(proposal.task_id)
+            if claim.exists() or claim.is_symlink():
+                self.reconsider.setEnabled(False)
+                self.status.setText(
+                    "Existing launch claim locks this review. Inspect execution evidence."
+                )
         close = QPushButton("Cancel / Close", self)
         close.clicked.connect(self.reject)
         layout.addWidget(close)
 
+    def _set_editing(self, enabled: bool) -> None:
+        for field in (
+            self.reviewer,
+            self.notes,
+            self.reason,
+            self.decision,
+            self.reviewed,
+            self.save_button,
+        ):
+            field.setEnabled(enabled)
+
+    def _reconsider(self) -> None:
+        self._set_editing(True)
+        self.reconsider.setEnabled(False)
+        self.status.setText(
+            "Check the reviewer and notes, inspect every guide again, select a new decision and provide a correction reason."
+        )
+        self.decision.setFocus()
+
     def _save(self) -> None:
+        if not self.save_button.isEnabled():
+            return
         if self.decision.currentIndex() == 0:
             self.status.setText("Choose the explicit composition review decision.")
             return
@@ -301,12 +372,16 @@ class H3TrajectoryReviewDialog(QDialog):
                 notes=self.notes.toPlainText(),
                 reviewed_all_anchors=self.reviewed.isChecked(),
                 accepted_composition=self.decision.currentIndex() == 1,
+                previous_digest=self.previous.digest if self.previous else None,
+                correction_reason=self.reason.currentText(),
             )
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.setText(f"Trajectory review blocked: {exc}")
             return
-        self.result_message = (
-            f"H3 composition review recorded: {path}. "
-            "No generation or media approval; live feasibility and visual qualification pending."
+        decision = (
+            "accepted for composition only"
+            if self.decision.currentIndex() == 1
+            else "rejected. Execution remains blocked"
         )
+        self.result_message = f"H3 review revision {self.previous.number + 1 if self.previous else 1} {decision}. No GPU submission or media approval. Evidence {path}"
         self.accept()

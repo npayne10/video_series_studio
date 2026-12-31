@@ -450,6 +450,14 @@ python -m vscs.infrastructure.production_execution.h3_temporal_analysis $technic
 
 Match the printed delivery SHA-256 to the managed candidate. This read-only check uses the recorded native filename, receipt checksum and expected counts. It cannot authenticate an arbitrary copied JSON report. Missing, moved or changed native media leaves origin unresolved. Inspect zero-based frames 191 and 192 in both files for Arrival. A common event predates VSCS normalization. If only delivery flags, inspect the raw pair manually before blaming assembly. Preserve both originals and every claim. Never schedule an automatic retry. Require explicit visual review before continuity publication.
 
+### AP3-AUTO-24C — Governed review correction and validation diagnostics
+
+If execution reports a rejected composition, open **Recovery & Exceptions → Preview Adaptive Tracking (No Generation)** for adaptive tracking or **Review H3 Trajectory (No Generation)** for the earlier proposal. Verify the saved reviewer, decision and timestamp. **Review history** lists decisions newest first. Close the window to leave the decision unchanged.
+
+To reconsider the same proposal, click **Reconsider decision**. Check the prefilled name and notes, review the guides again, choose a fresh decision, select or type a correction reason and confirm inspection. Click **Record Revised Composition Review (No Generation)**. A rejection remains blocking. An acceptance permits separate execution review only. Use **Review Adaptive H3 Execution** to inspect the live proposal before deciding on GPU authorisation.
+
+The original review.json remains unchanged. Later decisions are separate, hash-linked files under revisions. A stale dialog requires reopening. If validation identifies missing or changed evidence, preserve the files and investigate the reported field or guide. Never edit review files to change a decision. A launch claim prevents further revision for that attempt. Inspect its execution evidence before proceeding.
+
 ### AP3-AUTO-24B — Continuous cinematic motion and closing behaviour
 
 For an uninterrupted wide orbital approach, hold framing while continuing travel. Explicit stop or position-hold cues require review of the motion instructions. The planner maintains the previously calculated safe endpoint. With 44 native pixels of travel, frames 0, 96, 192, 288 and 359 advance by 0, 13, 26, 37 and 44 pixels respectively.

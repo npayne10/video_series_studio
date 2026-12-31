@@ -37,6 +37,7 @@ from .h3_corrective_qualification import (
     _sha,
 )
 from .h3_motion_contract import TRACK_RULE
+from .h3_review_history import ACCEPT, decision_lock, preview_action, review_history, review_root
 from .h3_temporal_analysis import ReviewInputs
 from .h3_tracking_guides import TRACK_FRAMES, TRACK_POLICY
 from .h3_trajectory_review import (
@@ -68,6 +69,7 @@ class ApprovedH3Trajectory:
     proposal: H3TrajectoryProposal
     root: Path
     review_sha256: str
+    review_file: str = "review.json"
 
     @property
     def fingerprint(self) -> str:
@@ -85,42 +87,20 @@ class ApprovedH3Trajectory:
 
 
 def load_approved_trajectory(project: Path, proposal: H3TrajectoryProposal) -> ApprovedH3Trajectory:
-    root = (
-        project
-        / ".vscs"
-        / "production_execution"
-        / "ap2_h3_trajectory_review"
-        / proposal.fingerprint
+    history = review_history(project, proposal)
+    if not history:
+        raise ProductionExecutionError(
+            f"No composition review for this proposal. Open Recovery & Exceptions → {preview_action(proposal)} and record a decision."
+        )
+    current = history[-1]
+    if current.record["decision"] != ACCEPT:
+        raise ProductionExecutionError(
+            f"Composition rejected. {current.summary}. To reconsider, open Recovery & Exceptions → {preview_action(proposal)} → Reconsider decision."
+        )
+    root = review_root(project, proposal)
+    return ApprovedH3Trajectory(
+        proposal, root, current.digest, current.path.relative_to(root).as_posix()
     )
-    if not root.resolve().is_relative_to(project.resolve()):
-        raise ProductionExecutionError("Trajectory review escapes the current project")
-    path = root / "review.json"
-    review = _read(path)
-    authority = json.loads(proposal.authority_json)
-    if (
-        any(review.get(key) != value for key, value in authority.items())
-        or review.get("proposal_fingerprint") != proposal.fingerprint
-        or review.get("decision") != "composition_proposal_accepted"
-        or review.get("reviewed_all_anchors") is not True
-        or review.get("gpu_execution_authorized") is not False
-        or review.get("approved_media") is not False
-        or review.get("visual_qualification") != "not_performed"
-        or not str(review.get("reviewer") or "").strip()
-        or not str(review.get("notes") or "").strip()
-        or not str(review.get("reviewed_at") or "").strip()
-        or _read(root / "workflow.review-only.json") != json.loads(proposal.workflow_json)
-    ):
-        raise ProductionExecutionError("Matching explicit accepted composition review is required")
-    for anchor in proposal.anchors:
-        source = root / anchor.filename
-        if (
-            not source.resolve().is_relative_to(root.resolve())
-            or not source.is_file()
-            or _sha(source) != anchor.sha256
-            or source.read_bytes() != anchor.png
-        ):
-            raise ProductionExecutionError(f"Approved guide frame {anchor.frame} changed")
-    return ApprovedH3Trajectory(proposal, root, _sha(path))
 
 
 class MultiAnchorH3PlanCompiler(MiniMaxH3SpanAdapterCompiler):
@@ -510,7 +490,7 @@ class H3MultiAnchorQualificationService(MultiAnchorEvidence):
         binding = {
             "trajectory_review_fingerprint": approved.fingerprint,
             "proposal_fingerprint": approved.proposal.fingerprint,
-            "review_path": str(approved.root / "review.json"),
+            "review_path": str(approved.root / approved.review_file),
             "review_sha256": approved.review_sha256,
             "approved_guide_bindings": approved.authority["additional_guide_bindings"],
             "predecessors": approved.authority["predecessors"],
@@ -538,6 +518,16 @@ class H3MultiAnchorQualificationService(MultiAnchorEvidence):
 
     def _claim(self, task: ProductionTask, readiness: ProviderExecutionReadiness) -> Path:
         path = self._correction_claim(task.task_id)
+        with decision_lock(path):
+            if self._load_approval() != self.approved:
+                raise ProductionExecutionError(
+                    "Composition decision changed before launch. Reopen execution review."
+                )
+            return self._claim_locked(path, task, readiness)
+
+    def _claim_locked(
+        self, path: Path, task: ProductionTask, readiness: ProviderExecutionReadiness
+    ) -> Path:
         try:
             _write_once(
                 path,

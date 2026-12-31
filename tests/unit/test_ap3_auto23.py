@@ -164,7 +164,16 @@ def test_offline_chain(tmp_path, monkeypatch, adaptive, qtbot):
         and not authority["gpu_execution_authorized"]
     )
     assert len(authority["tracking"]) == 5
-    dialog = H3TrajectoryReviewDialog(SimpleNamespace(), result)
+    project = SimpleNamespace(
+        project_directory=tmp_path,
+        endpoint="offline",
+        comfyui_output_directory=tmp_path,
+        execution_profile="production",
+        _h3_claim_path=lambda task, profile: tmp_path / "claims" / "test.json",
+    )
+    service = review.H3TrajectoryReviewService(project, project, adaptive=adaptive)
+    monkeypatch.setattr(service, "prepare", lambda task_id: proposal())
+    dialog = H3TrajectoryReviewDialog(service, result)
     qtbot.addWidget(dialog)
     dialog.show()
     tabs = dialog.findChild(QTabWidget)
@@ -196,6 +205,81 @@ def test_offline_chain(tmp_path, monkeypatch, adaptive, qtbot):
     else:
         assert preview is None
     dialog.reject()
+    if adaptive:
+        with pytest.raises(review.ProductionExecutionError, match="No composition review"):
+            multi.load_approved_trajectory(tmp_path, result)
+        fields = {"reviewer": "Reviewer", "notes": "Inspected guides", "reviewed_all_anchors": True}
+        original = service.record_review(result, **fields, accepted_composition=False)
+        original_bytes = original.read_bytes()
+        with pytest.raises(
+            review.ProductionExecutionError, match=r"Composition rejected.*Reconsider"
+        ):
+            multi.load_approved_trajectory(tmp_path, result)
+        second = H3TrajectoryReviewDialog(service, result)
+        qtbot.addWidget(second)
+        second.show()
+        assert (
+            second.reviewer.text() == "Reviewer" and second.notes.toPlainText() == fields["notes"]
+        )
+        assert not second.save_button.isEnabled()
+        second.reconsider.click()
+        assert second.decision.currentIndex() == 0 and not second.reviewed.isChecked()
+        second.decision.setCurrentIndex(1)
+        second.reviewed.setChecked(True)
+        second.save_button.click()
+        assert "correction reason" in second.status.text()
+        assert len(service.history(result)) == 1
+        second.reason.setCurrentIndex(1)
+        second.save_button.click()
+        assert second.result() == 1 and original.read_bytes() == original_bytes
+        before, after = service.history(result)
+        assert after.record["previous_review_sha256"] == before.digest
+        assert (
+            after.record["gpu_execution_authorized"] is False
+            and after.record["approved_media"] is False
+        )
+        assert after.record["correction_reason"] and after.record["revision"] == 2
+        active = multi.load_approved_trajectory(tmp_path, result)
+        assert (
+            active.review_sha256 == after.digest and active.root / active.review_file == after.path
+        )
+        with pytest.raises(review.ProductionExecutionError, match="Review changed"):
+            service.record_review(
+                result,
+                **fields,
+                accepted_composition=True,
+                previous_digest=before.digest,
+                correction_reason="stale",
+            )
+        service.record_review(
+            result,
+            **fields,
+            accepted_composition=False,
+            previous_digest=after.digest,
+            correction_reason="Reassessed",
+        )
+        with pytest.raises(review.ProductionExecutionError, match="Composition rejected"):
+            multi.load_approved_trajectory(tmp_path, result)
+        newest = service.history(result)[-1].path
+        latest_bytes = newest.read_bytes()
+        newest.unlink()
+        with pytest.raises(review.ProductionExecutionError, match="receipt missing"):
+            multi.load_approved_trajectory(tmp_path, result)
+        newest.write_bytes(latest_bytes)
+        claim = service.claim_path(result.task_id)
+        claim.write_text("{}")
+        with pytest.raises(review.ProductionExecutionError, match="launch claim"):
+            service.record_review(
+                result,
+                **fields,
+                accepted_composition=True,
+                previous_digest=service.history(result)[-1].digest,
+                correction_reason="blocked",
+            )
+        assert claim.read_text() == "{}"
+        after.path.write_bytes(after.path.read_bytes() + b" ")
+        with pytest.raises(review.ProductionExecutionError, match="revision 2"):
+            multi.load_approved_trajectory(tmp_path, result)
     workflow = json.loads(result.workflow_json)
     assert graph["126"]["inputs"]["conditioning"] == ["144", 0]
     assert workflow["126"]["inputs"]["conditioning"] == ["207", 0]

@@ -3539,6 +3539,14 @@ In Production Execution → Quality & Continuity, use **Review H3 Temporal Visua
 3. **Append findings to notes** once if useful. Add observations and choose each criterion. Select the suggested task approver only if they are the actual reviewer, or type a different name. Attest only after full review. **Record Explicit Temporal QC Decision** persists the human decision. Closing without recording leaves review pending. There is no automatic retry, approval, selection, boundary publication or completion.
 4. For a prior decision, inspect a retained technical.json offline using the runbook. Never edit the evidence. Before any separately authorized correction, inspect **Review H3 Motion (No Generation)**. H3-010 sends one [Shot 1] block and displays the separate exclusion list outside BasicGuider's positive input. Check the reviewed motion, exact text, references and unchanged guide. The normal launch and evidence checks still apply.
 
+### AP3-AUTO-24C — Governed review correction and validation diagnostics
+
+If execution reports a rejected composition, open **Recovery & Exceptions → Preview Adaptive Tracking (No Generation)** for adaptive tracking or **Review H3 Trajectory (No Generation)** for the earlier proposal. Verify the saved reviewer, decision and timestamp. **Review history** lists decisions newest first. Close the window to leave the decision unchanged.
+
+To reconsider the same proposal, click **Reconsider decision**. Check the prefilled name and notes, review the guides again, choose a fresh decision, select or type a correction reason and confirm inspection. Click **Record Revised Composition Review (No Generation)**. A rejection remains blocking. An acceptance permits separate execution review only. Use **Review Adaptive H3 Execution** to inspect the live proposal before deciding on GPU authorisation.
+
+The original review.json remains unchanged. Later decisions are separate, hash-linked files under revisions. A stale dialog requires reopening. If validation identifies missing or changed evidence, preserve the files and investigate the reported field or guide. Never edit review files to change a decision. A launch claim prevents further revision for that attempt. Inspect its execution evidence before proceeding.
+
 ### AP3-AUTO-24B — Continuous cinematic motion and closing behaviour
 
 For an uninterrupted wide orbital approach, hold framing while continuing travel. Explicit stop or position-hold cues require review of the motion instructions. The planner maintains the previously calculated safe endpoint. With 44 native pixels of travel, frames 0, 96, 192, 288 and 359 advance by 0, 13, 26, 37 and 44 pixels respectively.

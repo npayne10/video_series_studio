@@ -31,6 +31,7 @@ from .h3_adaptive_tracking import (
 from .h3_controlled_qualification import _write_once
 from .h3_corrective_qualification import H3CorrectiveQualificationService, _read, _sha
 from .h3_motion_contract import MOTION_RULE, TRACK_RULE
+from .h3_review_history import Decision, append_revision, decision_lock, review_history, review_root
 from .h3_tracking_guides import TRACK_POLICY, tracking_guides
 from .ltx25_keyframe_backend import LocalComfyUIProductionExecutionBackend
 from .minimax_h3_automated_execution import MiniMaxH3AutomatedExecutionService
@@ -613,6 +614,14 @@ class H3TrajectoryReviewService:
                 predecessor_links=tuple(links),
             )
 
+    def claim_path(self, task_id: str) -> Path:
+        original = self.backend._h3_claim_path(task_id, "production")
+        folder = "h3_adaptive_launch_claims" if self.adaptive else "h3_multi_anchor_launch_claims"
+        return original.parent.parent / folder / original.name
+
+    def history(self, proposal: H3TrajectoryProposal) -> list[Decision]:
+        return review_history(self.service.project_directory, proposal)
+
     def record_review(
         self,
         proposal: H3TrajectoryProposal,
@@ -621,6 +630,8 @@ class H3TrajectoryReviewService:
         notes: str,
         reviewed_all_anchors: bool,
         accepted_composition: bool,
+        previous_digest: str | None = None,
+        correction_reason: str = "",
     ) -> Path:
         if (
             not reviewer.strip()
@@ -629,45 +640,42 @@ class H3TrajectoryReviewService:
             or type(accepted_composition) is not bool
         ):
             raise ProductionExecutionError(
-                "Explicit human review of every proposed anchor is required"
+                "Confirm the reviewer, inspect every guide, choose a decision and provide notes."
             )
-        fresh = self.prepare(proposal.task_id)
-        if fresh != proposal or fresh.fingerprint != proposal.fingerprint:
-            raise ProductionExecutionError("Trajectory review authority changed; reopen review")
-        root = (
-            self.service.project_directory
-            / ".vscs"
-            / "production_execution"
-            / "ap2_h3_trajectory_review"
-            / proposal.fingerprint
-        )
-        if not root.resolve().is_relative_to(self.service.project_directory.resolve()):
-            raise ProductionExecutionError("Trajectory evidence directory escapes project")
-        try:
+        with decision_lock(self.claim_path(proposal.task_id)):
+            fresh = self.prepare(proposal.task_id)
+            if fresh != proposal or fresh.fingerprint != proposal.fingerprint:
+                raise ProductionExecutionError(
+                    "Trajectory authority changed. Reopen the preview and inspect the new guides."
+                )
+            root = review_root(self.service.project_directory, proposal)
+            history = self.history(proposal)
+            if (history[-1].digest if history else None) != previous_digest:
+                raise ProductionExecutionError(
+                    "Review changed. Reopen the preview to inspect the latest decision."
+                )
+            evidence: dict[str, Any] = {
+                **json.loads(proposal.authority_json),
+                "proposal_fingerprint": proposal.fingerprint,
+                "reviewer": reviewer.strip(),
+                "notes": notes.strip(),
+                "reviewed_at": datetime.now(UTC).isoformat(),
+                "reviewed_all_anchors": True,
+                "decision": "composition_proposal_accepted"
+                if accepted_composition
+                else "composition_proposal_rejected",
+                "gpu_execution_authorized": False,
+                "approved_media": False,
+                "visual_qualification": "not_performed",
+            }
+            if history:
+                return append_revision(history[-1], evidence, root, correction_reason)
             root.mkdir(parents=True, exist_ok=False)
-        except FileExistsError as exc:
-            raise ProductionExecutionError(
-                "This trajectory proposal already has review evidence; preserve it"
-            ) from exc
-        for anchor in proposal.anchors:
-            if hashlib.sha256(anchor.png).hexdigest() != anchor.sha256:
-                raise ProductionExecutionError("Trajectory anchor bytes changed")
-            with (root / anchor.filename).open("xb") as stream:
-                stream.write(anchor.png)
-        _write_once(root / "workflow.review-only.json", json.loads(proposal.workflow_json))
-        evidence = {
-            **json.loads(proposal.authority_json),
-            "proposal_fingerprint": proposal.fingerprint,
-            "reviewer": reviewer.strip(),
-            "notes": notes.strip(),
-            "reviewed_at": datetime.now(UTC).isoformat(),
-            "reviewed_all_anchors": True,
-            "decision": "composition_proposal_accepted"
-            if accepted_composition
-            else "composition_proposal_rejected",
-            "gpu_execution_authorized": False,
-            "approved_media": False,
-            "visual_qualification": "not_performed",
-        }
-        _write_once(root / "review.json", evidence)
-        return root / "review.json"
+            for anchor in proposal.anchors:
+                if hashlib.sha256(anchor.png).hexdigest() != anchor.sha256:
+                    raise ProductionExecutionError("Trajectory anchor bytes changed")
+                with (root / anchor.filename).open("xb") as stream:
+                    stream.write(anchor.png)
+            _write_once(root / "workflow.review-only.json", json.loads(proposal.workflow_json))
+            _write_once(root / "review.json", evidence)
+            return root / "review.json"
