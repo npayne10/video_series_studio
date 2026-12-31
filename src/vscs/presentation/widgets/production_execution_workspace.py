@@ -498,7 +498,29 @@ class ProductionExecutionWorkspace(QWidget):
         recovery.addWidget(self.h3_multi_anchor_execution_button)
         quality.addWidget(self.h3_multi_anchor_qc_button)
 
+        self.h3_adaptive_review = QPushButton("Preview Adaptive Tracking (No Generation)", self)
+        self.h3_adaptive_launch = QPushButton("Review Adaptive H3 Execution…", self)
+        self.h3_adaptive_qc = QPushButton("Review Adaptive Temporal QC…", self)
+        for button in (self.h3_adaptive_review, self.h3_adaptive_launch, self.h3_adaptive_qc):
+            button.setEnabled(False)
+        recovery.addWidget(self.h3_adaptive_review)
+        recovery.addWidget(self.h3_adaptive_launch)
+        quality.addWidget(self.h3_adaptive_qc)
+        self.h3_adaptive_review.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(trajectory=True, adaptive=True)
+        )
+        self.h3_adaptive_launch.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True, adaptive=True)
+        )
+        self.h3_adaptive_qc.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(
+                multi_anchor=True, temporal_qc=True, adaptive=True
+            )
+        )
         self.h3_controls = (
+            self.h3_adaptive_review,
+            self.h3_adaptive_launch,
+            self.h3_adaptive_qc,
             self.h3_verify_readiness_button,
             self.h3_motion_review_button,
             self.h3_qualify_execution_button,
@@ -561,7 +583,12 @@ class ProductionExecutionWorkspace(QWidget):
         temporal_qc: bool = False,
         trajectory: bool = False,
         multi_anchor: bool = False,
+        adaptive: bool = False,
     ) -> None:
+        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
+            H3ControlledQualificationDialog,
+        )
+
         from vscs.infrastructure.production_execution.h3_controlled_qualification import (
             H3ControlledQualificationService,
         )
@@ -574,9 +601,6 @@ class ProductionExecutionWorkspace(QWidget):
         from vscs.infrastructure.production_execution.h3_trajectory_review import (
             H3TrajectoryReviewService,
         )
-        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
-            H3ControlledQualificationDialog,
-        )
         from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
         from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
 
@@ -584,7 +608,11 @@ class ProductionExecutionWorkspace(QWidget):
         try:
             service, backend = self._scheduled_h3()
             if trajectory:
-                trajectory_service = H3TrajectoryReviewService(service, backend)
+                trajectory_service = (
+                    H3TrajectoryReviewService(service, backend, adaptive=True)
+                    if adaptive
+                    else H3TrajectoryReviewService(service, backend)
+                )
                 trajectory_proposal = trajectory_service.prepare(task_id)
                 trajectory_dialog = H3TrajectoryReviewDialog(
                     trajectory_service, trajectory_proposal, self
@@ -593,7 +621,9 @@ class ProductionExecutionWorkspace(QWidget):
                 self.summary.setText(trajectory_dialog.result_message)
                 return
             qualification = (
-                H3MultiAnchorQualificationService(service, backend, task_id)
+                H3MultiAnchorQualificationService(service, backend, task_id, adaptive=True)
+                if adaptive
+                else H3MultiAnchorQualificationService(service, backend, task_id)
                 if multi_anchor
                 else H3CorrectiveQualificationService(service, backend)
                 if corrective or temporal_qc

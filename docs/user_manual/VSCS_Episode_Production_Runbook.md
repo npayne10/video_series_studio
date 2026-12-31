@@ -450,6 +450,14 @@ python -m vscs.infrastructure.production_execution.h3_temporal_analysis $technic
 
 Match the printed delivery SHA-256 to the managed candidate. This read-only check uses the recorded native filename, receipt checksum and expected counts. It cannot authenticate an arbitrary copied JSON report. Missing, moved or changed native media leaves origin unresolved. Inspect zero-based frames 191 and 192 in both files for Arrival. A common event predates VSCS normalization. If only delivery flags, inspect the raw pair manually before blaming assembly. Preserve both originals and every claim. Never schedule an automatic retry. Require explicit visual review before continuity publication.
 
+### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
+
+1. In Production Execution → Quality & Continuity, use **Review Multi-Anchor Temporal QC** for the third candidate. Watch the managed clip. Only a recorded motion failure makes the adaptive path eligible. Preserve all earlier evidence.
+2. Under Recovery & Exceptions choose **Preview Adaptive Tracking (No Generation)**. Inspect all five PNGs and the **Play trajectory** tab. Play or scrub the 15-second diagram. It shows timing and approximate shapes. The PNGs establish the actual proposed conditioning. Check stars, engine glow, faint seams, limb, margins and identity. Record an explicit composition decision.
+3. The planner treats distant Xorix as fixed. It estimates rightward motion relative to a parallel camera from hull width and 12 seconds of travel, capped at 9% of the native width. It screens every pixel step for six pixels of silhouette clearance and blocks travel below the greater of 24 pixels and 6.5% of hull width (rounded). Horizontal bounding boxes may overlap. Inspect the actual silhouettes. If blocked, review framing before changing any authority.
+4. **Review Adaptive H3 Execution** verifies prior evidence and the new review. Cancel for inspection only. A separate one-use phrase permits one attempt with its own claim. Never retry an unresolved launch.
+5. **Review Adaptive Temporal QC** compares estimated horizontal hull movement with the reviewed path. Check the 8-second region, all intervals and the hold from frame 288 through 359. Low-resolution matching can miss vertical drift, changes of scale and occlusion. Confirm convincing travel during playback. Record the decision separately from media approval, selection and boundary publication.
+
 ### AP3-AUTO-23 — Arrival
 
 1. Preserve both rejected candidates and verify their linked temporal QC. Check native and delivery around zero-based frames 191–194. A repeated event near eight seconds alone cannot identify the cause.

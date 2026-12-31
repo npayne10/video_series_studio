@@ -15,14 +15,16 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
+from vscs.application.production_execution.package_compilation import CompiledProductionPackage
+from vscs.application.production_tasks import ProductionTask
+
 from vscs.application.production_execution import (
     ProductionExecutionError,
     ProviderExecutionReadiness,
 )
-from vscs.application.production_execution.package_compilation import CompiledProductionPackage
-from vscs.application.production_tasks import ProductionTask
 from vscs.domain.generated_media import GeneratedMedia
 
+from .h3_adaptive_tracking import ADAPTIVE
 from .h3_controlled_qualification import (
     H3ControlledQualificationService,
     H3QualificationPreparation,
@@ -36,8 +38,14 @@ from .h3_corrective_qualification import (
     _sha,
 )
 from .h3_motion_contract import TRACK_RULE
+from .h3_temporal_analysis import ReviewInputs
 from .h3_tracking_guides import TRACK_FRAMES, TRACK_POLICY
-from .h3_trajectory_review import POLICY, H3TrajectoryProposal, H3TrajectoryReviewService
+from .h3_trajectory_review import (
+    POLICY,
+    H3TrajectoryProposal,
+    H3TrajectoryReviewService,
+    MultiAnchorEvidence,
+)
 from .ltx25_keyframe_backend import LocalComfyUIProductionExecutionBackend
 from .minimax_h3_automated_execution import MiniMaxH3AutomatedExecutionService
 from .minimax_h3_comfyui_provider import (
@@ -202,7 +210,7 @@ class MultiAnchorH3WorkflowCompiler(MiniMaxH3ComfyUIWorkflowCompiler):
         moving = TRACK_RULE in execution.prompt_validated_rules
         frames = TRACK_FRAMES if moving else (0, 12, 180, 359)
         if (
-            authority["policy"] != (TRACK_POLICY if moving else POLICY)
+            authority["policy"] not in ((TRACK_POLICY, ADAPTIVE) if moving else (POLICY,))
             or tuple(a.frame for a in self.approved.proposal.anchors) != frames
             or tuple(row["frame"] for row in additional) != frames[1:]
         ):
@@ -260,8 +268,8 @@ class MultiAnchorH3WorkflowCompiler(MiniMaxH3ComfyUIWorkflowCompiler):
         )
 
 
-class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
-    """Only the third, explicitly approved trajectory attempt; no automatic retry."""
+class H3MultiAnchorQualificationService(MultiAnchorEvidence):
+    """Separate one-use claims for the original and adaptive trajectory attempts."""
 
     temporal_criteria = (
         *TEMPORAL_CRITERIA,
@@ -277,15 +285,21 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         service: MiniMaxH3AutomatedExecutionService,
         backend: LocalComfyUIProductionExecutionBackend,
         task_id: str,
+        *,
+        adaptive: bool = False,
     ) -> None:
         super().__init__(service, backend)
         self.task_id = task_id
         self._baseline = service
-        self._prior = H3CorrectiveQualificationService(service, backend)
-        self._trajectory = H3TrajectoryReviewService(service, backend)
+        self.adaptive = adaptive
+        self.kind = "ap3_auto24_adaptive" if adaptive else RECOVERY_KIND
+        self._prior = (MultiAnchorEvidence if adaptive else H3CorrectiveQualificationService)(
+            service, backend
+        )
+        self._trajectory = H3TrajectoryReviewService(service, backend, adaptive=adaptive)
         self._active = False
         self.approved = self._load_approval()
-        if self.approved.authority["policy"] == TRACK_POLICY:
+        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE):
             self.temporal_criteria = (
                 *TEMPORAL_CRITERIA,
                 (
@@ -323,14 +337,16 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         self.service = scoped
 
     def _correction_claim(self, task_id: str) -> Path:
+        if not self.adaptive:
+            return super()._correction_claim(task_id)
         original = self.backend._h3_claim_path(task_id, "production")
-        return original.parent.parent / "h3_multi_anchor_launch_claims" / original.name
+        return original.parent.parent / "h3_adaptive_launch_claims" / original.name
 
     def _root(self, task_id: str, *, corrective: bool) -> Path:
-        if not corrective:
-            return super()._root(task_id, corrective=False)
+        if not corrective or not self.adaptive:
+            return super()._root(task_id, corrective=corrective)
         claim = self._correction_claim(task_id)
-        return claim.parent.parent / "ap2_h3_multi_anchor_qualification" / claim.stem
+        return claim.parent.parent / "ap3_h3_adaptive_qualification" / claim.stem
 
     def _load_approval(self) -> ApprovedH3Trajectory:
         task = self._ready_task(self.task_id)
@@ -342,9 +358,9 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
                 successor, _, authorized, successor_technical = self._media_for_review(
                     task, corrective=True
                 )
-                if dict(successor.provenance.attributes).get("recovery_kind") != RECOVERY_KIND:
+                if dict(successor.provenance.attributes).get("recovery_kind") != self.kind:
                     raise ProductionExecutionError(
-                        "Third candidate has incorrect multi-anchor provenance"
+                        "Trajectory candidate has incorrect multi-anchor provenance"
                     )
                 successor_media_id = successor.media_id
             elif not self._active:
@@ -371,7 +387,7 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
                 != authorized["report"]["workflow_fingerprints"][0]
             ):
                 raise ProductionExecutionError(
-                    "Third candidate no longer matches accepted trajectory evidence"
+                    "Trajectory candidate no longer matches accepted trajectory evidence"
                 )
         return approved
 
@@ -398,8 +414,12 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         provider = getattr(self._baseline.orchestrator, "provider", None)
         if not isinstance(provider, LiveMiniMaxH3ComfyUISpanProvider):
             raise ProductionExecutionError("Authenticated H3 provider receipt required")
-        for corrective in (False, True):
-            _, _, prior_authorized, prior_technical = self._prior._media_for_review(
+        original = H3CorrectiveQualificationService(self._baseline, self.backend)
+        sources = [(original, False), (original, True)]
+        if self.adaptive:
+            sources.append((self._prior, True))
+        for reader, corrective in sources:
+            _, _, prior_authorized, prior_technical = reader._media_for_review(
                 task, corrective=corrective
             )
             receipt = prior_technical["provider"]
@@ -487,9 +507,17 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         return replace(
             prepared,
             predecessor=json.dumps(binding, sort_keys=True),
-            phrase=f"AUTHORIZE ONE H3 MULTI-ANCHOR GPU RUN {uuid4().hex}",
+            phrase=f"AUTHORIZE ONE H3 ADAPTIVE GPU RUN {uuid4().hex}"
+            if self.adaptive
+            else f"AUTHORIZE ONE H3 MULTI-ANCHOR GPU RUN {uuid4().hex}",
             multi_anchor=True,
         )
+
+    def screening_inputs(self, task_id: str, media_id: str, checksum: str) -> ReviewInputs:
+        inputs = super().screening_inputs(task_id, media_id, checksum)
+        if self.approved.authority["policy"] in (TRACK_POLICY, ADAPTIVE):
+            return replace(inputs, travel=self.approved.authority["tracking"][-1]["advance_px"])
+        return inputs
 
     def _claim(self, task: ProductionTask, readiness: ProviderExecutionReadiness) -> Path:
         path = self._correction_claim(task.task_id)
@@ -538,7 +566,7 @@ class H3MultiAnchorQualificationService(H3CorrectiveQualificationService):
         return {"h3_trajectory_review_fingerprint": self.approved.fingerprint}
 
     def _recovery_kind(self, prepared: H3QualificationPreparation) -> str:
-        return RECOVERY_KIND
+        return self.kind
 
     def _verify_extension_receipt(
         self,

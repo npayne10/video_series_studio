@@ -22,6 +22,7 @@ from PIL import Image, ImageOps
 from vscs.application.production_execution import ProductionExecutionError
 from vscs.domain.generated_media import GeneratedMediaKind, GeneratedMediaState
 
+from .h3_adaptive_tracking import ADAPTIVE, adaptive_guides
 from .h3_controlled_qualification import _write_once
 from .h3_corrective_qualification import H3CorrectiveQualificationService, _read, _sha
 from .h3_motion_contract import MOTION_RULE, TRACK_RULE
@@ -80,7 +81,13 @@ class H3TrajectoryProposal:
     def label(self) -> str:
         authority = json.loads(self.authority_json)
         moving = authority["policy"] == TRACK_POLICY
-        title = "AP3-AUTO-23" if moving else "AP2-MOTION-03"
+        title = (
+            "AP3-AUTO-24"
+            if authority["policy"] == ADAPTIVE
+            else "AP3-AUTO-23"
+            if moving
+            else "AP2-MOTION-03"
+        )
         return (
             f"{title} — REVIEW ONLY, no provider execution\n"
             f"Task: {self.task_id} | Shot: {authority['shot_id']}\n"
@@ -111,6 +118,7 @@ def _anchors(
     execution: MiniMaxH3SpanExecution,
     opening: bytes,
     *,
+    adaptive: bool = False,
     measurements: list[dict[str, object]] | None = None,
 ) -> tuple[H3TrajectoryAnchor, ...]:
     if hashlib.sha256(opening).hexdigest() != execution.guide_image_sha256:
@@ -175,7 +183,7 @@ def _anchors(
     result: list[H3TrajectoryAnchor] = []
     if moving:
         try:
-            for frame, still, metrics in tracking_guides(native):
+            for frame, still, metrics in (adaptive_guides if adaptive else tracking_guides)(native):
                 if measurements is not None:
                     measurements.append(metrics)
                 png = _encode_png(still)
@@ -218,12 +226,17 @@ def compile_trajectory_proposal(
     baseline: MiniMaxH3ComfyUICompiledJob,
     opening: bytes,
     predecessor_links: tuple[dict[str, str], ...],
+    adaptive: bool = False,
 ) -> H3TrajectoryProposal:
     """Compile actual chained native AddGuide wiring, isolated from live execution."""
     measurements: list[dict[str, object]] = []
-    anchors = _anchors(execution, opening, measurements=measurements)
+    anchors = _anchors(execution, opening, adaptive=adaptive, measurements=measurements)
     moving = TRACK_RULE in execution.prompt_validated_rules
-    policy = TRACK_POLICY if moving else POLICY
+    if adaptive and (not moving or len(predecessor_links) != 3):
+        raise ProductionExecutionError(
+            "Adaptive tracking requires three rejected predecessors and orbital tracking"
+        )
+    policy = ADAPTIVE if adaptive else TRACK_POLICY if moving else POLICY
     if (
         baseline.job_id != execution.job_id
         or _fingerprint(baseline.workflow) != baseline.workflow_fingerprint
@@ -347,6 +360,18 @@ def compile_trajectory_proposal(
     )
 
 
+class MultiAnchorEvidence(H3CorrectiveQualificationService):
+    def _correction_claim(self, task_id: str) -> Path:
+        original = self.backend._h3_claim_path(task_id, "production")
+        return original.parent.parent / "h3_multi_anchor_launch_claims" / original.name
+
+    def _root(self, task_id: str, *, corrective: bool) -> Path:
+        if not corrective:
+            return super()._root(task_id, corrective=False)
+        claim = self._correction_claim(task_id)
+        return claim.parent.parent / "ap2_h3_multi_anchor_qualification" / claim.stem
+
+
 class H3TrajectoryReviewService:
     """Verify both rejected attempts and compile/persist a no-generation proposal."""
 
@@ -354,7 +379,10 @@ class H3TrajectoryReviewService:
         self,
         service: MiniMaxH3AutomatedExecutionService,
         backend: LocalComfyUIProductionExecutionBackend,
+        *,
+        adaptive: bool = False,
     ) -> None:
+        self.adaptive = adaptive
         self.service = service
         self.backend = backend
         self._previous = H3CorrectiveQualificationService(service, backend)
@@ -421,20 +449,59 @@ class H3TrajectoryReviewService:
                     raise ProductionExecutionError(
                         "Corrective predecessor linkage does not match original evidence"
                     )
+        if self.adaptive:
+            third = MultiAnchorEvidence(self.service, self.backend)
+            root = third._root(task_id, corrective=True)
+            qc_path = root / "temporal_qc.json"
+            if not qc_path.is_file():
+                raise ProductionExecutionError(
+                    "Complete Multi-Anchor Temporal QC first. Adaptive review requires a recorded motion failure."
+                )
+            media, _, third_auth, technical = third._media_for_review(task, corrective=True)
+            qc = _read(qc_path)
+            claim = third._correction_claim(task_id)
+            if (
+                media.state is not GeneratedMediaState.REJECTED
+                or qc.get("decision") != "fail"
+                or qc.get("checks", {}).get("motion") is not False
+                or qc.get("media_id") != media.media_id
+                or qc.get("media_sha256") != media.file.checksum_sha256
+                or qc.get("task_authority") != task.authority.fingerprint
+                or qc.get("plan_fingerprint") != third_auth["report"]["plan_fingerprint"]
+                or qc.get("watched_full_clip") is not True
+                or qc.get("approved_media") is not False
+                or dict(media.technical_metadata).get("h3_temporal_qc_sha256") != _sha(qc_path)
+                or _read(claim).get("predecessor_claim_sha256") != links[1]["claim_sha256"]
+                or third_auth["predecessor"]["predecessors"] != links
+            ):
+                raise ProductionExecutionError("Verified multi-anchor motion failure required")
+            links.append(
+                {
+                    "media_id": media.media_id,
+                    "media_sha256": str(media.file.checksum_sha256),
+                    "claim_sha256": _sha(claim),
+                    "authorized_sha256": _sha(root / "authorized.json"),
+                    "technical_sha256": _sha(root / "technical.json"),
+                    "outcome_sha256": _sha(root / "outcome.json"),
+                    "qc_sha256": _sha(qc_path),
+                }
+            )
         videos = {
             media.media_id
             for media in self.backend.media.list_for_task(task_id)
             if media.kind is GeneratedMediaKind.VIDEO
         }
         expected_videos = {link["media_id"] for link in links}
+        if len(expected_videos) != len(links):
+            raise ProductionExecutionError("Repeated predecessor")
         if successor_media_id is not None:
             if successor_media_id in expected_videos:
                 raise ProductionExecutionError(
                     "Successor must be distinct from both rejected candidates"
                 )
             expected_videos.add(successor_media_id)
-        if videos != expected_videos or len(links) != 2:
-            raise ProductionExecutionError("Expected exactly two distinct rejected H3 candidates")
+        if videos != expected_videos:
+            raise ProductionExecutionError("Unexpected candidate set for trajectory review")
         compiled = self.service._compiled_for_task(task_id)
         # The shadow staging root is temporary and never the real provider's
         # input directory. Reuse the actual compiler and verify fingerprints.
@@ -478,7 +545,37 @@ class H3TrajectoryReviewService:
             source = Path(execution.guide_image_path).resolve()
             if not source.is_relative_to(self.service.project_directory) or not source.is_file():
                 raise ProductionExecutionError("Approved local opening guide required")
+            if self.adaptive:
+                from .h3_multi_anchor_qualification import RECOVERY_KIND, load_approved_trajectory
+
+                prior = compile_trajectory_proposal(
+                    task_id=task_id,
+                    shot_id=task.shot_id,
+                    package_fingerprint=report.package_fingerprint,
+                    baseline_plan_fingerprint=report.plan_fingerprint,
+                    execution=execution,
+                    baseline=baseline,
+                    opening=source.read_bytes(),
+                    predecessor_links=tuple(links[:2]),
+                )
+                accepted = load_approved_trajectory(self.backend.project_directory, prior)
+                if (
+                    dict(media.provenance.attributes).get("recovery_kind") != RECOVERY_KIND
+                    or third_auth["predecessor"]["trajectory_review_fingerprint"]
+                    != accepted.fingerprint
+                    or third_auth["predecessor"]["review_sha256"] != accepted.review_sha256
+                    or _read(claim).get("trajectory_review_fingerprint") != accepted.fingerprint
+                    or qc.get("h3_trajectory_review_fingerprint") != accepted.fingerprint
+                    or technical["provider"].get("trajectory_review_fingerprint")
+                    != accepted.fingerprint
+                    or _fingerprint(_read(root / "workflow.live-authorized.json"))
+                    != third_auth["report"]["workflow_fingerprints"][0]
+                ):
+                    raise ProductionExecutionError(
+                        "Multi-anchor review or execution evidence changed"
+                    )
             return compile_trajectory_proposal(
+                adaptive=self.adaptive,
                 task_id=task_id,
                 shot_id=task.shot_id,
                 package_fingerprint=report.package_fingerprint,

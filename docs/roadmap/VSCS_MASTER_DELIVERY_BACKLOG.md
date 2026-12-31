@@ -666,6 +666,10 @@ Regression: `tests/test_ap3_01a_04b_reviewed_xpd_reconciliation.py` covers six-e
 
 Implemented for qualification. Local synthetic and offscreen screening tested. Arrival delivery reproduces a single abrupt event at frame 192. Native comparison, Windows UI, corrected live result and owner acceptance remain open. Hold the failed framing example for regression. No production media in source control. Check CI on the task commit. Next compare the retained native output, then separately qualify the revised tracking prompt with fixed references, seed and workload. If necessary, qualify moving two-asset guides separately. Do not repurpose the stationary single-prop trajectory approval. Track semantic asset coverage and physical camera verification separately from image-change heuristics.
 
+### AP3-AUTO-24 — Cinematic motion and adaptive trajectory automation
+
+Implemented for the 15-second H3 wide orbital track. Live visual acceptance remains open. Preserve the three prior attempts. Require explicit third-candidate motion failure, reviewed adaptive guides and separate single-use authorization. Qualify perceptible travel, hull and planet clearance, steady scale, heading and closing hold before considering media selection. Physical depth and camera speed remain unverified.
+
 ### AP3-AUTO-23 — Governed Multi-Anchor Tracking for Moving Assets
 
 - [x] Add offline five-guide orbital review, measured scale and gap checks, separate policy and exact staged guide receipt verification. Preserve the earlier prop route and all claims.

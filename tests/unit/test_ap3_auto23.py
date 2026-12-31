@@ -58,7 +58,8 @@ def test_unsafe(box):
         tracking_guides(im)
 
 
-def test_offline_chain(tmp_path, monkeypatch):
+@pytest.mark.parametrize("adaptive", [False, True])
+def test_offline_chain(tmp_path, monkeypatch, adaptive):
     from vscs.infrastructure.production_execution import h3_multi_anchor_qualification as multi
     from vscs.infrastructure.production_execution import h3_trajectory_review as review
 
@@ -137,12 +138,16 @@ def test_offline_chain(tmp_path, monkeypatch):
             execution=span,
             baseline=baseline,
             opening=raw,
-            predecessor_links=(),
+            predecessor_links=tuple({"media_id": str(i)} for i in range(3)) if adaptive else (),
+            adaptive=adaptive,
         )
 
     result = proposal()
     authority = json.loads(result.authority_json)
-    assert authority["policy"] == TRACK_POLICY and not authority["gpu_execution_authorized"]
+    assert (
+        authority["policy"] == (multi.ADAPTIVE if adaptive else TRACK_POLICY)
+        and not authority["gpu_execution_authorized"]
+    )
     assert len(authority["tracking"]) == 5
     workflow = json.loads(result.workflow_json)
     assert graph["126"]["inputs"]["conditioning"] == ["144", 0]

@@ -164,6 +164,7 @@ class ReviewInputs:
     native: Source | None
     reviewer: str
     unavailable: str = ""
+    travel: int | None = None
 
 
 @dataclass(frozen=True)
@@ -192,7 +193,13 @@ def inspect(inputs: ReviewInputs) -> Report:
             detail = compare(final, native)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             detail = str(exc)
-    return Report(final, native, detail if native else f"Native comparison unavailable. {detail}")
+    if not native:
+        detail = f"Native comparison unavailable. {detail}"
+    if inputs.travel is not None:
+        from .h3_adaptive_tracking import compare_motion
+
+        detail += " " + compare_motion(final.frames, inputs.travel)
+    return Report(final, native, detail)
 
 
 def receipt_inputs(

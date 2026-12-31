@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QElapsedTimer, QPoint, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPixmap, QPolygon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -16,16 +16,88 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSlider,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from vscs.infrastructure.production_execution.h3_adaptive_tracking import ADAPTIVE, offset_at
 from vscs.infrastructure.production_execution.h3_trajectory_review import (
     H3TrajectoryProposal,
     H3TrajectoryReviewService,
 )
+
+
+class TrackPreview(QWidget):
+    """Real-time projected blocking diagram. Never synthesise intermediate provider images."""
+
+    def __init__(self, hull: list[int], disc: list[int], travel: int) -> None:
+        super().__init__()
+        self.hull, self.disc, self.travel = hull, disc, travel
+        layout = QVBoxLayout(self)
+        layout.addWidget(
+            QLabel(
+                "Timing diagram · estimated silhouettes only. Check the actual PNG guides separately."
+            )
+        )
+        self.diagram = QLabel()
+        self.diagram.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.diagram)
+        self.caption = QLabel()
+        layout.addWidget(self.caption)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, 359)
+        layout.addWidget(self.slider)
+        self.play = QPushButton("Play 15-second path")
+        layout.addWidget(self.play)
+        self.clock = QElapsedTimer()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.play.clicked.connect(self.start)
+        self.slider.sliderPressed.connect(self.timer.stop)
+        self.slider.valueChanged.connect(self.draw)
+        self.draw(0)
+
+    def start(self) -> None:
+        self.slider.setValue(0)
+        self.clock.start()
+        self.timer.start(20)
+
+    def tick(self) -> None:
+        frame = min(359, self.clock.elapsed() * 24 // 1000)
+        self.slider.setValue(frame)
+        if frame == 359:
+            self.timer.stop()
+
+    def draw(self, frame: int) -> None:
+        x = offset_at(frame, self.travel)
+        left, t, r, b = self.hull
+        a, c, d, e = self.disc
+        canvas = QPixmap(608, 352)
+        canvas.fill(QColor("#081221"))
+        painter = QPainter(canvas)
+        painter.setPen(QColor("#72c6ef"))
+        painter.setBrush(QColor("#185278"))
+        painter.drawEllipse(a, c, d - a, e - c)
+        painter.setBrush(QColor("#bccbd9"))
+        painter.drawPolygon(
+            QPolygon(
+                [
+                    QPoint(left + x, t),
+                    QPoint(r + x - 46, t),
+                    QPoint(r + x, (t + b) // 2),
+                    QPoint(r + x - 52, b),
+                    QPoint(left + x, b),
+                ]
+            )
+        )
+        painter.end()
+        self.diagram.setPixmap(canvas)
+        self.caption.setText(
+            f"Frame {frame} · {frame / 24:.2f} s · projected travel {x}/{self.travel} native px · {'closing hold' if frame >= 288 else 'parallel tracking'}"
+        )
 
 
 class H3TrajectoryReviewDialog(QDialog):
@@ -53,6 +125,12 @@ class H3TrajectoryReviewDialog(QDialog):
             heading.setText(
                 "Inspect the whole hull, rightward heading, planet limb and closing hold. These 2D guides shift the left portion of the opening. Check stars and seams. Estimated gaps exclude faint pixels. Physical travel and between-guide continuity require visual QC."
             )
+        adaptive = authority["policy"] == ADAPTIVE
+        if adaptive:
+            self.setWindowTitle("AP3-AUTO-24 — Adaptive tracking review (No Generation)")
+            heading.setText(
+                "Inspect the exact guides and play the timing diagram. The hull moves relative to a parallel camera. The distant planet remains fixed. Inspect faint edges, star trails, separation and the closing hold."
+            )
         heading.setWordWrap(True)
         layout.addWidget(heading)
         tabs = QTabWidget(self)
@@ -71,6 +149,10 @@ class H3TrajectoryReviewDialog(QDialog):
                 metrics = tracking[i]
                 label.setText(
                     f"Frame {anchor.frame} · {anchor.frame / 24:.2f}s · +{metrics['advance_px']} px · gap {metrics['gap_px']} px"
+                )
+            if adaptive:
+                label.setText(
+                    f"Frame {anchor.frame} · +{tracking[i]['advance_px']} px · estimated silhouette clearance ≥6 px"
                 )
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             column.addWidget(label)
@@ -94,6 +176,12 @@ class H3TrajectoryReviewDialog(QDialog):
             scroll.setWidgetResizable(True)
             scroll.setWidget(previews)
             tabs.addTab(scroll, "Tracking guides")
+            if adaptive:
+                first = tracking[0]
+                tabs.addTab(
+                    TrackPreview(first["hull_box"], first["planet_box"], first["travel_px"]),
+                    "Play trajectory",
+                )
         else:
             tabs.addTab(previews, "Frame composition proposals")
         references = QWidget(tabs)
