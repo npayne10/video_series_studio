@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from typing import Any, cast
 
 from PIL import Image, ImageOps
+
 from vscs.application.production_execution import ProductionExecutionError
 from vscs.domain.generated_media import GeneratedMediaKind, GeneratedMediaState
 

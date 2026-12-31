@@ -58,7 +58,8 @@ def test_unsafe(box):
         tracking_guides(im)
 
 
-def test_offline_chain():
+def test_offline_chain(tmp_path, monkeypatch):
+    from vscs.infrastructure.production_execution import h3_multi_anchor_qualification as multi
     from vscs.infrastructure.production_execution import h3_trajectory_review as review
 
     def node(kind, **inputs):
@@ -78,6 +79,25 @@ def test_offline_chain():
         "125": node("SamplerCustomAdvanced", guider=["126", 0], latent_image=["136", 1]),
         "92": node("SaveVideo", filename_prefix="video/test"),
     }
+    graph["136"]["inputs"].update(
+        {"ref_images.ref_image_0": ["137", 0], "ref_images.ref_image_1": ["139", 0]}
+    )
+    for key in ("127", "128", "119", "120", "123", "124", "115", "130"):
+        graph[key] = node("Synthetic")
+    original = ("137", "139", "145")
+    for key in original:
+        graph[key] = node("LoadImage", image=key)
+    compiler = review.MiniMaxH3ComfyUIWorkflowCompiler(
+        tmp_path, comfyui_input_directory=tmp_path / "input"
+    )
+    baseline = review.MiniMaxH3ComfyUICompiledJob(
+        "job",
+        graph,
+        review._fingerprint(graph),
+        compiler._model_config_fingerprint(graph),
+        original,
+        "video/test",
+    )
     stream = io.BytesIO()
     opening().resize((1280, 720)).save(stream, format="PNG")
     raw = stream.getvalue()
@@ -115,12 +135,7 @@ def test_offline_chain():
             package_fingerprint="pkg",
             baseline_plan_fingerprint="plan",
             execution=span,
-            baseline=SimpleNamespace(
-                job_id="job",
-                workflow=graph,
-                workflow_fingerprint=review._fingerprint(graph),
-                model_config_fingerprint="m",
-            ),
+            baseline=baseline,
             opening=raw,
             predecessor_links=(),
         )
@@ -138,6 +153,19 @@ def test_offline_chain():
         inputs = workflow[node_id]["inputs"]
         assert inputs["positive"] == [prev, 0] and inputs["frame_idx"] == frame
     assert result == proposal()
+    approved = multi.ApprovedH3Trajectory(result, tmp_path, "review")
+    span.trajectory_review_fingerprint = approved.fingerprint
+    for anchor in result.anchors:
+        (tmp_path / anchor.filename).write_bytes(anchor.png)
+    scoped = multi.MultiAnchorH3WorkflowCompiler(compiler, approved)
+    monkeypatch.setattr(scoped, "_compile_opening_workflow", lambda execution: baseline)
+    staged = scoped.compile(span)
+    assert len(staged.staged_input_names) == 7
+    for name, anchor in zip(staged.staged_input_names[3:], result.anchors[1:], strict=True):
+        assert (tmp_path / "input" / name).read_bytes() == anchor.png
+    (tmp_path / result.anchors[-1].filename).write_bytes(b"changed")
+    with pytest.raises(review.ProductionExecutionError):
+        scoped.compile(span)
     refs.reverse()
     with pytest.raises(review.ProductionExecutionError):
         proposal()
