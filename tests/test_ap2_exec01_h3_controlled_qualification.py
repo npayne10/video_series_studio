@@ -700,7 +700,7 @@ def test_multi_anchor_third_attempt_with_real_orchestration_and_fake_provider(
     assert not _review(corrective, task, passed=False)
     trajectory = H3TrajectoryReviewService(actual_service, first.backend)
     proposal = trajectory.prepare(task.task_id)
-    with pytest.raises(ProductionExecutionError, match="Unreadable H3 evidence"):
+    with pytest.raises(ProductionExecutionError, match="No composition review"):
         H3MultiAnchorQualificationService(actual_service, first.backend, task.task_id)
     review = trajectory.record_review(
         proposal,

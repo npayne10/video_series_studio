@@ -154,10 +154,11 @@ def test_explicit_review_evidence_and_no_replay(trajectory, monkeypatch, qtbot):
             project_directory=trajectory.project,
             endpoint="local",
             comfyui_output_directory=trajectory.project,
+            _h3_claim_path=lambda task_id, profile: trajectory.project / "claims" / "test.json",
         ),
     )
     monkeypatch.setattr(service, "prepare", lambda task_id: proposal)
-    with pytest.raises(ProductionExecutionError, match="Explicit human"):
+    with pytest.raises(ProductionExecutionError, match="Confirm the reviewer"):
         service.record_review(
             proposal,
             reviewer="",
@@ -184,7 +185,7 @@ def test_explicit_review_evidence_and_no_replay(trajectory, monkeypatch, qtbot):
     assert evidence["visual_qualification"] == "not_performed"
     assert not evidence["gpu_execution_authorized"] and not evidence["approved_media"]
     assert len(list(evidence_root.glob("*.png"))) == 4
-    with pytest.raises(ProductionExecutionError, match="already has"):
+    with pytest.raises(ProductionExecutionError, match="Review changed"):
         service.record_review(
             proposal,
             reviewer="Reviewer",
