@@ -15,13 +15,12 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
-from vscs.application.production_execution.package_compilation import CompiledProductionPackage
-from vscs.application.production_tasks import ProductionTask
-
 from vscs.application.production_execution import (
     ProductionExecutionError,
     ProviderExecutionReadiness,
 )
+from vscs.application.production_execution.package_compilation import CompiledProductionPackage
+from vscs.application.production_tasks import ProductionTask
 from vscs.domain.generated_media import GeneratedMedia
 
 from .h3_adaptive_tracking import ADAPTIVE
