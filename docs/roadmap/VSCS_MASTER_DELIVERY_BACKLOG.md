@@ -699,3 +699,12 @@ Implemented for the 15-second H3 wide orbital track. Live visual acceptance rema
 
 - [x] Windows UI qualification on the published Shot 1 record. The dropdown displayed EP-001-SCN-001-SHT-001 revision 4, approved, with PUBLISHED status at frame 359/360 and repeat publication disabled. No manual task ID was required.
 - [x] Commit `55ffd2cf` passed CI with 3,871 tests and two warnings. Automated tests cover both prompt line breaks. The published record does not reopen the confirmation dialogs.
+
+### AP3-AUTO-26 — Intelligent Timed Asset Presence and Cinematic Reveal Automation
+
+Implemented for review. Windows qualification and live Encounter visual qualification remain pending.
+
+- D-041 applies to unsaved timing. Derive ship reveal windows from compiled, reviewed time ranges and canonical asset bindings. Check the published predecessor and carried assets when applicable. Flag ambiguous evidence for review.
+- Preserve saved intervals, require passing reference suitability and confirm an exact proposal before saving. Compile gradual reveal guidance in local span time. Preserve normal production, introduction guide and QC gates.
+- Acceptance case EP-001-SCN-002-SHT-001 expects one change at frame 96, gradual reveal through 239 and continuous travel through 359. A formation shares a canonical design. Individual vessel count, placement and paths remain visual decisions.
+- Regression coverage in tests/unit/test_ap3_auto26.py. No production submission during proposal review.

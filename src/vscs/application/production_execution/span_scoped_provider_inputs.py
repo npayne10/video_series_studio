@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from vscs.application.cinematic_reveal import reviewed_reveal_plan, span_reveal
 from vscs.application.production_execution.package_compilation import CompiledProductionPackage
 from vscs.application.production_execution.provider_temporal_span_execution import (
     ProviderTemporalSpanExecution,
@@ -319,6 +320,7 @@ class SpanScopedProviderInputCompiler:
             if (asset_id := self._optional_text(reference.get("asset_id")).upper())
         }
 
+        reviewed = reviewed_reveal_plan(compiled.timed_asset_presence)
         compiled_spans: list[SpanScopedProviderInputs] = []
         for execution in execution_plan.executions:
             future_asset_ids = tuple(
@@ -334,6 +336,18 @@ class SpanScopedProviderInputCompiler:
                 references_by_id,
                 asset_by_id,
             )
+            direction = ""
+            if reviewed is not None:
+                try:
+                    hidden, direction = span_reveal(
+                        reviewed,
+                        execution.global_start_frame,
+                        execution.global_through_frame,
+                        execution.active_asset_ids,
+                    )
+                except ValueError as exc:
+                    raise SpanScopedProviderCompilationError(str(exc)) from exc
+                future_aliases = tuple(dict.fromkeys((*future_aliases, *hidden)))
             slots = self._reference_slots(
                 execution,
                 references_by_id,
@@ -354,6 +368,13 @@ class SpanScopedProviderInputCompiler:
                 future_aliases,
                 delimiter="sentence",
             )
+            if reviewed is not None:
+                positive = self._local_reveal_text(positive)
+                motion = self._local_reveal_text(motion)
+                if direction:
+                    motion = f"{motion} {direction}".strip()
+                else:
+                    motion = f"{motion} Continue the established movement smoothly from the opening guide.".strip()
             declaration = " ".join(
                 f"{slot.picture_tag} is the authoritative reference for {slot.semantic_label}."
                 for slot in slots
@@ -515,6 +536,17 @@ class SpanScopedProviderInputCompiler:
                 if value:
                     return value
         return asset_id
+
+    @staticmethod
+    def _local_reveal_text(text: str) -> str:
+        # Whole-shot timecodes cannot be played again within each provider job.
+        return " ".join(
+            part
+            for part in re.split(r"(?<=[.!?])\s+", text)
+            if not re.search(
+                r"\b\d+(?:\.\d+)?[\s-]*(?:seconds?|secs?|s)\b|\bframes?\s+\d+", part, re.I
+            )
+        )
 
     def _compile_prompt_channel(
         self,

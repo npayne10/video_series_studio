@@ -487,3 +487,10 @@ Open **Production Execution → Recovery & Exceptions → Historical Approved Me
 - **PUBLISHED** identifies the current boundary. No further action is needed.
 - **ELIGIBLE** means you can choose **Publish Historical Closing Boundary**, enter your name and explicitly confirm publication. Cancelling leaves the boundary unchanged.
 - If blocked or empty, clear the filter, check the indicated task, selection or file issue and use **Refresh Historical Media**. A changed source requires fresh inspection.
+
+### AP3-AUTO-26 — Encounter timing check
+
+1. Confirm Arrival has a published closing frame. Open EP-001-SCN-002-SHT-001 after compiling Action Performance and Assets. Open Timed Asset Presence and check the proposal before saving.
+2. At 24 fps over 360 frames expect Xorix and Mauritania from 0 through 359. Expect CAP-SHP-006 from 96 through 359 with reveal through 239. Check that 96 is the only change frame. A full-shot default for the fleet requires investigation.
+3. Review reference suitability and verify that the same timing remains after refresh. Confirm the proposal only after review. Reopen to verify saved authority.
+4. During execution preparation inspect frames 0–95 for absence of the future fleet and 96–359 for a gradual six-second reveal. Review the introduction guide at 96 for a subtle first appearance and consistent carrier position. Check the established formation at 240 and continued travel through 359. Check both sides of the join for cuts and scale drift. Provider execution and final visual acceptance require separate decisions.

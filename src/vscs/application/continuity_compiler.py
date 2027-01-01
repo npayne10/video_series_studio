@@ -432,6 +432,30 @@ class ContinuityCompilerService:
                 + " | ".join(str(item) for item in blocking)
             )
 
+    def reveal_predecessor(
+        self, package: ProductionPackage
+    ) -> tuple[ProductionPackage | None, set[str]]:
+        """Use the same current predecessor and boundary removals as continuity compilation."""
+        source = str(
+            package.continuity.get("source_shot_id")
+            or package.continuity.get("previous_shot_id")
+            or self._referenced_previous_shot_id(package)
+        )
+        previous = self._previous_package(package.shot_id, referenced_shot_id=source)
+        if source and (
+            previous is None
+            or previous.shot_id.upper() != source.upper()
+            or previous.shot_id == package.shot_id
+        ):
+            raise ContinuityCompilerError("The declared previous Shot is unavailable or invalid.")
+        if previous is None or (
+            not source and previous.shot_id.split("-SCN-")[0] != package.shot_id.split("-SCN-")[0]
+        ):
+            return None, set()
+        return previous, set(self._final_active_asset_ids(previous)).difference(
+            self._boundary_exit_asset_ids(previous)
+        )
+
     def _previous_package(
         self,
         shot_id: str,

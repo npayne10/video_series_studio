@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
+from vscs.application.cinematic_reveal import RevealProposal, propose, reviewed_reveal_plan
 from vscs.application.governed_reference_plan_source import GovernedReferencePlanSource
 from vscs.application.production_package import ProductionPackageService
 from vscs.application.timed_asset_presence import (
@@ -164,6 +165,57 @@ class TimedAssetPresenceAuthoringService:
             persisted=False,
         )
 
+    def reveal_proposal(self, context: TimedAssetPresenceAuthoringContext) -> RevealProposal | None:
+        """Propose from fresh, human-reviewed authority without changing the package."""
+        if context.persisted:
+            return None
+        package = self.packages.current_package(context.shot_id)
+        if package is None or package.timed_asset_presence:
+            raise TimedAssetPresenceAuthoringError("Package changed. Refresh the Shot.")
+        action = package.action_performance
+        if (
+            not action
+            or action.get("source") != "human-reviewed-action-performance"
+            or package.validation.get("action_performance_complete") is not True
+        ):
+            raise TimedAssetPresenceAuthoringError(
+                "Compile the current Action Performance review for automatic reveal timing."
+            )
+        proposal = propose(context.plan, package.assets, action, package.package_fingerprint)
+        if proposal is None:
+            return None
+        from vscs.application.continuity_compiler import ContinuityCompilerService
+        from vscs.application.production_execution.shot_boundary_keyframes import (
+            GovernedShotBoundaryStore,
+        )
+
+        projects = self.packages.projects
+        previous, carried = ContinuityCompilerService(projects, self.packages).reveal_predecessor(
+            package
+        )
+        if previous is None:
+            return proposal
+        if projects.project_directory is None:
+            raise TimedAssetPresenceAuthoringError("Open the project for continuity validation.")
+        store = GovernedShotBoundaryStore(projects.project_directory)
+        if store.current_closing(previous.shot_id) is None:
+            raise TimedAssetPresenceAuthoringError(
+                f"No published closing boundary for {previous.shot_id}. Review continuity before proposing."
+            )
+        boundary = store.require_current_closing(previous.shot_id)
+        opening = {item.asset_id.upper() for item in proposal.plan.active_at(0)}
+        missing = {asset.upper() for asset in carried} - opening
+        if missing:
+            raise TimedAssetPresenceAuthoringError(
+                "Opening omits carried assets. Check continuity or specify a new composition: "
+                + ", ".join(sorted(missing))
+            )
+        return replace(
+            proposal,
+            boundary=boundary.boundary_id,
+            summary=f"{proposal.summary} | Checked {previous.shot_id} published frame {boundary.frame_index} and carried assets. Review visual continuity.",
+        )
+
     def persist(
         self,
         shot_id: str,
@@ -191,6 +243,23 @@ class TimedAssetPresenceAuthoringService:
         except TimedAssetPresenceError as exc:
             raise TimedAssetPresenceAuthoringError(str(exc)) from exc
         self._validate_reference_scope(plan, reference_plan)
+        if reviewed_reveal_plan(plan.to_dict()) is not None:
+            for row in plan.presences:
+                if row.required and not row.canonical_reference_ids:
+                    raise TimedAssetPresenceAuthoringError(
+                        f"Review supporting references for {row.asset_id} before saving the reveal."
+                    )
+            if not package.timed_asset_presence:
+                context = self.default_context(shot_id, frames_per_second=plan.frames_per_second)
+                fresh = self.reveal_proposal(context)
+                if fresh is None or fresh.plan != plan:
+                    raise TimedAssetPresenceAuthoringError(
+                        "Proposal changed. Refresh before saving."
+                    )
+            elif plan != TimedAssetPresencePlan.from_dict(package.timed_asset_presence):
+                raise TimedAssetPresenceAuthoringError(
+                    "Reviewed reveal changed. Reset for manual timing or retain the saved intervals."
+                )
         self.packages.derive_timed_asset_presence(
             shot_id,
             plan,

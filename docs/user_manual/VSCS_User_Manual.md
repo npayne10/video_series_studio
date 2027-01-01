@@ -3586,3 +3586,16 @@ In Production Execution select the original H3 production task. Both prior video
 Open Recovery & Exceptions → Review H3 Trajectory (No Generation). For a governed rightward wide parallel track, the Tracking guides tab shows frames 0, 96, 192, 288 and 359. Scroll to the last frame. The original frame-zero input stays unchanged. The other four stills propose a small rightward shift of a rigid strip around the hull through 12 seconds and a hold through the final editorial frame. The planet stays fixed. The display shows estimated native-pixel offsets and gaps. Dark backgrounds, separate silhouettes and planet then ship references are required. A blocked estimate requires inspecting the opening and reference roles. Never substitute a generated frame for the approved opening.
 
 Inspect engine glow, stars, seams, markings, full limb, margins, heading and the closing hold against both references. Reject inaccurate guides. Enter the reviewer and observations and explicitly record the composition decision. An accepted proposal authorizes composition only. Review Multi-Anchor H3 Execution is a separate single-use GPU gate. Inspect the four additional guides and memory warning before any authorization. After generation use Review Multi-Anchor Temporal QC and watch every interval for cropping, freezing or cuts. Media approval and selection remain separate.
+
+### AP3-AUTO-26 — Review automatic ship reveals
+
+In Production Packages, compile the reviewed Action Performance and Assets for the shot. Open Timed Asset Presence. With no saved timing, VSCS checks the reviewed timing notes for explicit second ranges and a ship becoming visible. It matches the named asset or a formation linked to a unique ship design in the narrative. Where a predecessor exists, check the published closing frame and confirm that the new opening preserves its visual continuity.
+
+For example, “4–10 seconds: The distant formations become visible.” at 24 fps starts visibility at frame 96. Frame 239 ends the gradual reveal. Frame 240 begins the established view. The ships stay visible through the shot. The end of the reveal alone creates no extra span.
+
+1. Inspect the PROPOSAL summary, frame rate, duration, references and all intervals. Refresh Timing Proposal rebuilds the unsaved draft. Saved timing takes precedence.
+2. If the evidence is ambiguous or conflicts with the opening, review the source. For deliberate manual timing choose Reset from Governed Assets and review all rows again. Full-shot defaults alone do not establish a reveal.
+3. Complete Review Reference Suitability. Saving requires a passing plan. Choose Save Timed Presence Authority and confirm only if the proposal still matches the intended shot. Changes to the package, timing or boundary may require a fresh review.
+4. Keep the generated gradual reveal note with the reviewed interval. The provider compiler uses it for local timing. Review the introduction guide for first visibility, vessel count and spacing. Confirm actual motion and continuity in the rendered shot separately.
+
+Saving changes production authority and can invalidate downstream work. Previewing a proposal does not submit a job.

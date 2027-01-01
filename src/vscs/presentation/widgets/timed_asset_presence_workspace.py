@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -70,8 +71,7 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         group = QGroupBox("Timed Asset Presence Authority", tab)
         group_layout = QVBoxLayout(group)
         guidance = QLabel(
-            "Author exact frame intervals for governed assets. This authority is explicit: "
-            "VSCS does not infer entrances, exits, reveals or appearances from Shot prose. "
+            "Review proposed timing from compiled Action Performance. Only explicit saving approves intervals. "
             "Saving this plan changes governed production authority and makes downstream "
             "Universal/Provider/ProductionTask authority stale until rebuilt.",
             group,
@@ -82,6 +82,12 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         self.timed_presence_status = QLabel("", group)
         self.timed_presence_status.setWordWrap(True)
         group_layout.addWidget(self.timed_presence_status)
+
+        self.reveal_proposal = None
+        self.reveal_status = QLabel("", group)
+        self.reveal_status.setWordWrap(True)
+        self.reveal_status.setTextFormat(Qt.TextFormat.PlainText)
+        group_layout.addWidget(self.reveal_status)
 
         timing = QHBoxLayout()
         timing.addWidget(QLabel("FPS", group))
@@ -96,6 +102,12 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         timing.addWidget(self.timed_presence_frame_count)
         self.timed_presence_change_frames = QLabel("Change frames: —", group)
         timing.addWidget(self.timed_presence_change_frames)
+        self.reveal_button = QPushButton("Refresh Timing Proposal", group)
+        self.reveal_button.setToolTip(
+            "Rebuild unsaved rows using the displayed FPS and governed Shot duration."
+        )
+        self.reveal_button.clicked.connect(self._load_timed_asset_presence)
+        timing.addWidget(self.reveal_button)
         timing.addStretch(1)
         group_layout.addLayout(timing)
 
@@ -151,6 +163,10 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         )
 
     def _load_timed_asset_presence(self: Any) -> None:
+        self.reveal_proposal = None
+        self.reveal_status.clear()
+        self.reveal_blocked = False
+        self.reveal_button.setEnabled(False)
         shot_id = getattr(self, "_selected_shot_id", None)
         if not shot_id:
             self.timed_presence_table.setRowCount(0)
@@ -173,6 +189,18 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
             self.timed_presence_reset_button.setEnabled(False)
             self.timed_presence_reference_button.setEnabled(False)
             return
+        self.reveal_button.setEnabled(not context.persisted)
+        if not context.persisted:
+            try:
+                self.reveal_proposal = self.timed_asset_presence_authoring.reveal_proposal(context)
+            except Exception as exc:
+                self.reveal_blocked = True
+                self.reveal_status.setText(
+                    f"Proposal unavailable — {exc} Correct the source or choose Reset from Governed Assets for manual timing."
+                )
+            if self.reveal_proposal is not None:
+                context = replace(context, plan=self.reveal_proposal.plan)
+                self.reveal_status.setText("PROPOSAL — " + self.reveal_proposal.summary)
         self._populate_timed_presence_context(context)
         package = self.packages.current_package(shot_id)
         validation = getattr(package, "validation", None)
@@ -185,11 +213,11 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         self.timed_presence_reference_button.setEnabled(callable(opener))
         reference_plan = self.timed_asset_presence_authoring.passing_reference_plan(shot_id)
         reference_ready = reference_plan is not None
-        self.timed_presence_save_button.setEnabled(reference_ready)
+        self.timed_presence_save_button.setEnabled(reference_ready and not self.reveal_blocked)
         if not reference_ready:
             self.timed_presence_status.setText(
-                "No passing governed ReferencePlan is persisted for this Shot. Full-shot "
-                "governed-asset defaults are shown for review only. Review and approve "
+                "No passing governed ReferencePlan is persisted for this Shot. "
+                "Intervals are shown for review only. Review and approve "
                 "Reference Suitability before Save Timed Presence Authority."
             )
             return
@@ -203,7 +231,7 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         else:
             self.timed_presence_status.setText(
                 "Passing governed ReferencePlan is current. No Timed Asset Presence authority "
-                "is persisted yet; full-shot governed-asset defaults are shown for review only "
+                "is persisted yet; intervals are shown for review only "
                 "until explicitly saved."
             )
 
@@ -306,6 +334,14 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         except TimedAssetPresenceAuthoringError as exc:
             QMessageBox.warning(self, "Timed Asset Presence", str(exc))
             return
+        self.reveal_proposal = None
+        self.reveal_blocked = False
+        self.timed_presence_save_button.setEnabled(
+            self.timed_asset_presence_authoring.passing_reference_plan(shot_id) is not None
+        )
+        self.reveal_status.setText(
+            "Manual timing. Enter reviewed intervals or refresh the proposal."
+        )
         self._populate_timed_presence_context(context)
         self.timed_presence_status.setText(
             "Full-shot governed-asset defaults restored in the editor only. Nothing has been "
@@ -318,6 +354,36 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
             return
         try:
             plan = self._timed_presence_plan_from_editor()
+            proposal = self.reveal_proposal
+            if proposal is not None:
+                if plan != proposal.plan:
+                    raise ValueError(
+                        "Timing or references changed. Refresh the proposal or reset for manual timing."
+                    )
+                answer = QMessageBox.question(
+                    self,
+                    "Approve proposed reveal timing",
+                    proposal.summary + "\nSave these exact intervals as production authority?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                try:
+                    fresh = self.timed_asset_presence_authoring.context(
+                        shot_id, frames_per_second=plan.frames_per_second
+                    )
+                    if (
+                        shot_id != self._selected_shot_id
+                        or self._timed_presence_plan_from_editor() != plan
+                        or self.timed_asset_presence_authoring.reveal_proposal(fresh) != proposal
+                    ):
+                        raise ValueError(
+                            "Timing, references or continuity changed. Refresh before saving."
+                        )
+                except Exception as exc:
+                    QMessageBox.warning(self, "Timing review blocked", str(exc))
+                    return
             self.timed_asset_presence_authoring.persist(
                 shot_id,
                 plan,
@@ -403,6 +469,12 @@ def install_timed_asset_presence_workspace(workspace_class: type[Any]) -> None:
         except (TimedAssetPresenceAuthoringError, TimedAssetPresenceError, ValueError):
             self.timed_presence_change_frames.setText("Change frames: invalid draft")
             return
+        if self.reveal_proposal is not None:
+            self.reveal_status.setText(
+                ("PROPOSAL — " + self.reveal_proposal.summary)
+                if plan == self.reveal_proposal.plan
+                else "Edited proposal. Refresh timing or reset for manual timing before saving."
+            )
         changes = ", ".join(str(value) for value in plan.change_frames) or "none"
         self.timed_presence_change_frames.setText(f"Change frames: {changes}")
 
