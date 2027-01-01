@@ -501,3 +501,10 @@ Open **Production Execution → Recovery & Exceptions → Historical Approved Me
 2. Verify Xorix as environment, Mauritania as continuing primary ship and the Zagkron design as group identity for the later formation. Check all new visual facts and current-shot readiness explicitly. Approval must not launch a job.
 3. After the supporting plan passes, confirm the timing proposal still shows only frame 96 as a change. Review and save timing separately.
 4. Check that the opening still and frames 0–95 exclude the later group. Check the first subtle appearance at 96, the established formation at 240 and continuous travel through 359. Validate the rendered result separately.
+
+### AP3-AUTO-28 — Arrival to Encounter handoff
+
+1. Keep the existing Encounter draft. Select **Refresh Inherited State** with **Assess from governed state**. Verify the original notes survive and review the source against the approved Arrival revision.
+2. Expect EP-001-SCN-001-SHT-001, revision 4, frame index 359 of 360. Inspect the boundary ID, media ID, continuous mode and resolved left_to_right direction. Verify only CAP-PLN-002 and CAP-SHP-001 carry into frame zero. CAP-SHP-006 should appear separately as a reveal from frame 96.
+3. Investigate any warning before approval. Check stable starlight, the planetary relationship, ship heading and scale. For an inherited opening, keep the verified frame. Do not generate a replacement opening.
+4. Once satisfied, use **Mark Ready & Compile**, then continue to Style. Recheck the inherited image and transitions at frames 0, 95–96, 239–240 and 359 during visual qualification. Confirm continuous travel with no abrupt change in scale or lighting.

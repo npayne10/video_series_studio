@@ -714,3 +714,9 @@ Implemented for review. Windows qualification and live Encounter visual qualific
 Implemented for Windows qualification. The review proposes matching MASTER facts from earlier current shots in the episode. A passing resolved plan and matching explicit review, provider, target, canonical file, dimensions and checksum are required. Conflicts require manual inspection. Current-shot reviews take precedence. Provider readiness, reviewer signatures and opening composites remain shot-specific.
 
 For Encounter, verify the Arrival closing frame, continuing lead and delayed group roles. Check that the still-image request omits future formation cues and review the multi-vessel reveal in the later span. One shared design does not determine count, spacing or per-vessel trajectories. Tests in tests/unit/test_ap3_auto27.py. Windows and live output checks remain pending.
+
+### AP3-AUTO-28 — Intelligent Cinematic Continuity and Boundary Inheritance
+
+Implemented for review. Recalculate an existing draft with Refresh Inherited State. A rules-based assessment compares continuation and cut language, frame-zero assets, governed exits, later introductions, screen direction and lighting against a published closing frame. Retain the original descriptions and operator notes. Require explicit approval before compiling. Recheck the reviewed publication, image and media at opening resolution. Preserve existing approved work and series-entry behaviour.
+
+Acceptance case EP-001-SCN-002-SHT-001 uses Arrival revision 4 frame 359 with Xorix and Mauritania. CAP-SHP-006 enters the presence plan at frame 96. Verify the draft, override, stale evidence and provider opening route with tests/unit/test_ap3_auto28.py. Windows and real rendered continuity qualification remain pending.

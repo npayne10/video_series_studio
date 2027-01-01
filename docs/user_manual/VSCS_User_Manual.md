@@ -3609,3 +3609,14 @@ In Timed Asset Presence, choose **Review Reference Suitability**. The opening re
 - A sole carried opening vessel alongside a later reveal can be proposed as primary identity. A delayed formation uses group identity and one canonical design. Review the number of distinct vessels, their separation and scale in the introduction guide and footage. A group reference does not set an exact count.
 - If the evidence changes, reopen the review. To change target and start over, choose **Discard proposals and review manually**. Confirming discards unsaved row edits. An explicit save or approval remains necessary.
 - After approval, check the canonical reference IDs and timing again. For a reviewed gradual formation, the opening uses the opening state in place of the whole-shot objective. Later conditioning calls for distinct ships with the shared design. Inspect all prompts and guides before authorising production.
+
+### AP3-AUTO-28 — Review a continuous opening or an intentional cut
+
+In Production Packages → Continuity, create a draft or click **Refresh Inherited State** on an older draft. Keep **Assess from governed state** selected for the initial assessment. The draft shows the source shot, published frame, source media revision, opening assets and later introductions where available. Inspect the resolved screen direction and compare the original opening with the effective opening. Hover over truncated values to read them.
+
+- **Continuous · inherit verified closing frame** resolves ambiguous wording when the underlying evidence supports the join. The previous closing state becomes the effective opening. The exact published image anchors frame zero. Composition changes such as a closer tracking view must respect that initial pose and scale.
+- **Intentional cut · new composition** starts a separate composition. Choose it only when the creative plan calls for a cut. No prior image is inherited. Review the opening description and camera before proceeding.
+- Switching choices updates the draft and retains review notes. **Mark Ready & Compile** records your approval. Notes alone do not change the mode. An approved draft requires **Return to Draft** before revision.
+- For a blocked continuous join, check the source publication, missing or unexpected frame-zero assets, explicit exits, screen direction and lighting. Correct the relevant source and refresh. A later reveal does not require its subject at frame zero. If the source publication or media changes after approval, review continuity again and rebuild dependent work.
+
+Assessment uses deterministic language and structured data checks. It cannot inspect rendered motion or guarantee a seamless visual join. For older workflows without published evidence, existing planning directives can still be drafted. Continuous execution requires a valid published closing frame.

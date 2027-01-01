@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtWidgets import (
+    QComboBox,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -95,6 +96,22 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
         self.continuity_status.setWordWrap(True)
         group_layout.addWidget(self.continuity_status)
 
+        self.boundary_summary = QLabel(group)
+        self.boundary_summary.setWordWrap(True)
+        group_layout.addWidget(self.boundary_summary)
+        choice_row = QHBoxLayout()
+        choice_row.addWidget(QLabel("Opening boundary", group))
+        self.boundary_choice = QComboBox(group)
+        self.boundary_choice.addItem("Assess from governed state", "auto")
+        self.boundary_choice.addItem("Continuous · inherit verified closing frame", "continuous")
+        self.boundary_choice.addItem("Intentional cut · new composition", "new_composition")
+        self.boundary_choice.setToolTip(
+            "Changing this selection recalculates the draft. Mark Ready & Compile approves the displayed choice."
+        )
+        self.boundary_choice.activated.connect(self._apply_boundary_choice)
+        choice_row.addWidget(self.boundary_choice)
+        choice_row.addStretch(1)
+        group_layout.addLayout(choice_row)
         self.continuity_table = QTableWidget(0, 2, group)
         self.continuity_table.setHorizontalHeaderLabels(("Continuity field", "Resolved value"))
         self.continuity_table.horizontalHeader().setStretchLastSection(True)
@@ -191,7 +208,12 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
         return draft.status.value.title()
 
     def _load_continuity_draft(self) -> None:
-        if not hasattr(self, "continuity_table") or self._selected_shot_id is None:
+        if not hasattr(self, "continuity_table"):
+            return
+        self.boundary_choice.setEnabled(False)
+        self.boundary_choice.setCurrentIndex(0)
+        self.boundary_summary.clear()
+        if self._selected_shot_id is None:
             return
         draft = self.continuity_compiler.draft(self._selected_shot_id)
         if draft is None:
@@ -218,6 +240,22 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
         conflict_count = len(conflicts) if isinstance(conflicts, list) else 0
         blocking = continuity.get("blocking_continuity_conflicts", [])
         blocking_count = len(blocking) if isinstance(blocking, list) else 0
+        self.boundary_choice.setCurrentIndex(
+            max(0, self.boundary_choice.findData(continuity.get("boundary_choice", "auto")))
+        )
+        self.boundary_choice.setEnabled(bool(draft.previous_shot_id) and not ready and not stale)
+        if not stale:
+            self.boundary_summary.setText(
+                "\n".join(
+                    str(v)
+                    for v in (
+                        continuity.get("boundary_assessment"),
+                        continuity.get("boundary_source"),
+                        *continuity.get("later_introductions", []),
+                    )
+                    if v
+                )
+            )
         if stale:
             self.continuity_status.setText(
                 "Continuity compilation is stale because current or previous-Shot production state "
@@ -227,6 +265,10 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
         elif ready:
             self.continuity_status.setText(
                 "Continuity authority is Ready and compiled into the current Production Package."
+            )
+        elif blocking_count and "boundary_choice" in continuity:
+            self.continuity_status.setText(
+                "Continuity Draft is BLOCKED. Review the opening choice and evidence below."
             )
         elif blocking_count:
             self.continuity_status.setText(
@@ -247,14 +289,16 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
                 "approval remains with the user."
             )
         self.continuity_create_button.setEnabled(False)
-        self.continuity_refresh_button.setEnabled(stale and not ready)
+        self.continuity_refresh_button.setEnabled(
+            (stale or "boundary_choice" in continuity) and not ready
+        )
         self.continuity_save_button.setEnabled(not stale and not ready)
         self.continuity_ready_button.setEnabled(not stale and not ready and blocking_count == 0)
         self.continuity_draft_button.setEnabled(ready)
         self.continuity_notes.setReadOnly(stale or ready)
 
     def _populate_continuity_table(self, continuity: dict[str, Any]) -> None:
-        fields = (
+        fields: tuple[str, ...] = (
             "previous_shot_id",
             "previous_closing_state",
             "current_opening_state",
@@ -275,6 +319,9 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
             "continuity_conflicts",
             "blocking_continuity_conflicts",
         )
+        if "boundary_choice" in continuity:
+            fields = ("shot_boundary_mode", "source_shot_id", "resolved_screen_direction", *fields)
+        self.continuity_table.setColumnWidth(0, 235)
         self.continuity_table.setRowCount(len(fields))
         for row, key in enumerate(fields):
             value = continuity.get(key, "")
@@ -289,7 +336,9 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
                 0,
                 QTableWidgetItem(key.replace("_", " ").title()),
             )
-            self.continuity_table.setItem(row, 1, QTableWidgetItem(text))
+            item = QTableWidgetItem(text)
+            item.setToolTip(text)
+            self.continuity_table.setItem(row, 1, item)
 
     def _continuity_create(self) -> None:
         if self._selected_shot_id is None:
@@ -300,8 +349,19 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
     def _continuity_refresh(self) -> None:
         if self._selected_shot_id is None:
             return
+        self._apply_boundary_choice(self.boundary_choice.currentIndex())
+
+    def _apply_boundary_choice(self, index: int) -> None:
         shot_id = self._selected_shot_id
-        self._run_continuity(lambda: self.continuity_compiler.rebase_to_current_package(shot_id))
+        if not shot_id:
+            return
+        choice = str(self.boundary_choice.itemData(index))
+        notes = self.continuity_notes.toPlainText()
+        self._run_continuity(
+            lambda: self.continuity_compiler.rebase_to_current_package(
+                shot_id, choice=choice, notes=notes
+            )
+        )
 
     def _continuity_save(self) -> None:
         if self._selected_shot_id is None:
@@ -351,6 +411,7 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
             self.continuity_draft_button,
         ):
             button.setEnabled(enabled)
+        self.boundary_choice.setEnabled(False)
         self.continuity_notes.setReadOnly(not enabled)
 
 
