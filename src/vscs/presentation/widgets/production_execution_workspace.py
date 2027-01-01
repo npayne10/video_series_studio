@@ -291,7 +291,7 @@ class ProductionExecutionWorkspace(QWidget):
             )
         )
         historical_row = QHBoxLayout()
-        self.historical_choices: tuple[tuple[str, str], ...] = ()
+        self.historical_choices: tuple[tuple[str, str, str], ...] = ()
         self.historical_search = QLineEdit()
         self.historical_search.setPlaceholderText(
             "Filter by production, episode, scene, shot or revision"
@@ -1105,9 +1105,9 @@ class ProductionExecutionWorkspace(QWidget):
         combo.blockSignals(True)
         try:
             combo.clear()
-            for label, task_id in self.historical_choices:
+            for label, task_id, media_id in self.historical_choices:
                 if all(word in label.casefold() for word in query.casefold().split()):
-                    combo.addItem(label, task_id)
+                    combo.addItem(label, (task_id, media_id))
             combo.setCurrentIndex(-1)
         finally:
             combo.blockSignals(False)
@@ -1127,15 +1127,18 @@ class ProductionExecutionWorkspace(QWidget):
 
     def _inspect_historical_boundary(self) -> None:
         self._historical_boundary_reset()
-        task_id = self.historical_media.currentData()
-        if not task_id:
+        choice = self.historical_media.currentData()
+        if not choice:
             return
+        task_id, media_id = choice
         service = self._service_provider()
         if service is None:
             self.historical_boundary_status.setText("Open a VSCS project first.")
             return
         try:
             evidence = service.inspect_selected_history(task_id)
+            if evidence["task_id"] != task_id or evidence["media_id"] != media_id:
+                raise ValueError("Selection changed. Refresh historical media.")
         except Exception as exc:
             self.historical_boundary_status.setText(f"BLOCKED — {exc}")
             return
@@ -1191,7 +1194,7 @@ class ProductionExecutionWorkspace(QWidget):
         try:
             if (
                 self._service_provider() is not service
-                or self.historical_media.currentData() != task_id
+                or self.historical_media.currentData() != (task_id, evidence["media_id"])
                 or self._historical_boundary_evidence != evidence
                 or service.inspect_selected_history(task_id) != evidence
             ):

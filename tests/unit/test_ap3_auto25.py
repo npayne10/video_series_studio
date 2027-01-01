@@ -17,7 +17,7 @@ from vscs.presentation.widgets.production_execution_workspace import ProductionE
 def history(qtbot):
     service = Mock()
     service.historical_media_choices.return_value = (
-        (("EP-001 / SHT-001 · Revision 4", "task1"),),
+        (("EP-001 / SHT-001 · Revision 4", "task1", "m1"),),
         "",
     )
     service.inspect_selected_history.return_value = {
@@ -40,14 +40,17 @@ def test_auto_inspection_filter_and_empty(history):
     service.inspect_selected_history.assert_called_once_with("task1")
     assert widget.historical_publish_button.isEnabled()
     service.historical_media_choices.return_value = (
-        (("SHT-001", "task1"), ("SHT-002", "task2")),
+        (("SHT-001", "task1", "m1"), ("SHT-002", "task2", "m2")),
         "",
     )
     widget.historical_refresh.click()
     assert widget.historical_media.currentIndex() == -1
     assert not widget.historical_publish_button.isEnabled()
     service.inspect_selected_history.return_value = dict(
-        service.inspect_selected_history.return_value, task_id="task2", published_id="BOUNDARY"
+        service.inspect_selected_history.return_value,
+        task_id="task2",
+        media_id="m2",
+        published_id="BOUNDARY",
     )
     widget.historical_search.setText("sht-002")
     service.inspect_selected_history.assert_called_with("task2")
@@ -119,3 +122,16 @@ def test_catalogue_filters_tasks_and_explains_exclusions():
     assert len(rows) == 1 and rows[0][1] == "b"
     assert "15 s" in rows[0][0]
     assert "missing selection" in reason
+
+
+def test_stale_choice_and_failed_inspection_clear_authority(history):
+    widget, service = history
+    service.inspect_selected_history.return_value["media_id"] = "replaced"
+    widget.historical_refresh.click()
+    assert "Selection changed" in widget.historical_boundary_status.text()
+    assert not widget.historical_publish_button.isEnabled()
+    service.inspect_selected_history.side_effect = ValueError("checksum mismatch")
+    widget.historical_refresh.click()
+    assert "checksum mismatch" in widget.historical_boundary_status.text()
+    assert not widget.historical_publish_button.isEnabled()
+    service.publish_closing_boundary.assert_not_called()

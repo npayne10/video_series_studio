@@ -452,11 +452,11 @@ class ProductionExecutionUiService:
             profile=execution_profile,
         )
 
-    def historical_media_choices(self) -> tuple[tuple[tuple[str, str], ...], str]:
+    def historical_media_choices(self) -> tuple[tuple[tuple[str, str, str], ...], str]:
         operation = getattr(self.backend, "historical_media_choices", None)
         if operation is None:
             return (), "Historical media discovery is unavailable for this backend."
-        return cast(tuple[tuple[tuple[str, str], ...], str], operation())
+        return cast(tuple[tuple[tuple[str, str, str], ...], str], operation())
 
     def inspect_selected_history(self, task_id: str) -> dict[str, object]:
         operation = getattr(self.backend, "inspect_selected_history", None)

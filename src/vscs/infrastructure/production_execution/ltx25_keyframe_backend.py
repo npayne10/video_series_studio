@@ -781,11 +781,11 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             raise ProductionExecutionError("Selected video does not match this production Shot.")
         return media
 
-    def historical_media_choices(self) -> tuple[tuple[tuple[str, str], ...], str]:
+    def historical_media_choices(self) -> tuple[tuple[tuple[str, str, str], ...], str]:
         """List project records without probing or hashing every video."""
         from vscs.application.production_tasks import ProductionTaskState, ProductionTaskType
 
-        choices: list[tuple[str, str]] = []
+        choices: list[tuple[str, str, str]] = []
         excluded: list[str] = []
         for task in self.tasks.list_all():
             if (
@@ -804,7 +804,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                     f"{task.production_id} / {task.episode_id} / {task.scene_id or '-'} / {task.shot_id}"
                     f" · Revision {media.revision}{timing} · Approved · {media.media_id}"
                 )
-                choices.append((label, task.task_id))
+                choices.append((label, task.task_id, media.media_id))
             except Exception as exc:
                 excluded.append(f"{task.shot_id} — {exc}")
         reason = ""
