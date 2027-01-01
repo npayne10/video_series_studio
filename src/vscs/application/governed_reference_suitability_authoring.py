@@ -282,12 +282,13 @@ class GovernedReferenceSuitabilityAuthoringService:
             )
             checksum = self._sha256_file(source)
             if (
-                review.role is ReferenceRole.START_FRAME_REFERENCE
-                and review.expected_file_checksum is not None
+                review.expected_file_checksum is not None
                 and review.expected_file_checksum != checksum
             ):
                 raise GovernedReferenceSuitabilityAuthoringError(
                     "Shot opening frame changed since it was displayed; reopen and review it again"
+                    if review.role is ReferenceRole.START_FRAME_REFERENCE
+                    else f"Reference {reference_id} changed since display. Reopen and review it."
                 )
             payload_references.append(
                 {

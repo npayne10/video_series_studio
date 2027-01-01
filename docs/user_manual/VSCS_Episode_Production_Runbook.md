@@ -494,3 +494,10 @@ Open **Production Execution → Recovery & Exceptions → Historical Approved Me
 2. At 24 fps over 360 frames expect Xorix and Mauritania from 0 through 359. Expect CAP-SHP-006 from 96 through 359 with reveal through 239. Check that 96 is the only change frame. A full-shot default for the fleet requires investigation.
 3. Review reference suitability and verify that the same timing remains after refresh. Confirm the proposal only after review. Reopen to verify saved authority.
 4. During execution preparation inspect frames 0–95 for absence of the future fleet and 96–359 for a gradual six-second reveal. Review the introduction guide at 96 for a subtle first appearance and consistent carrier position. Check the established formation at 240 and continued travel through 359. Check both sides of the join for cuts and scale drift. Provider execution and final visual acceptance require separate decisions.
+
+### AP3-AUTO-27 — Encounter reference qualification
+
+1. Reopen the Encounter suitability dialog at 1280 × 720 with MiniMax H3. Confirm Arrival frame 359 and the evidence source for Xorix and Mauritania. Review any mismatch manually. Preserve Arrival and its published boundary.
+2. Verify Xorix as environment, Mauritania as continuing primary ship and the Zagkron design as group identity for the later formation. Check all new visual facts and current-shot readiness explicitly. Approval must not launch a job.
+3. After the supporting plan passes, confirm the timing proposal still shows only frame 96 as a change. Review and save timing separately.
+4. Check that the opening still and frames 0–95 exclude the later group. Check the first subtle appearance at 96, the established formation at 240 and continuous travel through 359. Validate the rendered result separately.

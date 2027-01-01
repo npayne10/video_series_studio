@@ -16,6 +16,7 @@ from typing import Any
 
 from PIL import Image
 
+from vscs.application.cinematic_reveal import formation_end, opening_intent
 from vscs.application.governed_reference_plan_source import GovernedReferencePlanSource
 from vscs.application.governed_reference_suitability_authoring import (
     GovernedReferenceSuitabilityAuthoringService,
@@ -581,6 +582,10 @@ class ShotOpeningPreparationService:
             },
             "constraints": package.shot.get("shot_constraints", []),
         }
+        try:
+            intent = opening_intent(intent, timed, package.assets)
+        except ValueError as exc:
+            raise ShotOpeningPreparationError(str(exc)) from exc
         # Hash full specialist content as freshness evidence, but only transmit
         # the opening-relevant intent above, without path-bearing source records.
         authority = {
@@ -593,7 +598,12 @@ class ShotOpeningPreparationService:
             "opening_state": opening_state,
             "boundary_mode": mode or inheritance,
         }
-        prompt = _opening_prompt(intent, target, opening_ids, later_ids)
+        hidden_groups = {
+            row.asset_id.upper() for row in timed.presences if formation_end(row) is not None
+        }
+        prompt = _opening_prompt(
+            intent, target, opening_ids, tuple(key for key in later_ids if key not in hidden_groups)
+        )
         return ShotOpeningRequest(
             str(root),
             package.shot_id,

@@ -400,6 +400,10 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                 contains_environments="",
                 review_note="",
             )
+        if existing.get("file_checksum") != candidate.file_checksum or not candidate.file_checksum:
+            fresh = self._state_from_candidate(candidate, None)
+            fresh.review_note = "Source changed or missing. Inspect the current image again."
+            return fresh
         state = self._state_from_existing(existing, custom=False)
         state.semantic_role = candidate.semantic_role
         state.category = candidate.category
@@ -764,6 +768,7 @@ class GovernedReferenceSuitabilityReviewDialog(QDialog):
                     reviewed_by=state.reviewed_by,
                     expected_file_checksum=state.checksum
                     if state.role is ReferenceRole.START_FRAME_REFERENCE
+                    or (not state.custom and state.checksum)
                     else None,
                 )
             )

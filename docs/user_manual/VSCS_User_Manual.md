@@ -3599,3 +3599,13 @@ For example, “4–10 seconds: The distant formations become visible.” at 24 
 4. Keep the generated gradual reveal note with the reviewed interval. The provider compiler uses it for local timing. Review the introduction guide for first visibility, vessel count and spacing. Confirm actual motion and continuity in the rendered shot separately.
 
 Saving changes production authority and can invalidate downstream work. Previewing a proposal does not submit a job.
+
+### AP3-AUTO-27 — Review recurring references and formations
+
+In Timed Asset Presence, choose **Review Reference Suitability**. The opening review dialog checks earlier shots in this episode for compatible MASTER evidence. Read the source shot shown beside each proposal. Verify the predecessor closing frame against the desired opening. Discovery reads existing evidence without publishing or replacing any frames.
+
+- A matching explicit review and passed plan can supply framing, coverage and visibility. The matching rules include the source path and checksum, canonical asset, subject, image dimensions, provider, profile, target size and aspect tolerance. Preparation classifications alone cannot grant provider approval.
+- Check each proposed reference against the current composition. Use **Explicitly approved as provider-ready** only after inspection. New designs need a visual review. Any previous current-shot review takes precedence. Inspect changed files afresh.
+- A sole carried opening vessel alongside a later reveal can be proposed as primary identity. A delayed formation uses group identity and one canonical design. Review the number of distinct vessels, their separation and scale in the introduction guide and footage. A group reference does not set an exact count.
+- If the evidence changes, reopen the review. To change target and start over, choose **Discard proposals and review manually**. Confirming discards unsaved row edits. An explicit save or approval remains necessary.
+- After approval, check the canonical reference IDs and timing again. For a reviewed gradual formation, the opening uses the opening state in place of the whole-shot objective. Later conditioning calls for distinct ships with the shared design. Inspect all prompts and guides before authorising production.

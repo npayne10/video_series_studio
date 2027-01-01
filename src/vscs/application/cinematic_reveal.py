@@ -10,6 +10,7 @@ from typing import Any
 from vscs.application.timed_asset_presence import (
     AssetPresenceIntroduction,
     TimedAssetKind,
+    TimedAssetPresence,
     TimedAssetPresencePlan,
 )
 
@@ -162,6 +163,62 @@ def propose(
     return RevealProposal(replace(plan, presences=tuple(rows)), summary, fingerprint)
 
 
+def formation_end(row: TimedAssetPresence) -> int | None:
+    marker = _MARKER.fullmatch(row.notes)
+    if not marker or marker[2] != "formation":
+        return None
+    end = int(marker[1])
+    if (
+        row.introduction is not AssetPresenceIntroduction.REVEAL
+        or row.asset_kind is not TimedAssetKind.SHIP
+        or not 0 < row.from_frame <= end <= row.through_frame
+    ):
+        raise ValueError("Invalid formation reveal range")
+    return end
+
+
+def opening_intent(
+    intent: dict[str, Any], plan: TimedAssetPresencePlan, assets: tuple[dict[str, Any], ...]
+) -> dict[str, Any]:
+    """Limit still-image conditioning to frame-zero facts while keeping original evidence."""
+    later = {row.asset_id.upper() for row in plan.presences if formation_end(row) is not None}
+    if not later:
+        return intent
+    names = _names(assets)
+    terms = {"formation", "formations", "fleet", "fleets", "warships", "battleships", *later}
+    for key in later:
+        name = names.get(key, "")
+        if name:
+            terms.add(name)
+            terms.add(
+                re.sub(r"\s+(?:battleship|warship|ship|cruiser|frigate)$", "", name, flags=re.I)
+            )
+
+    def clean(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: clean(item) for key, item in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [clean(item) for item in value]
+        if isinstance(value, str):
+            return " ".join(
+                part
+                for part in re.split(r"(?<=[.!?])\s+|\n+", value)
+                if not any(_mentions(part, t) for t in terms)
+            )
+        return value
+
+    if any(_mentions(str(intent["opening_state"]), term) for term in terms):
+        raise ValueError(
+            "Opening state mentions the later formation. Review frame-zero continuity."
+        )
+    result = {
+        key: clean(value) if key not in {"reference_evidence", "opening_state"} else value
+        for key, value in intent.items()
+    }
+    result["objective"] = intent["opening_state"]
+    return result
+
+
 def span_reveal(
     plan: TimedAssetPresencePlan, first: int, last: int, active: tuple[str, ...]
 ) -> tuple[tuple[str, ...], str]:
@@ -186,7 +243,16 @@ def span_reveal(
         if last < row.from_frame:
             if formation:
                 hidden.extend(
-                    ("formation", "formations", "warship", "warships", "battleship", "battleships")
+                    (
+                        "formation",
+                        "formations",
+                        "fleet",
+                        "fleets",
+                        "warship",
+                        "warships",
+                        "battleship",
+                        "battleships",
+                    )
                 )
             continue
         if first > row.through_frame:
@@ -194,6 +260,10 @@ def span_reveal(
         if row.asset_id.upper() not in active or first < row.from_frame or last > row.through_frame:
             raise ValueError("Reveal and active span disagree.")
         subject = f"the {'formation using' if formation else 'vessel'} {row.asset_id}"
+        if formation:
+            directions.append(
+                f"Show multiple distinct vessels sharing the {row.asset_id} design in formation. Preserve their separation, relative scale and spacing throughout the reveal and continuing travel."
+            )
         if first > end:
             directions.append(f"Keep {subject} established while motion continues.")
             continue

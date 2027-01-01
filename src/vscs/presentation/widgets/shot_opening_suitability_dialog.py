@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -19,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from vscs.application.acpp.reference_roles import ReferenceRole
+from vscs.application.acpp.reference_roles import ReferenceClass, ReferencePriority, ReferenceRole
 from vscs.application.governed_reference_suitability_authoring import (
     GovernedReferenceSuitabilityAuthoringService,
 )
@@ -38,6 +39,7 @@ from vscs.application.production_execution.shot_opening_preparation import (
     ShotOpeningRequest,
 )
 from vscs.application.production_package import ProductionPackage, ProductionPackageService
+from vscs.application.reference_inheritance import Advice, discover
 from vscs.infrastructure.production_execution.qwen_shot_opening_provider import (
     QwenShotOpeningProvider,
 )
@@ -58,6 +60,13 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         packages: ProductionPackageService,
         parent: QWidget | None = None,
     ) -> None:
+        self._packages = packages
+        self._advice: Advice | None = None
+        self._facts: dict[str, tuple[Path, str, int, int, str]] = {}
+        self._guidance: list[str] = []
+        self._fps = 24
+        if parent is not None and hasattr(parent, "timed_presence_fps"):
+            self._fps = int(parent.timed_presence_fps.value())
         super().__init__(authoring, package, parent)
         self.notice.setText(
             "Review provider suitability explicitly. Opening candidate generation is a separate, "
@@ -73,6 +82,46 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         layout = panel.layout() if panel is not None else None
         if not isinstance(layout, QVBoxLayout):
             raise RuntimeError("Opening candidate actions require the reference list layout")
+        if self._guidance:
+            guidance = QLabel(panel)
+            guidance.setTextFormat(Qt.TextFormat.PlainText)
+            guidance.setWordWrap(True)
+            guidance.setText("\n".join(self._guidance))
+            guidance.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            guidance.setObjectName("reference_inheritance_status")
+            layout.insertWidget(layout.indexOf(self.table), guidance)
+            if self._advice is not None:
+                manual = QPushButton("Discard proposals and review manually", panel)
+
+                def reset_suggestions() -> None:
+                    if (
+                        QMessageBox.question(
+                            self,
+                            "Discard unsaved edits",
+                            "Restore the original reference rows and keep the selected target?",
+                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                            QMessageBox.StandardButton.No,
+                        )
+                        != QMessageBox.StandardButton.Yes
+                    ):
+                        return
+                    self._advice = None
+                    self._states = self._manual_rows
+                    self._populate_table()
+                    self.table.selectRow(0)
+                    self._current_row = 0
+                    self._load_editor(0)
+                    self._update_action_state()
+                    guidance.setText(
+                        "Manual review · suggestions discarded. Confirm the current provider and profile."
+                    )
+                    manual.hide()
+
+                manual.clicked.connect(reset_suggestions)
+                layout.insertWidget(layout.indexOf(self.table), manual)
+            self.table.setColumnWidth(1, 132)
+            self.table.setColumnWidth(7, 165)
+            self.table.setColumnWidth(4, 155)
         actions = QHBoxLayout()
         self.opening_preflight_button = QPushButton(
             "Verify Opening Readiness (No Generation)", panel
@@ -101,6 +150,102 @@ class ShotOpeningSuitabilityDialog(GovernedReferenceSuitabilityGuidedDialog):
         self.anchored_opening_button.clicked.connect(self._compose_anchored_opening)
         self.opening_preflight_button.clicked.connect(self._verify_opening)
         self.generate_opening_button.clicked.connect(self._generate_opening)
+
+    def _discover(self) -> Advice:
+        return discover(
+            self._packages, self.authoring, self.package, self._target(), self._facts, self._fps
+        )
+
+    def _load_states(self) -> None:
+        super()._load_states()
+        if not self._states:
+            return
+        for row in self._states:
+            if (
+                row.asset_id
+                and not row.custom
+                and row.reference_class is ReferenceClass.CANONICAL_MASTER
+            ):
+                self._facts[row.asset_id] = (
+                    Path(row.source_path).resolve(),
+                    row.checksum,
+                    row.width,
+                    row.height,
+                    row.subject_type.value,
+                )
+        try:
+            advice = self._discover()
+        except (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+            self._guidance.append(f"Automatic suggestions unavailable · {exc}. Review manually.")
+            return
+        if advice.boundary:
+            self._guidance.append(advice.boundary)
+        if advice.timing:
+            self._guidance.append(advice.timing)
+        if self.authoring.load_review(self.package.shot_id) is not None:
+            self._guidance.append("Current shot review retained. Check changed or missing sources.")
+            return
+        if not (advice.history or advice.roles or advice.issues):
+            return
+        self._manual_rows = deepcopy(self._states)
+        self._advice = advice
+        self._suggested_target = self._target()
+        self._guidance.append(
+            "Proposals only · verify each image and confirm provider readiness for this shot."
+        )
+        for row in self._states:
+            key = row.asset_id
+            if not key or row.custom or row.reference_class is not ReferenceClass.CANONICAL_MASTER:
+                continue
+            if key in advice.issues:
+                self._guidance.append(f"{key} · review manually · {advice.issues[key]}")
+                continue
+            if not row.checksum or min(row.width, row.height) <= 0:
+                self._guidance.append(f"{key} · missing or unreadable image")
+                continue
+            role = advice.roles.get(key)
+            if role:
+                row.role = role
+                row.priority = ReferencePriority.REQUIRED
+                row.reference_id = self.authoring.make_reference_id(
+                    asset_id=key, source_path=row.source_path, role=role, supplementary=False
+                )
+            if key in advice.history:
+                past = advice.history[key][0]
+                row.framing_type = past.framing
+                row.coverage = past.coverage
+                row.identity_visible = past.identity
+                row.required_features_visible = past.features
+                row.full_required_asset_visible = past.complete
+                self._guidance.append(
+                    f"{key} · coverage from {past.source} · review {row.role.value}"
+                )
+            else:
+                self._guidance.append(f"{key} · new visual review required · {row.role.value}")
+            if role or key in advice.history:
+                row.included = True
+                row.provider_profiles = self._suggested_target.profile_id
+
+    def _fresh_review(self) -> bool:
+        if self._advice is None:
+            return True
+        try:
+            if self._target() != self._suggested_target or self._discover() != self._advice:
+                raise ValueError(
+                    "Target or evidence changed. Restore the target, discard proposals for manual review, or reopen."
+                )
+        except (RuntimeError, ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+            QMessageBox.warning(self, "Check reference suggestions", str(exc))
+            return False
+        return True
+
+    def _save_review(self) -> None:
+        if self._fresh_review():
+            super()._save_review()
+
+    def _approve(self) -> None:
+        if self._fresh_review():
+            super()._approve()
 
     def _provider(self, seed: int = 1) -> QwenShotOpeningProvider:
         endpoint = self.authoring.projects.configuration.settings.environment.comfyui_url
