@@ -349,6 +349,14 @@ class ContinuityCompilerWorkspace(LightingCompilerWorkspace):
     def _continuity_refresh(self) -> None:
         if self._selected_shot_id is None:
             return
+        if self.continuity_notes.isReadOnly():
+            # A stale draft has no editable changes. Reassess the new evidence
+            # without carrying a manual override across a dependency change.
+            shot_id = self._selected_shot_id
+            self._run_continuity(
+                lambda: self.continuity_compiler.rebase_to_current_package(shot_id)
+            )
+            return
         self._apply_boundary_choice(self.boundary_choice.currentIndex())
 
     def _apply_boundary_choice(self, index: int) -> None:
