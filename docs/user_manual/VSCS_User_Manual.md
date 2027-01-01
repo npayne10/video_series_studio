@@ -1059,7 +1059,15 @@ This finding supersedes any earlier F5.3 instruction suggesting that **Review Ca
 
 > Whenever information already exists within VSCS or can be reliably derived from governed project data, the application must automatically retrieve and populate it. Users should only provide information requiring human judgement, creative direction or explicit approval.
 
-This is the project-wide design standard approved on 1 January 2027. A populated field alone never grants approval. For example, identifying the selected clip and authorising publication of its closing frame are separate actions. The current historical boundary screen still requires the Production Task ID until AP3-AUTO-25 is implemented.
+This is the project-wide design standard approved on 1 January 2027. A populated field alone never grants approval. For example, identifying the selected clip and authorising publication of its closing frame are separate actions.
+
+### Historical media discovery (AP3-AUTO-25)
+
+Open **Production Execution → Recovery & Exceptions → Historical Approved Media — Closing Boundary**. VSCS looks up completed video tasks in the open project and checks the approved production selection. One match is inspected automatically. For several matches, filter by production, episode, scene, shot or revision and choose the intended video. A single filtered result is inspected automatically. Check the shot, media ID, final frame and checksum.
+
+- **PUBLISHED** identifies the current boundary. No further action is needed.
+- **ELIGIBLE** means you can choose **Publish Historical Closing Boundary**, enter your name and explicitly confirm publication. Cancelling leaves the boundary unchanged.
+- If blocked or empty, clear the filter, check the indicated task, selection or file issue and use **Refresh Historical Media**. A changed source requires fresh inspection.
 
 ### VSCS automation principle — correction to F5.3 acceptance
 

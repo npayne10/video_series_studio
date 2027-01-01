@@ -750,6 +750,96 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         ) as exc:
             raise ProductionExecutionError(str(exc)) from exc
 
+    def _selected_historical_video(self, task: ProductionTask) -> GeneratedMedia:
+        from vscs.application.generated_media import ProductionTaskCompletionReconciliationService
+        from vscs.application.production_tasks import ProductionTaskLifecycleService
+        from vscs.infrastructure.generated_media import JsonGeneratedMediaSelectionRepository
+
+        assessment = ProductionTaskCompletionReconciliationService(
+            ProductionTaskLifecycleService(self.tasks),
+            self.media,
+            JsonGeneratedMediaSelectionRepository(
+                self.project_directory / ".vscs" / "generated_media_selections"
+            ),
+        ).assess(task.task_id)
+        if not assessment.ready_to_complete:
+            raise ProductionExecutionError(" ".join(f.message for f in assessment.findings))
+        videos = [
+            item for item in assessment.evidence if item.media_kind is GeneratedMediaKind.VIDEO
+        ]
+        if len(videos) != 1:
+            raise ProductionExecutionError("Expected one selected video.")
+        media = self.media.get(videos[0].media_id)
+        if (
+            media is None
+            or media.scope.shot_id != task.shot_id
+            or media.scope.scene_id != task.scene_id
+            or media.revision != videos[0].revision
+            or self.execution_profiles.profile_for_execution(media.provenance.execution_id)
+            != "production"
+        ):
+            raise ProductionExecutionError("Selected video does not match this production Shot.")
+        return media
+
+    def historical_media_choices(self) -> tuple[tuple[tuple[str, str], ...], str]:
+        """List project records without probing or hashing every video."""
+        from vscs.application.production_tasks import ProductionTaskState, ProductionTaskType
+
+        choices: list[tuple[str, str]] = []
+        excluded: list[str] = []
+        for task in self.tasks.list_all():
+            if (
+                task.state is not ProductionTaskState.COMPLETED
+                or task.task_type is not ProductionTaskType.VIDEO_GENERATION
+                or not task.shot_id
+            ):
+                continue
+            try:
+                media = self._selected_historical_video(task)
+                duration = dict(media.technical_metadata).get(
+                    "technical_validation.duration_seconds"
+                )
+                timing = f" · {float(duration):g} s" if duration else ""
+                label = (
+                    f"{task.production_id} / {task.episode_id} / {task.scene_id or '-'} / {task.shot_id}"
+                    f" · Revision {media.revision}{timing} · Approved · {media.media_id}"
+                )
+                choices.append((label, task.task_id))
+            except Exception as exc:
+                excluded.append(f"{task.shot_id} — {exc}")
+        reason = ""
+        if excluded:
+            reason = f"Excluded {len(excluded)}. " + " | ".join(excluded[:3])
+        elif not choices:
+            reason = "No completed video-generation tasks in this project. Check task completion."
+        return tuple(sorted(choices)), reason
+
+    def inspect_selected_history(self, task_id: str) -> dict[str, object]:
+        task = self._require_task(task_id)
+        media = self._selected_historical_video(task)
+        evidence = self.historical_closing_boundary_eligibility(task_id)
+        if evidence["media_id"] != media.media_id:
+            raise ProductionExecutionError("Selected video changed. Refresh historical media.")
+        evidence.update(
+            project=str(self.project_directory),
+            revision=media.revision,
+            authority=task.authority.fingerprint,
+        )
+        store = GovernedShotBoundaryStore(self.project_directory)
+        if task.shot_id and store.current_closing(task.shot_id) is not None:
+            closing = store.require_current_closing(task.shot_id)
+            if (
+                closing.source_media_id != media.media_id
+                or closing.source_media_sha256 != evidence["checksum_sha256"]
+                or closing.frame_index != evidence["frame_index"]
+                or closing.frame_count != evidence["frame_count"]
+            ):
+                raise ProductionExecutionError(
+                    "A different closing boundary exists. Review continuity before replacing it."
+                )
+            evidence["published_id"] = closing.boundary_id
+        return evidence
+
     def historical_closing_boundary_eligibility(
         self,
         task_id: str,

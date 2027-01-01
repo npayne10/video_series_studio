@@ -291,16 +291,31 @@ class ProductionExecutionWorkspace(QWidget):
             )
         )
         historical_row = QHBoxLayout()
-        self.historical_task_id = QLineEdit()
-        self.historical_task_id.setPlaceholderText("Completed ProductionTask ID")
-        self.historical_task_id.textChanged.connect(self._historical_boundary_reset)
-        self.historical_inspect_button = QPushButton("Inspect Approved Historical Media")
-        self.historical_inspect_button.clicked.connect(self._inspect_historical_boundary)
+        self.historical_choices: tuple[tuple[str, str], ...] = ()
+        self.historical_search = QLineEdit()
+        self.historical_search.setPlaceholderText(
+            "Filter by production, episode, scene, shot or revision"
+        )
+        self.historical_search.setClearButtonEnabled(True)
+        self.historical_search.textChanged.connect(self._filter_history)
+        historical_layout.addWidget(self.historical_search)
+        self.historical_media = QComboBox()
+        self.historical_media.setAccessibleName("Approved and selected historical media")
+        self.historical_media.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.historical_media.setPlaceholderText("Choose approved media")
+        self.historical_media.currentIndexChanged.connect(self._inspect_historical_boundary)
+        self.historical_refresh = QPushButton("Refresh Historical Media")
+        self.historical_refresh.clicked.connect(self._refresh_history)
+        self.historical_exclusions = QLabel()
+        self.historical_exclusions.setWordWrap(True)
+        historical_layout.addWidget(self.historical_exclusions)
         self.historical_publish_button = QPushButton("Publish Historical Closing Boundary")
         self.historical_publish_button.setEnabled(False)
         self.historical_publish_button.clicked.connect(self._publish_historical_boundary)
-        historical_row.addWidget(self.historical_task_id, 1)
-        historical_row.addWidget(self.historical_inspect_button)
+        historical_row.addWidget(self.historical_media, 1)
+        historical_row.addWidget(self.historical_refresh)
         historical_row.addWidget(self.historical_publish_button)
         historical_layout.addLayout(historical_row)
         self.historical_boundary_status = QLabel("Inspect a completed task before publication.")
@@ -537,6 +552,7 @@ class ProductionExecutionWorkspace(QWidget):
         layout.addWidget(self.table, 1)
         layout.addWidget(self.summary)
         layout.addWidget(self.execution_tabs, 3)
+        self.execution_tabs.currentChanged.connect(self._history_tab_changed)
         self._update_start_enabled()
 
     def select_task(self, task_id: str, *, recovery: bool = False) -> None:
@@ -709,7 +725,7 @@ class ProductionExecutionWorkspace(QWidget):
         )
 
     def refresh(self) -> None:
-        self._historical_boundary_reset("")
+        self._history_tab_changed(self.execution_tabs.currentIndex())
         self.recovery_task_id = None
         self.recover_provider_button.setEnabled(False)
         self.recover_provider_button.setText("Reconcile Accepted Provider Production")
@@ -1057,24 +1073,77 @@ class ProductionExecutionWorkspace(QWidget):
             )
         self.publish_boundary_button.setEnabled(status.closing_state != "published")
 
-    def _historical_boundary_reset(self, _text: str) -> None:
+    def _history_tab_changed(self, index: int) -> None:
+        if index == 4:
+            self._refresh_history()
+        else:
+            self.historical_choices = ()
+            self.historical_media.clear()
+            self._historical_boundary_reset()
+
+    def _refresh_history(self) -> None:
+        self._historical_boundary_reset()
+        self.historical_choices = ()
+        self.historical_media.clear()
+        self.historical_search.clear()
+        self.historical_exclusions.clear()
+        try:
+            service = self._service_provider()
+            if service is None:
+                self.historical_boundary_status.setText("Open a VSCS project first.")
+                return
+            self.historical_choices, reason = service.historical_media_choices()
+            self.historical_exclusions.setText(reason)
+        except Exception as exc:
+            self.historical_boundary_status.setText(f"Discovery blocked — {exc}")
+            return
+        self._filter_history("")
+
+    def _filter_history(self, query: str) -> None:
+        self._historical_boundary_reset()
+        combo = self.historical_media
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            for label, task_id in self.historical_choices:
+                if all(word in label.casefold() for word in query.casefold().split()):
+                    combo.addItem(label, task_id)
+            combo.setCurrentIndex(-1)
+        finally:
+            combo.blockSignals(False)
+        if combo.count() == 1:
+            combo.setCurrentIndex(0)
+        elif not combo.count():
+            self.historical_boundary_status.setText(
+                "No matches. Clear the filter."
+                if query.strip()
+                else "No approved, selected historical videos available."
+            )
+
+    def _historical_boundary_reset(self) -> None:
         self._historical_boundary_evidence = None
         self.historical_publish_button.setEnabled(False)
-        self.historical_boundary_status.setText("Inspect a completed task before publication.")
+        self.historical_boundary_status.setText("Choose a video to inspect its closing boundary.")
 
     def _inspect_historical_boundary(self) -> None:
-        self._historical_boundary_evidence = None
-        self.historical_publish_button.setEnabled(False)
+        self._historical_boundary_reset()
+        task_id = self.historical_media.currentData()
+        if not task_id:
+            return
         service = self._service_provider()
         if service is None:
             self.historical_boundary_status.setText("Open a VSCS project first.")
             return
         try:
-            evidence = service.historical_closing_boundary_eligibility(
-                self.historical_task_id.text().strip(), profile="production"
-            )
+            evidence = service.inspect_selected_history(task_id)
         except Exception as exc:
             self.historical_boundary_status.setText(f"BLOCKED — {exc}")
+            return
+        if evidence.get("published_id"):
+            self.historical_boundary_status.setText(
+                f"PUBLISHED — {evidence['published_id']} · {evidence['media_id']} · "
+                f"frame {evidence['frame_index']}/{evidence['frame_count']} · SHA-256 {evidence['checksum_sha256']}"
+            )
             return
         self._historical_boundary_evidence = evidence
         self.historical_boundary_status.setText(
@@ -1093,18 +1162,18 @@ class ProductionExecutionWorkspace(QWidget):
             return
         task_id = str(evidence["task_id"])
         try:
-            current = service.historical_closing_boundary_eligibility(task_id, profile="production")
+            current = service.inspect_selected_history(task_id)
             if current != evidence:
                 raise ValueError("Historical source evidence changed. Inspect again.")
         except Exception as exc:
-            self._historical_boundary_reset("")
+            self._historical_boundary_reset()
             self.historical_boundary_status.setText(f"BLOCKED — {exc}")
             return
         actor, accepted = QInputDialog.getText(
             self,
             "Publish Historical Closing Boundary",
             f"Confirm publication from approved media {evidence['media_id']} "
-            f"for {evidence['shot_id']}.\\nPublished by (human operator):",
+            f"for {evidence['shot_id']}.\nPublished by (human operator):",
         )
         if not accepted or not actor.strip():
             return
@@ -1112,7 +1181,7 @@ class ProductionExecutionWorkspace(QWidget):
             self,
             "Confirm Governed Boundary Publication",
             f"Publish frame {evidence['frame_index']} of {evidence['frame_count']} "
-            f"from {evidence['media_id']}?\\nThis publishes continuity authority, "
+            f"from {evidence['media_id']}?\nThis publishes continuity authority, "
             "but does not modify the approved video or re-run production.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -1120,6 +1189,15 @@ class ProductionExecutionWorkspace(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
+            if (
+                self._service_provider() is not service
+                or self.historical_media.currentData() != task_id
+                or self._historical_boundary_evidence != evidence
+                or service.inspect_selected_history(task_id) != evidence
+            ):
+                raise ValueError(
+                    "Project, selection or evidence changed. Refresh historical media."
+                )
             boundary = service.publish_closing_boundary(
                 task_id, published_by=actor.strip(), profile="production"
             )

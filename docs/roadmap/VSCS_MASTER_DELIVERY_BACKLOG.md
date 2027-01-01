@@ -691,8 +691,10 @@ Implemented for the 15-second H3 wide orbital track. Live visual acceptance rema
 
 ## AP3-AUTO-25 — Intelligent Historical Media Discovery and Selection
 
-**Proposed application of D-041. Implementation pending.**
+**D-041 implemented 2027-01-01. Windows operator qualification pending.**
 
-- [ ] Discover completed video tasks with approved, selected media in the current production. Resolve a single match automatically and offer searchable episode, scene, shot, revision and duration labels for multiple matches.
-- [ ] Inspect the chosen record automatically. Show eligibility, reasons for exclusions and existing publication status. Revalidate authority and checksum before explicit human publication and prevent duplicates.
-- [ ] Test zero, one and multiple matches, stale selection, changed evidence, cancelled confirmation and previously published boundaries.
+- [x] Discover completed video tasks with approved, selected media in the current production. Resolve a single match automatically and offer searchable episode, scene, shot, revision and duration labels for multiple matches.
+- [x] Inspect the chosen record automatically. Show eligibility, reasons for exclusions and existing publication status. Revalidate authority and checksum before explicit human publication and prevent duplicates.
+- [x] Test zero, one and multiple matches, stale selection, changed evidence, cancelled confirmation and previously published boundaries.
+
+- [ ] On Windows verify the published Shot 1 appears automatically with duplicate publication disabled and the operator prompts display real line breaks on an eligible test record.
