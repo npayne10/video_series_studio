@@ -479,3 +479,9 @@ After separate execution authorization, use **Review Adaptive Temporal QC**. The
 1. Preserve both rejected candidates and verify their linked temporal QC. Check native and delivery around zero-based frames 191–194. A repeated event near eight seconds alone cannot identify the cause.
 2. Under Recovery & Exceptions open Review H3 Trajectory (No Generation). Verify 0 / 96 / 192 / 288 / 359 at 24 fps. Confirm a small positive advance, stable scale, full planet, clear margins and a closing hold. The last frame is at 14.958 seconds. Reject visible strip seams or incorrect layout.
 3. Stop for composition review. The ordinary single-guide route stays closed. Separate live consent is required. If a job is ambiguous inspect evidence and never resubmit. Verify the entire result before publishing a closing boundary.
+
+## Historical closing boundary — current workflow and D-041
+
+In **Generated Media**, open the approved, selected revision and copy **ProductionTask ID** from **Stable IDs**. Under **Production Execution → Recovery & Exceptions → Historical Approved Media — Closing Boundary**, paste it and choose **Inspect Approved Historical Media**. Check the shot, media ID, final frame and checksum against the intended clip. If eligible and publication is intended, choose **Publish Historical Closing Boundary** and confirm once. If blocked, review the reason before proceeding.
+
+AP3-AUTO-25 proposes replacing this manual ID transfer with automatic discovery. Publication still requires a human decision.

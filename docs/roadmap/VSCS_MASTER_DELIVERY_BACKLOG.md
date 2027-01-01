@@ -115,6 +115,8 @@ Prioritisation: unblock production 40%, material quality/continuity 30%, operato
 
 ## 3. Permanent engineering and production principles
 
+- **D-041 — Automatic retrieval and population.** Whenever information already exists within VSCS or can be reliably derived from governed project data, the application must automatically retrieve and populate it. Users should only provide information requiring human judgement, creative direction or explicit approval.
+- When reviewing a workflow, check that a unique valid match populates automatically, ambiguous matches use meaningful labels, and missing or stale data prompts a clear recovery action. Preserve validation and record human decisions separately.
 - Story and approved Canon are authoritative. Do not infer authority from a generated image, AI proposal, draft plan or test result.
 - Production before perfection: every change must materially improve audience-visible quality, continuity, reliability, throughput or cost. Reuse before creation; defer low-value refinements.
 - Shot-driven asset criticality and reference demand; evaluate the correct scope: asset appearance, asset-relative viewpoint, scene composition, then temporal/audio/video requirements.
@@ -572,6 +574,7 @@ When new chats begin, reference this file first. On accepted completion, tick on
 | D-020 / 2026-12-06 | W2.7.1 active by owner approval; one bay candidate created externally and saved; registration unverified. Continue without new code until actual blocker. |
 | D-021 / 2026-12-06 | Issue #67 proposed for earlier automation delivery, no implementation/spend approval yet. Existing 23-Nov target remains approved; timing decision pending. |
 | D-022 / 2026-12-06 | Owner requested single truth and stability. Reconcile this existing register to version 2.0, preserve historical decisions, map all remaining deliverables to release. |
+| D-041 / 2027-01-01 | Owner approved automatic retrieval and population of governed data across VSCS. See section 3. Human decisions remain explicit. |
 | D-040 / 2026-12-27 | Owner approved AP3-AUTO-02. Distinguish a system traversed en route to a planet from a visible system. Offer orbital references for comparison. Require Shot-specific human review and preserve the canonical and production gates. |
 | D-039 / 2026-12-26 | Owner approved prioritising the 45-second XORIX — The Perimeter teaser. Separate Story identity resolution from Shot asset binding. Assess outstanding assets against actual Shot use and continuity impact. Defer unnecessary work with reasons, retain all required authority and production checks. Reuse accepted planning, verify compilation and add direct access to outstanding assets. Track AP3-01B-01 through AP3-01B-04 and AP3-UI-01. AP3-01A-06 stays after teaser qualification and before full episode production. |
 | D-038 / 2026-12-23 | Owner confirmed official ISG Mauritania / International Space Guild, legacy GSS incorrect, and agreed to AP3-01A-04A legacy CAP specification reconciliation. Preserve original document and locked MASTER; record actual historical ChatGPT drafting evidence (2026-07-03 v1.0, 2026-07-11 v2.0), no inferred file-byte equivalence or historical approval. Reuse reviewed document import and existing CAP knowledge/approval services; no new paid/GPU work, full library migration or automatic approval authorized. |
@@ -685,3 +688,11 @@ Implemented for the 15-second H3 wide orbital track. Live visual acceptance rema
 - [x] Add offline five-guide orbital review, measured scale and gap checks, separate policy and exact staged guide receipt verification. Preserve the earlier prop route and all claims.
 - [ ] Arrival qualification. Record corrective human QC and verify native frames 192–193. Inspect the approved opening projection and all guides on Windows. Any live attempt needs separate authorization. Confirm resource fit, full temporal QC and owner acceptance before continuing. No automatic retries.
 - [ ] If H3 fails, evaluate an independently qualified LTX-2.5 interpolation route with matching composition, duration and review evidence. Keep AP3-AUTO-22A reference comparison separate.
+
+## AP3-AUTO-25 — Intelligent Historical Media Discovery and Selection
+
+**Proposed application of D-041. Implementation pending.**
+
+- [ ] Discover completed video tasks with approved, selected media in the current production. Resolve a single match automatically and offer searchable episode, scene, shot, revision and duration labels for multiple matches.
+- [ ] Inspect the chosen record automatically. Show eligibility, reasons for exclusions and existing publication status. Revalidate authority and checksum before explicit human publication and prevent duplicates.
+- [ ] Test zero, one and multiple matches, stale selection, changed evidence, cancelled confirmation and previously published boundaries.

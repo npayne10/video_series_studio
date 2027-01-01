@@ -1055,6 +1055,12 @@ In `B5_22_DISPOSABLE_CAP_ACCEPTANCE_UI`, the operator's CAP list shows Engineeri
 
 This finding supersedes any earlier F5.3 instruction suggesting that **Review Cached Proposal** in CAP Batch can reopen an already-specified asset. The F5.3 GPU hardware test remains blocked on a valid disposable source lineage; no provider generation has occurred as a result of the unsuccessful dropdown selection.
 
+### Automatic retrieval of project data (D-041)
+
+> Whenever information already exists within VSCS or can be reliably derived from governed project data, the application must automatically retrieve and populate it. Users should only provide information requiring human judgement, creative direction or explicit approval.
+
+This is the project-wide design standard approved on 1 January 2027. A populated field alone never grants approval. For example, identifying the selected clip and authorising publication of its closing frame are separate actions. The current historical boundary screen still requires the Production Task ID until AP3-AUTO-25 is implemented.
+
 ### VSCS automation principle — correction to F5.3 acceptance
 
 **Decision 2026-11-10:** VSCS is automation-first. The operator does **not** manually compose or paste a Geometry description to get a hardware test past a readiness gate. The operator reviews, approves, rejects or requests regeneration of an **AI-generated, traceable Draft proposal**. Manual entry may exist as an exceptional explicit override, but it cannot be the default workflow or evidence of automated-generation acceptance.
