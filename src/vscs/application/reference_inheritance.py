@@ -213,9 +213,9 @@ def discover(
     for record in records:
         shot = record["shot_id"]
         keys = {
-            row.get("asset_id")
+            asset_id
             for row in record["reference_plan"]["references"]
-            if isinstance(row, dict)
+            if isinstance(row, dict) and isinstance(asset_id := row.get("asset_id"), str)
         } & masters.keys()
         if not keys:
             continue
