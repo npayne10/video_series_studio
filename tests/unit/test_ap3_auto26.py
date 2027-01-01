@@ -250,6 +250,9 @@ def test_boundary_review_and_explicit_persistence(tmp_path):
     source.reference_plan_for_shot.return_value = None
     service = TimedAssetPresenceAuthoringService(packages, source)
     ctx = service.context(shot)
+    del current.action_performance
+    assert service.reveal_proposal(ctx) is None
+    current.action_performance = ACTION
     with pytest.raises(TimedAssetPresenceAuthoringError, match="No published"):
         service.reveal_proposal(ctx)
     (tmp_path / "image.png").write_bytes(b"image")

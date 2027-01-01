@@ -172,10 +172,12 @@ class TimedAssetPresenceAuthoringService:
         package = self.packages.current_package(context.shot_id)
         if package is None or package.timed_asset_presence:
             raise TimedAssetPresenceAuthoringError("Package changed. Refresh the Shot.")
-        action = package.action_performance
+        action = getattr(package, "action_performance", None)
+        if not action:
+            # Manual authoring also supports packages without a compiled action.
+            return None
         if (
-            not action
-            or action.get("source") != "human-reviewed-action-performance"
+            action.get("source") != "human-reviewed-action-performance"
             or package.validation.get("action_performance_complete") is not True
         ):
             raise TimedAssetPresenceAuthoringError(
