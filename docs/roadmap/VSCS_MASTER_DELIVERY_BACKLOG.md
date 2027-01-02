@@ -720,3 +720,9 @@ For Encounter, verify the Arrival closing frame, continuing lead and delayed gro
 Implemented for review. Recalculate an existing draft with Refresh Inherited State. A rules-based assessment compares continuation and cut language, frame-zero assets, governed exits, later introductions, screen direction and lighting against a published closing frame. Retain the original descriptions and operator notes. Require explicit approval before compiling. Recheck the reviewed publication, image and media at opening resolution. Preserve existing approved work and series-entry behaviour.
 
 Acceptance case EP-001-SCN-002-SHT-001 uses Arrival revision 4 frame 359 with Xorix and Mauritania. CAP-SHP-006 enters the presence plan at frame 96. Verify the draft, override, stale evidence and provider opening route with tests/unit/test_ap3_auto28.py. Windows and real rendered continuity qualification remain pending.
+
+### Planned — Readable cinematic review for Style and Universal Description
+
+Show a concise, provider-neutral shot summary first. Use governed asset names, roles and frame ranges. Explain camera movement, lighting, inherited direction, the source revision and closing frame, and when a formation appears. Distinguish a shared vessel design from the number of vessels. Keep warnings visible and label missing declarations. Retrieve known facts automatically. Preserve exact structured values, identifiers, hashes and paths in expandable technical details.
+
+For Encounter, verify that reviewers can distinguish the inherited opening pair from the later Zagkron formation and see the reveal window separately from the full visibility interval. Distinguish proposed timing from saved authority. Test that changing the display leaves compiled data, fingerprints, approval gates and provider output unchanged. Deferred while production qualification continues.
