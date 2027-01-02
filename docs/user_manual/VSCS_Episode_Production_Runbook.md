@@ -512,3 +512,9 @@ Open **Production Execution → Recovery & Exceptions → Historical Approved Me
 ### AP3-AUTO-29 — Before compiling Production Tasks
 
 Check the name in Universal Description. Use **Set Operator…** to confirm your identity. For a spelling error on your own current READY approval, use **Correct My Name…** and check both names before confirming. Do not return the description to Draft just to correct spelling. Reopen the project and check the name and history. Verify the separate Production Review status and the corrected Approved by field in Production Tasks. Compile only when the authority is current. Existing task snapshots remain historical. This step submits no provider job.
+
+### AP3-AUTO-30 — Encounter qualification
+
+Preserve Arrival revision 4 and the scheduled Encounter task. Under production MiniMax H3, validate and check the 95 to 96 transition. In Quality & Continuity open **Prepare / Review H3 Formation…** and cancel first. Verify that only the continuing pair conditions the opening job. With separate operator consent, retain frames 0–95 from 107 native frames. Reopen review and inspect the frame 96 candidate against the real frame 95. Reject once and verify first-span reuse. Confirm the shared design, spacing, lighting and subtle entrance before approval.
+
+Revalidate the complete plan before separately authorising the continuation. Retain 264 frames from 277 native frames. Verify 360 assembled frames at 24 fps, inspect 0, 95–96, 239–240 and 359 and watch the entire join in motion. Check no early warships, frozen travel, jump, duplicate frame or lighting change. Record visual QC separately. Stop on mismatched evidence or an unresolved provider job.

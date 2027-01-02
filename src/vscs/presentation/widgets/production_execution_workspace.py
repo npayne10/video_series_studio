@@ -270,6 +270,10 @@ class ProductionExecutionWorkspace(QWidget):
         )
         self.assemble_span_outputs_button.clicked.connect(self._assemble_span_outputs)
         self.record_span_qc_button.clicked.connect(self._record_span_qc)
+        self.stage_formation_button = QPushButton("Prepare / Review H3 Formation…")
+        self.stage_formation_button.hide()
+        self.stage_formation_button.clicked.connect(self._prepare_formation)
+        timed_span_layout.addWidget(self.stage_formation_button, 2, 0, 1, 3)
         timed_span_layout.addWidget(self.timed_span_state, 0, 0, 1, 3)
         timed_span_layout.addWidget(self.timed_span_detail, 1, 0, 1, 3)
         timed_span_layout.addWidget(self.injection_candidate_state, 4, 0, 1, 3)
@@ -1309,6 +1313,7 @@ class ProductionExecutionWorkspace(QWidget):
         self._refresh_package_status()
 
     def _refresh_timed_span_status(self) -> None:
+        self.stage_formation_button.hide()
         if self._selected_task_id is None:
             self._timed_span_status = None
             self._reset_timed_span_status()
@@ -1400,6 +1405,14 @@ class ProductionExecutionWorkspace(QWidget):
         h3_requires_approved_keyframes = h3_selected and bool(
             status.pending_keyframe_requirement_ids
         )
+        self.stage_formation_button.setVisible(
+            bool(
+                h3_requires_approved_keyframes
+                and status.span_count == 2
+                and status.requirement_count == 1
+                and self.profile.currentText() == "production"
+            )
+        )
         h3_waiting_for_visual_qc = (
             h3_selected and status.assembly_present and bool(status.pending_qc_requirement_ids)
         )
@@ -1457,6 +1470,7 @@ class ProductionExecutionWorkspace(QWidget):
         )
 
     def _reset_timed_span_status(self) -> None:
+        self.stage_formation_button.hide()
         self.timed_span_state.setText("Timed Span Acceptance: -")
         self.timed_span_detail.setText(
             "Compile a dynamic Shot to inspect internal spans and Introduction Keyframes."
@@ -1906,10 +1920,74 @@ class ProductionExecutionWorkspace(QWidget):
         value = selected.strip()
         return value or None
 
-    def _confirm_one_use_video_gpu_authorization(self, task_id: str, profile: str) -> bool:
+    def _prepare_formation(self: Any) -> None:
+        from vscs.infrastructure.production_execution.h3_progressive import FormationStage
+
+        from .h3_formation_review import review
+
+        try:
+            _, backend = self._scheduled_h3()
+            if self.profile.currentText() != "production":
+                raise ValueError("Select the production profile.")
+            stage = FormationStage(backend, self._selected_task_id)
+            if stage.complete:
+                review(self, stage)
+                return
+            if (stage.root / "launch.json").exists():
+                raise ValueError(
+                    "Opening launch already claimed. Inspect provider history before recovery. No automatic retry."
+                )
+            hardware = stage.service.hardware_readiness()
+            first = stage.first
+            if not self._confirm_one_use_video_gpu_authorization(
+                stage.task,
+                "production",
+                opening=stage.report,
+                detail_text=f"Only frames 0-{first.global_through_frame} ({first.provider_frame_count} native). Stop before the formation. No assembly or approval. {hardware.label()}",
+            ):
+                return
+            thread = QThread(self)
+            worker = _AutomatedSpanWorker(lambda: stage.render(hardware, authorized=True))
+            worker.moveToThread(thread)
+            thread.started.connect(worker.run)
+            worker.succeeded.connect(self._formation_ready)
+            worker.failed.connect(self._formation_failed)
+            worker.finished.connect(thread.quit)
+            worker.finished.connect(worker.deleteLater)
+            thread.finished.connect(self._automated_span_finished)
+            thread.finished.connect(thread.deleteLater)
+            self._automated_span_thread = thread
+            self._automated_span_worker = worker
+            self._set_timed_span_controls_busy(True)
+            self.summary.setText("Rendering H3 opening only. Wait for the verified boundary.")
+            thread.start()
+        except Exception as exc:
+            QMessageBox.warning(self, "H3 formation", str(exc))
+
+    @Slot(str)
+    def _formation_failed(self, message: str) -> None:
+        self.summary.setText(
+            "H3 opening stopped. Check launch evidence before considering any retry."
+        )
+        QMessageBox.warning(self, "H3 formation", message)
+
+    @Slot(object)
+    def _formation_ready(self, value: object) -> None:
+        self._provider_execution_readiness = None
+        self.summary.setText(
+            "Opening saved. Choose Prepare / Review H3 Formation again to review the introduction without another GPU run."
+        )
+
+    def _confirm_one_use_video_gpu_authorization(
+        self, task_id: str, profile: str, *, opening: Any = None, detail_text: str = ""
+    ) -> bool:
         """Require an exact, copyable, per-attempt phrase before a real provider run."""
         readiness = self._provider_execution_readiness
-        if readiness is None or not readiness.ready_to_execute:
+        if opening is not None:
+            readiness = opening
+        elif readiness is None or not readiness.ready_to_execute:
+            return False
+        if readiness is None:
             return False
         phrase = f"AUTHORIZE VIDEO GPU {uuid4().hex}"
         dialog = QDialog(self)
@@ -1921,11 +1999,17 @@ class ProductionExecutionWorkspace(QWidget):
             "unapproved until human review.\n\n"
             f"Task: {task_id}\nExecution profile: {profile}\n"
             f"Provider: {readiness.provider_profile_id}\n"
-            f"Provider plan: {readiness.provider_plan_id or '-'}\n\n"
+            f"Provider plan: {opening.plan_id if opening is not None else readiness.provider_plan_id}\n{detail_text}\n"
             "Copy the following one-use phrase and paste it into the field below:"
         )
         detail.setWordWrap(True)
         layout.addWidget(detail)
+        if opening is not None:
+            audit = QTextEdit()
+            audit.setReadOnly(True)
+            audit.setPlainText(opening.motion_review)
+            layout.addWidget(audit)
+            dialog.resize(830, 620)
         expected = QLineEdit(phrase)
         expected.setReadOnly(True)
         expected.setToolTip("Select and copy this qualification-specific phrase.")
@@ -2046,6 +2130,7 @@ class ProductionExecutionWorkspace(QWidget):
         self._refresh_timed_span_status()
 
     def _set_timed_span_controls_busy(self, busy: bool) -> None:
+        self.stage_formation_button.setEnabled(not busy)
         self.table.setEnabled(not busy)
         self.profile.setEnabled(not busy)
         self.provider_policy.setEnabled(

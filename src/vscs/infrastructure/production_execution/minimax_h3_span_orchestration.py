@@ -316,9 +316,16 @@ class GovernedMiniMaxH3SpanOrchestrationService:
         raw_paths: list[Path] = []
         normalized_paths: list[Path] = []
         try:
+            from .h3_progressive import reusable
+
+            prefix = reusable(self.project_directory, compiled, plan, self.provider)
             for execution in plan.spans:
                 if self.submission_guard is not None:
                     self.submission_guard(compiled, plan, execution)
+                if prefix is not None and execution.sequence_number == 1:
+                    raw_paths.append(prefix[0])
+                    normalized_paths.append(prefix[1])
+                    continue
                 raw = Path(self.provider.render(execution)).expanduser().resolve(strict=False)
                 if not raw.is_file():
                     raise MiniMaxH3SpanOrchestrationError(

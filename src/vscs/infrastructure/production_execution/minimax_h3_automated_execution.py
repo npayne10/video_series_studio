@@ -543,9 +543,29 @@ class MiniMaxH3AutomatedExecutionService:
         compiled: CompiledProductionPackage,
         *,
         workflow_compiler: _H3WorkflowCompiler | None = None,
+        opening_only: bool = False,
     ) -> MiniMaxH3AutomatedExecutionPreflight:
         try:
-            plan = self.plan_compiler.compile(compiled)
+            if opening_only:
+                if not isinstance(self.plan_compiler, MiniMaxH3SpanAdapterCompiler):
+                    raise MiniMaxH3AutomatedExecutionError(
+                        "H3 opening requires the governed adapter."
+                    )
+                first = self.plan_compiler.compile_execution(compiled, sequence_number=1)
+                if first.governed_frame_count >= compiled.frame_count:
+                    raise MiniMaxH3AutomatedExecutionError("No subsequent H3 span.")
+                plan = MiniMaxH3SpanExecutionPlan(
+                    compiled.shot_id,
+                    compiled.package_fingerprint,
+                    first.source_span_input_plan_fingerprint,
+                    (first,),
+                    self.policy_profile.profile_id,
+                    self.policy_profile.fingerprint,
+                    self.policy_profile.execution_adapter_id,
+                    self.policy_profile.provider_id,
+                )
+            else:
+                plan = self.plan_compiler.compile(compiled)
         except MiniMaxH3SpanAdapterError as exc:
             raise MiniMaxH3AutomatedExecutionError(
                 f"H3 automated execution governance/validation failed: {exc}"
@@ -645,6 +665,23 @@ class MiniMaxH3AutomatedExecutionService:
                 "H3 resolution plan differs from governed output authority"
             )
 
+        if len(plan.spans) == 2 and isinstance(
+            self.orchestrator, GovernedMiniMaxH3SpanOrchestrationService
+        ):
+            from .h3_progressive import reusable
+
+            try:
+                reusable(
+                    self.project_directory,
+                    compiled,
+                    plan,
+                    self.orchestrator.provider,
+                    jobs[0].workflow_fingerprint,
+                )
+            except (ValueError, OSError, KeyError, RuntimeError, TypeError) as exc:
+                raise MiniMaxH3AutomatedExecutionError(
+                    f"Cannot resume H3 introduction: {exc}"
+                ) from exc
         motion_review = _motion_review_text(compiled, plan, jobs)
 
         return MiniMaxH3AutomatedExecutionPreflight(

@@ -732,3 +732,9 @@ For Encounter, verify that reviewers can distinguish the inherited opening pair 
 Implemented for review. Universal Description and Production Review share a per-user project preference. A current READY UPD supports an explicit same-reviewer spelling correction. Retain the original approval and record successive corrections against that specific approval. Resolve the corrected name for new Production Tasks without changing creative authority. Existing reviews, tasks and media stay unchanged.
 
 Encounter qualification covers cancellation, persistence after restart, no change to task ID or authority fingerprint, and rejection of stale or conflicting data. See tests/unit/test_ap3_auto29.py. Windows qualification and owner acceptance pending.
+
+### AP3-AUTO-30 — Intelligent Introduction Keyframe Generation and Cinematic Span Orchestration
+
+Implemented for Windows qualification. The scheduled production H3 route supports two spans with a single reviewed ship formation introduction. Validate the opening independently, authorise one opening render, extract the last retained frame and compare an adjustable local composition with its source. Only an approved keyframe unlocks normal full readiness. Reuse requires matching provider evidence, workflow, package, job, normalized video and boundary. Preserve the monolithic route and separate QC. Automatic retry after an ambiguous submission is forbidden.
+
+Offline coverage is in tests/unit/test_ap3_auto30.py. Verify the live join, inherited direction, spacing, identity and closing motion before accepting. Additional joins, other reveal types and automated relighting remain outside this increment.

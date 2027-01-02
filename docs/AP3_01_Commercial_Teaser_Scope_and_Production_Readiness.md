@@ -400,3 +400,7 @@ ComfyUI supports chained image guides (https://github.com/Comfy-Org/ComfyUI/blob
 ### AP3-AUTO-29 — Encounter reviewer spelling
 
 The operator identified a spelling error in the READY UPD before task compilation. The correction workflow preserves the original approval, package and task fingerprint. Test with a disposable copy first. Verify cancellation, then confirm the correction and check the resolved name after reopening. Check Production Review independently. The live correction, Windows qualification and owner acceptance remain pending. Continue with Encounter task preparation after verification. Generation remains separately authorised.
+
+### AP3-AUTO-30 — Encounter staged introduction
+
+Windows evidence shows an inherited Arrival boundary and one pending CAP-SHP-006 introduction at 95 to 96. The staged H3 implementation adds opening-only authorisation, a local formation proposal, explicit keyframe approval and reuse of verified output during governed assembly. The count and placement are suggestions. The 96–239 development is guided by existing timed prompt policy and requires visual verification. This task authorises development only. Windows and GPU qualification, assembled video review and owner acceptance remain pending.
