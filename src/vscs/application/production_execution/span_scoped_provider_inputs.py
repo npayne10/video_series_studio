@@ -370,11 +370,20 @@ class SpanScopedProviderInputCompiler:
             )
             if reviewed is not None:
                 positive = self._local_reveal_text(positive)
-                motion = self._local_reveal_text(motion)
-                if direction:
-                    motion = f"{motion} {direction}".strip()
-                else:
-                    motion = f"{motion} Continue the established movement smoothly from the opening guide.".strip()
+                negative = self._local_reveal_text(negative, constraints=True)
+                motion = " ".join(
+                    part
+                    for part in (
+                        self._local_reveal_text(motion),
+                        self._span_travel(
+                            compiled.production_authority,
+                            execution.global_through_frame < reviewed.frame_count - 1,
+                        ),
+                        direction
+                        or "Continue the established movement smoothly from the opening guide.",
+                    )
+                    if part
+                )
             declaration = " ".join(
                 f"{slot.picture_tag} is the authoritative reference for {slot.semantic_label}."
                 for slot in slots
@@ -564,16 +573,71 @@ class SpanScopedProviderInputCompiler:
                     return value
         return asset_id
 
-    @staticmethod
-    def _local_reveal_text(text: str) -> str:
-        # Whole-shot timecodes cannot be played again within each provider job.
-        return " ".join(
-            part
-            for part in re.split(r"(?<=[.!?])\s+", text)
-            if not re.search(
-                r"\b\d+(?:\.\d+)?[\s-]*(?:seconds?|secs?|s)\b|\bframes?\s+\d+", part, re.I
+    # Reviewed presence controls the reveal. Strip whole-shot cues before
+    # appending span_reveal's local duration, including on the continuation.
+    _SHOT_CUE = re.compile(
+        r"\b\d+(?:\.\d+)?[\s-]*(?:seconds?|secs?|s)\b|\bframes?\s+\d+"
+        r"|\bseconds?\s+\d+|\breveal(?:s|ed|ing)?\b"
+        r"|\bbecom(?:e|es|ing)\s+(?:gradually\s+)?visible\b"
+        r"|\b(?:end of (?:the |this )?shot|closing (?:state|frame)|final frame)\b",
+        re.I,
+    )
+
+    @classmethod
+    def _local_reveal_text(cls, text: str, *, constraints: bool = False) -> str:
+        groups = []
+        for clause in text.split(";"):
+            if constraints and not re.search(r"\breveal(?:s|ed|ing)?\b", clause, re.I):
+                groups.append(clause.strip())
+                continue
+            kept = " ".join(
+                part.strip()
+                for part in re.split(r"(?<=[.!?])\s+", clause)
+                if not cls._SHOT_CUE.search(part)
             )
-        )
+            if kept:
+                groups.append(kept)
+        return "; ".join(groups)
+
+    @classmethod
+    def _span_travel(cls, authority: dict[str, Any], internal_join: bool) -> str:
+        """Translate structured direction and tracking without copying shot prose."""
+        camera = authority.get("camera")
+        continuity = authority.get("continuity")
+        camera = camera if isinstance(camera, dict) else {}
+        continuity = continuity if isinstance(continuity, dict) else {}
+        direction = cls._optional_text(camera.get("screen_direction"))
+        if direction in {"", "preserve_previous"}:
+            direction = cls._optional_text(
+                continuity.get("resolved_screen_direction") or continuity.get("screen_direction")
+            )
+        cues = []
+        if direction in {"left_to_right", "right_to_left"}:
+            cues.append(f"Maintain {direction.replace('_', ' ')} screen travel.")
+        if camera.get("movement") == "track":
+            notes = " ".join(
+                clause
+                for clause in re.split(
+                    r"(?<=[.!?;])\s+", cls._optional_text(camera.get("movement_notes"))
+                )
+                if not re.search(r"\b(?:never|avoid|not|no)\b", clause, re.I)
+            )
+            matched_track = re.search(
+                r"\btrack(?:ing)? (?:steadily |smoothly )?(?:with|parallel (?:to|with)|alongside)\b",
+                notes,
+                re.I,
+            )
+            if camera.get("camera_height_frame") == "ship_relative" and matched_track:
+                cues.append(
+                    "Track parallel with the lead vessel. Match its speed and preserve its apparent scale, heading and position in the guide composition."
+                )
+            else:
+                cues.append("Continue the established camera track from the guide.")
+            if internal_join:
+                cues.append(
+                    "Carry the tracking motion through the last image without slowing, stopping or cutting."
+                )
+        return " ".join(cues)
 
     def _compile_prompt_channel(
         self,

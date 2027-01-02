@@ -742,3 +742,7 @@ Offline coverage is in tests/unit/test_ap3_auto30.py. Verify the live join, inhe
 ### AP3-AUTO-30 — Shared vessel roles
 
 Encounter reproduced a false opening-span rejection for Vehicle/Ship. The compiler retains the full reference label and excludes shared role words from identity expansion only for matching generated vessel labels. Added two-span regression coverage and rejection checks. Windows inspection, live rendering, visual QC and owner acceptance remain pending.
+
+### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
+
+Encounter reached the opening authorisation preview on Windows. The shared-role error cleared, but both prompt channels still described a later reveal. Reviewed ship reveals now use local timing and structured screen direction. Tracking continues across internal joins. Added node 138, direction, camera and legacy regressions. Windows recheck, GPU qualification, visual QC and owner acceptance remain pending.

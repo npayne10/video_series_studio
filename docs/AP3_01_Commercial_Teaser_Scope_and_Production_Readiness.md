@@ -408,3 +408,7 @@ Windows evidence shows an inherited Arrival boundary and one pending CAP-SHP-006
 ### AP3-AUTO-30 — Encounter opening inspection
 
 Operator inspection stopped before launch on a shared Vehicle/Ship label. The regression fixture reproduced the warning and now distinguishes role metadata from future identity. The intended reveal remains frames 96–239 with the group visible through frame 359. Confirm first-span references on Windows before any GPU authorisation. Live continuity and acceptance are outstanding.
+
+### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
+
+Review of the first-span authorisation showed the correct two references but premature reveal prose. The correction scopes reviewed reveal cues to their interval and carries camera motion across the join. Validate both compiled prompts and confirm continuous movement, stable scale, formation spacing and absence of early vessels in the rendered shot. Prompt checks alone cannot establish visual compliance. Live qualification remains open.

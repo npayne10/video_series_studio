@@ -522,3 +522,7 @@ Revalidate the complete plan before separately authorising the continuation. Ret
 ### AP3-AUTO-30 — Encounter preflight after the shared role correction
 
 Reopen the scheduled MiniMax H3 production task and inspect Prepare / Review H3 Formation before authorising a render. Verify the inherited opening and frames 0–95 with CAP-PLN-002 and CAP-SHP-001. Confirm CAP-SHP-006 enters only from frame 96. The shared Vehicle/Ship label is valid. If source authority fails again, capture the exact message and stop. Keep keyframe approval and visual QC separate.
+
+### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
+
+For Encounter, check the opening guide from Arrival, Xorix and the Mauritania only. Frames 0–95 should track left to right without a stop or reveal cue. After separate launch authorisation and introduction review, check the continuation from the local guide. CAP-SHP-006 should gradually become visible over the first six seconds of that segment (96–239) and remain visible through 359. Inspect the actual join and final motion in visual QC. Never reuse stale render evidence or bypass approval.

@@ -3642,3 +3642,7 @@ Keep raw ComfyUI output and project evidence together. If normalization was inte
 ### AP3-AUTO-30 — Reviewing a shared ship role
 
 In Production Execution → Quality & Continuity → Prepare / Review H3 Formation, the opening prompt may identify the Mauritania as Vehicle/Ship. When both ships use that role, verify the asset IDs and actual reference images. For Encounter, expect Xorix and the Mauritania at opening. Stop if the Zagkron design, name or formation appears in the first span. Keep existing approvals and investigate any remaining leak warning before authorising execution.
+
+### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
+
+In Production Execution → Quality & Continuity, select **Prepare / Review H3 Formation…**. Inspect **EXACT COMFYUI TEXT INPUT (node 138)** before entering any authorisation phrase. The opening should describe current action and continuous travel. The later guide supplies the reveal and its local duration. VSCS uses the resolved screen direction when the camera preserves the previous direction. A ship-relative camera instructed to track with the vessel should match its speed and maintain apparent scale. Cancel on early reveal instructions, conflicting direction or incorrect references. Refresh stale execution inputs through normal preparation and inspect again. Previous authorisations cannot be reused.
