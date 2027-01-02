@@ -509,6 +509,16 @@ class TimedSpanFunctionalAcceptanceService:
             raise TimedSpanFunctionalAcceptanceServiceError(
                 "Introduction Keyframe approval requires approved_by and approved_at"
             )
+        from .h3_progressive import check_spatial_approval
+
+        try:
+            check_spatial_approval(
+                self.project_directory, self._read_package(compiled_package_path), source, image
+            )
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError) as exc:
+            raise TimedSpanFunctionalAcceptanceServiceError(
+                f"H3 spatial approval blocked. {exc}"
+            ) from exc
         record = self.keyframes.create_record(
             requirement,
             image_path=image.relative_to(self.project_directory).as_posix(),

@@ -526,3 +526,7 @@ Reopen the scheduled MiniMax H3 production task and inspect Prepare / Review H3 
 ### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
 
 For Encounter, check the opening guide from Arrival, Xorix and the Mauritania only. Frames 0–95 should track left to right without a stop or reveal cue. After separate launch authorisation and introduction review, check the continuation from the local guide. CAP-SHP-006 should gradually become visible over the first six seconds of that segment (96–239) and remain visible through 359. Inspect the actual join and final motion in visual QC. Never reuse stale render evidence or bypass approval.
+
+### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
+
+Encounter qualification starts with the original four-second prefix. Open **Prepare / Review H3 Formation…** and verify that spatial failure disables approval. Confirm a named rejection and retain the original prefix, boundary, launch and provider records. Reopen and inspect the fresh attempt before authorising. Expect opening guide indices 0, 12, 48 and 95 with Xorix and the carrier only. Inspect the replacement for uninterrupted travel, stable size and a complete planet ahead. Review the proposed formation at 96, verify separation and gradual visibility through 239, and inspect motion through 359. Stop on missing evidence, ambiguous silhouettes or failed assembly checks. Do not resubmit unresolved jobs.

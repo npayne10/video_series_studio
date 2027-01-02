@@ -412,3 +412,7 @@ Operator inspection stopped before launch on a shared Vehicle/Ship label. The re
 ### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
 
 Review of the first-span authorisation showed the correct two references but premature reveal prose. The correction scopes reviewed reveal cues to their interval and carries camera motion across the join. Validate both compiled prompts and confirm continuous movement, stable scale, formation spacing and absence of early vessels in the rendered shot. Prompt checks alone cannot establish visual compliance. Live qualification remains open.
+
+### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
+
+The original Encounter prefix reached delivery dimensions but the carrier passed across Xorix. Corrective H3 jobs use the existing continuous travel curve and chained local guides based on each span’s approved image. Offline checks sample every 12 frames and the last frame against that span’s guide. Initial tolerances are 10% carrier width, 18% planet width and 32 native pixels of centre drift on each axis. These are screening heuristics for bright, separate silhouettes on dark space. Ambiguous scenes may block. The system cannot infer true depth or prove movement between samples. Confirm provider compatibility, reveal progression, continuity, final media and visual quality on Windows before acceptance.

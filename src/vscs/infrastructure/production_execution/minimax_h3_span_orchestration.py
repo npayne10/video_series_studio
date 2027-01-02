@@ -352,6 +352,20 @@ class GovernedMiniMaxH3SpanOrchestrationService:
                 FFmpegMiniMaxH3SpanNormalizer(self.project_directory).require_dimensions(
                     normalized, compiled.width, compiled.height
                 )
+                if getattr(execution, "spatial_attempt", None):
+                    from .h3_span_spatial import direction, screen
+
+                    try:
+                        screen(
+                            normalized,
+                            self.project_directory / execution.guide_image_path,
+                            direction(compiled),
+                            execution.governed_frame_count,
+                        )
+                    except (ValueError, OSError) as exc:
+                        raise MiniMaxH3SpanOrchestrationError(
+                            f"Assembly stopped. {exc} Inspect {normalized}"
+                        ) from exc
                 normalized_paths.append(normalized)
 
             final_target = self._final_output_path(

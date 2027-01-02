@@ -14,6 +14,8 @@ from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 from vscs.application.cinematic_reveal import formation_end, reviewed_reveal_plan
 
+from . import h3_span_spatial as spatial
+
 
 def digest(path: Path) -> str:
     with path.open("rb") as stream:
@@ -21,11 +23,7 @@ def digest(path: Path) -> str:
 
 
 def directory(project: Path, compiled: Any) -> Path:
-    token = hashlib.sha256(compiled.task_id.encode()).hexdigest()[:24]
-    root = (project / ".vscs" / "h3_introduction" / token).resolve()
-    if not root.is_relative_to(project.resolve()):
-        raise ValueError("Invalid H3 introduction directory.")
-    return root
+    return spatial.current(project.resolve(), compiled)
 
 
 def extract(video: Path, index: int, target: Path) -> None:
@@ -170,6 +168,8 @@ def reusable(
         return None
     root = directory(project, compiled)
     if not root.exists():
+        if spatial.direction(compiled):
+            raise ValueError("Prepare and verify the orbital opening before continuation.")
         return None
     from .minimax_h3_span_adapter import MiniMaxH3SpanAdapterCompiler
 
@@ -188,6 +188,16 @@ def reusable(
         or second.global_start_frame != first.global_through_frame + 1
     ):
         raise ValueError("H3 introduction does not match the verified first span.")
+    sign = spatial.direction(compiled)
+    if sign:
+        spatial.screen(
+            normalized, project / first.guide_image_path, sign, first.governed_frame_count
+        )
+        with (
+            Image.open(root / "boundary.png") as before,
+            Image.open(project / second.guide_image_path) as after,
+        ):
+            spatial.clearance(before, after, sign)
     return raw, normalized
 
 
@@ -296,6 +306,34 @@ class FormationStage:
             raise ValueError("H3 introduction authority changed.")
         verify_prefix(self.root, self.compiled, self.first, self.report.workflow_fingerprints[0])
 
+    def screening(self) -> str:
+        sign = spatial.direction(self.compiled)
+        if not sign:
+            return ""
+        self.verify()
+        return spatial.screen(
+            self.root / "prefix.mp4",
+            self.service.project_directory / self.first.guide_image_path,
+            sign,
+            self.first.governed_frame_count,
+        )
+
+    def reject_opening(self, actor: str, reason: str) -> None:
+        if (
+            not self.complete
+            or not spatial.direction(self.compiled)
+            or directory(self.service.project_directory, self.compiled) != self.root
+        ):
+            raise ValueError("Select the current completed orbital opening")
+        self.verify()
+        spatial.reject(self.root, self.compiled, actor, reason)
+
+    def claim(self, workflow: str) -> dict[str, Any]:
+        data = {"task": self.task, "plan": self.report.plan_fingerprint, "workflow": workflow}
+        if getattr(self.first, "spatial_attempt", None):
+            data["spatial"] = self.first.spatial_attempt
+        return data
+
     def render(self, hardware: Any, *, authorized: bool) -> Any:
         if authorized is not True or self.complete or self.inspect() != (self.report, self.first):
             raise ValueError("A fresh opening-only authorisation is required.")
@@ -322,7 +360,7 @@ class FormationStage:
             self.root.mkdir(parents=True, exist_ok=True)
             with (self.root / "launch.json").open("x", encoding="utf8") as stream:
                 json.dump(
-                    {"task": self.task, "plan": self.report.plan_fingerprint, "workflow": workflow},
+                    self.claim(workflow),
                     stream,
                 )
 
@@ -344,7 +382,7 @@ class FormationStage:
         provider = runner.provider
         workflow = self.report.workflow_fingerprints[0]
         claim = json.loads((self.root / "launch.json").read_text(encoding="utf8"))
-        if claim != {"task": self.task, "plan": self.report.plan_fingerprint, "workflow": workflow}:
+        if claim != self.claim(workflow):
             raise ValueError("Opening claim is stale. Inspect the original run.")
         try:
             evidence = provider.execution_evidence(self.first)
@@ -373,3 +411,43 @@ class FormationStage:
         with (self.root / "verified.json").open("x", encoding="utf8") as stream:
             json.dump(receipt(self.root, self.compiled, self.first, workflow, raw), stream)
         self.complete = True
+
+
+def check_spatial_approval(
+    project: Path, package: dict[str, Any], source: Path, image: Path
+) -> None:
+    """Recheck the active prefix on both manual and automated keyframe approval."""
+    from types import SimpleNamespace
+
+    from .minimax_h3_span_adapter import MiniMaxH3SpanAdapterCompiler
+
+    task = (package.get("task") or {}).get("task_id")
+    if (
+        not task
+        or package.get("profile") != "production"
+        or not package.get("timed_asset_presence")
+    ):
+        return
+    c: Any = SimpleNamespace(
+        **{
+            **package,
+            **package["task"],
+            **(package.get("render") or {}),
+            **(package.get("prompt") or {}),
+            **(package.get("continuity") or {}),
+        }
+    )
+    sign = spatial.direction(c)
+    if not sign:
+        return
+    root = directory(project, c)
+    if not root.exists() and not root.name.startswith("retry-"):
+        return  # No H3 progressive attempt for this task.
+    if source != root / "boundary.png" or not (root / "verified.json").exists():
+        raise ValueError("Use the current verified H3 formation boundary.")
+    first = MiniMaxH3SpanAdapterCompiler(project).compile_execution(c, sequence_number=1)
+    claim = json.loads((root / "launch.json").read_text(encoding="utf8"))
+    _, video = verify_prefix(root, c, first, claim["workflow"])
+    spatial.screen(video, project / first.guide_image_path, sign, first.governed_frame_count)
+    with Image.open(source) as before, Image.open(image) as after:
+        spatial.clearance(before, after, sign)

@@ -98,6 +98,7 @@ class MiniMaxH3SpanExecution:
     normalization_policy: str = "retain_first_governed_frames"
     reference_image_size: str = "match"
     trajectory_review_fingerprint: str | None = None
+    spatial_attempt: str | None = None
 
     def __post_init__(self) -> None:
         if not self.span_id.strip():
@@ -231,6 +232,8 @@ class MiniMaxH3SpanExecution:
             "resolution": self.resolution.to_dict(),
             "reference_image_size": self.reference_image_size,
         }
+        if self.spatial_attempt is not None:
+            payload["spatial_attempt"] = self.spatial_attempt
         if self.deferred_reference_ids:
             payload["deferred_reference_ids"] = list(self.deferred_reference_ids)
         if self.trajectory_review_fingerprint is not None:
@@ -583,7 +586,16 @@ class MiniMaxH3SpanAdapterCompiler:
             resolution = H3ResolutionPlan(compiled.width, compiled.height)
         except H3ResolutionError as exc:
             raise MiniMaxH3SpanAdapterError(str(exc)) from exc
+        spatial = None
+        if len(plan.spans) == 2:
+            from .h3_span_spatial import attempt
+
+            try:
+                spatial = attempt(self.project_directory, compiled)
+            except (ValueError, OSError) as exc:
+                raise MiniMaxH3SpanAdapterError(str(exc)) from exc
         return MiniMaxH3SpanExecution(
+            spatial_attempt=spatial,
             resolution=resolution,
             span_id=span_input.span_id,
             sequence_number=span_input.sequence_number,

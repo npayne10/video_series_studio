@@ -168,6 +168,17 @@ class MiniMaxH3ComfyUIWorkflowCompiler:
         filename_prefix = f"video/VSCS_H3/{execution.job_id}"
         self._node_inputs(workflow, "92")["filename_prefix"] = filename_prefix
 
+        if getattr(execution, "spatial_attempt", None):
+            from .h3_span_spatial import bind
+
+            try:
+                staged_names.extend(
+                    bind(workflow, execution, guide_source, self.comfyui_input_directory)
+                )
+            except (ValueError, KeyError, OSError) as exc:
+                raise MiniMaxH3ComfyUIProviderError(
+                    f"Spatial guide preparation blocked. {exc}"
+                ) from exc
         self._require_isolated_payload(workflow, execution, tuple(staged_names))
         return MiniMaxH3ComfyUICompiledJob(
             job_id=execution.job_id,
@@ -548,7 +559,10 @@ class LiveMiniMaxH3ComfyUISpanProvider:
                         continue
                     self._terminal_provider_job = True
                     output = self._output_path(history)
-                    if execution.trajectory_review_fingerprint is not None and not (
+                    if (
+                        execution.trajectory_review_fingerprint is not None
+                        or getattr(execution, "spatial_attempt", None)
+                    ) and not (
                         output.relative_to(self.comfyui_output_directory)
                         .as_posix()
                         .startswith(compiled.filename_prefix + "_")

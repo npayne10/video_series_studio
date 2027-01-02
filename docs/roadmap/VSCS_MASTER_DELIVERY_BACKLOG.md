@@ -746,3 +746,7 @@ Encounter reproduced a false opening-span rejection for Vehicle/Ship. The compil
 ### AP3-AUTO-30A — Intelligent Span-Local Cinematic Prompt Compilation
 
 Encounter reached the opening authorisation preview on Windows. The shared-role error cleared, but both prompt channels still described a later reveal. Reviewed ship reveals now use local timing and structured screen direction. Tracking continues across internal joins. Added node 138, direction, camera and legacy regressions. Windows recheck, GPU qualification, visual QC and owner acceptance remain pending.
+
+### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
+
+Owner evidence confirms AUTO-30A opening text and generation. The uploaded Encounter prefix failed spatial review with loss of separation by the frame 12 checkpoint. Implemented guide chaining, opening checks, named rejection, fresh retry identity, approval and reuse checks, and pre-assembly screening for the two-span orbital case. Preserve earlier media. Windows, GPU, human visual review and acceptance remain open. AUTO-30B progress and file access remains separate.

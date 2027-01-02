@@ -101,6 +101,17 @@ def _motion_review_text(
     plan: MiniMaxH3SpanExecutionPlan,
     jobs: list[MiniMaxH3ComfyUICompiledJob],
 ) -> str:
+    spatial = []
+    for span, job_item in zip(plan.spans, jobs, strict=False):
+        if getattr(span, "spatial_attempt", None):
+            frames = sorted(
+                n["inputs"]["frame_idx"]
+                for n in job_item.workflow.values()
+                if isinstance(n, dict) and n.get("class_type") == "MiniMaxH3AddGuide"
+            )
+            spatial.append(
+                f"Span {span.sequence_number} · local tracking guides {frames} · global {span.global_start_frame} to {span.global_through_frame} · {span.spatial_attempt} · inspect scale, travel and clear space ahead."
+            )
     if len(plan.spans) == 1 and (
         any(rule in plan.spans[0].prompt_validated_rules for rule in (MOTION_RULE, TRACK_RULE))
         or (jobs and "138" in getattr(jobs[0], "workflow", {}))
@@ -131,7 +142,7 @@ def _motion_review_text(
             else ""
         )
         return (
-            f"H3 — compiled conditioning, NOT visual qualification\n"
+            "\n".join([*spatial, ""]) + f"H3 — compiled conditioning, NOT visual qualification\n"
             f"Task: {compiled.task_id} | Shot: {compiled.shot_id}\n"
             f"Plan: {plan.fingerprint}\nWorkflow: {job.workflow_fingerprint}\n"
             f"Prompt: {execution.prompt_fingerprint}\n"
@@ -147,7 +158,7 @@ def _motion_review_text(
             "Review only: no provider job submitted, previous launch claims and media untouched. "
             "Prompt authority does not prove visual compliance."
         )
-    return ""
+    return "\n".join(spatial)
 
 
 @dataclass(frozen=True, slots=True)
