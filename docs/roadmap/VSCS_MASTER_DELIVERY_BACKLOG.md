@@ -726,3 +726,9 @@ Acceptance case EP-001-SCN-002-SHT-001 uses Arrival revision 4 frame 359 with Xo
 Show a concise, provider-neutral shot summary first. Use governed asset names, roles and frame ranges. Explain camera movement, lighting, inherited direction, the source revision and closing frame, and when a formation appears. Distinguish a shared vessel design from the number of vessels. Keep warnings visible and label missing declarations. Retrieve known facts automatically. Preserve exact structured values, identifiers, hashes and paths in expandable technical details.
 
 For Encounter, verify that reviewers can distinguish the inherited opening pair from the later Zagkron formation and see the reveal window separately from the full visibility interval. Distinguish proposed timing from saved authority. Test that changing the display leaves compiled data, fingerprints, approval gates and provider output unchanged. Deferred while production qualification continues.
+
+### AP3-AUTO-29 — Intelligent Operator Identity and Approval Provenance
+
+Implemented for review. Universal Description and Production Review share a per-user project preference. A current READY UPD supports an explicit same-reviewer spelling correction. Retain the original approval and record successive corrections against that specific approval. Resolve the corrected name for new Production Tasks without changing creative authority. Existing reviews, tasks and media stay unchanged.
+
+Encounter qualification covers cancellation, persistence after restart, no change to task ID or authority fingerprint, and rejection of stale or conflicting data. See tests/unit/test_ap3_auto29.py. Windows qualification and owner acceptance pending.

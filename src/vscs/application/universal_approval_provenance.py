@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from vscs.application.projects import ProjectNotOpenError, ProjectService
+
+from vscs.application.operator_identity import IdentityHistory, identity_history
 from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionCompilerError,
     UniversalProductionDescriptionCompilerService,
@@ -155,14 +157,33 @@ def install_universal_approval_provenance() -> None:
         service_type.return_to_draft,
     )
 
+    def approval_history(
+        self: UniversalProductionDescriptionCompilerService, shot_id: str
+    ) -> IdentityHistory | None:
+        draft = self.draft(shot_id)
+        if draft is None or draft.status is not UniversalProductionDescriptionStatus.READY:
+            return None
+        store = UniversalProductionDescriptionApprovalStore(self.projects)
+        original = store.current_for(draft)
+        if original is None:
+            return None
+        try:
+            return identity_history(store.approval_file.parent.parent, original)
+        except (ValueError, OSError) as exc:
+            raise UniversalProductionDescriptionCompilerError(
+                f"Cannot verify UPD identity history: {exc}"
+            ) from exc
+
     def approval_provenance(
         self: UniversalProductionDescriptionCompilerService,
         shot_id: str,
     ) -> UniversalProductionDescriptionApproval | None:
-        draft = self.draft(shot_id)
-        if draft is None or draft.status is not UniversalProductionDescriptionStatus.READY:
+        history = approval_history(self, shot_id)
+        if history is None:
             return None
-        return UniversalProductionDescriptionApprovalStore(self.projects).current_for(draft)
+        return UniversalProductionDescriptionApproval(
+            history.shot_id, history.fingerprint, history.name, history.approved_at
+        )
 
     def mark_ready_with_approval(
         self: UniversalProductionDescriptionCompilerService,
@@ -258,6 +279,7 @@ def install_universal_approval_provenance() -> None:
         UniversalProductionDescriptionApprovalStore(self.projects).clear(draft.shot_id)
         return draft
 
+    service_type.approval_history = approval_history
     service_type.approval_provenance = approval_provenance
     service_type.mark_ready_with_approval = mark_ready_with_approval
     service_type.establish_approval_provenance = establish_approval_provenance

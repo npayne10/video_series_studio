@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vscs.application.production_package import ProductionPackageService
+
 from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionCompilerService,
     UniversalProductionDescriptionStatus,
@@ -106,6 +107,20 @@ class ProductionTaskCompilerService:
                 f"{shot} is not cross-authority consistent"
             )
 
+        history_lookup = getattr(self.universal, "approval_history", None)
+        if callable(history_lookup):
+            try:
+                history = history_lookup(shot)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise ProductionTaskCompilationError(f"Cannot verify UPD identity: {exc}") from exc
+            if (
+                history is not None
+                and history.corrections
+                and context.approved_by.strip() != history.name
+            ):
+                raise ProductionTaskCompilationError(
+                    "UPD reviewer was corrected. Refresh Production Tasks."
+                )
         authority_fingerprint = upd_authority_fingerprint(package.universal_description)
         authority = ProductionTaskAuthority(
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,

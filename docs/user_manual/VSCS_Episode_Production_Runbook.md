@@ -508,3 +508,7 @@ Open **Production Execution → Recovery & Exceptions → Historical Approved Me
 2. Expect EP-001-SCN-001-SHT-001, revision 4, frame index 359 of 360. Inspect the boundary ID, media ID, continuous mode and resolved left_to_right direction. Verify only CAP-PLN-002 and CAP-SHP-001 carry into frame zero. CAP-SHP-006 should appear separately as a reveal from frame 96.
 3. Investigate any warning before approval. Check stable starlight, the planetary relationship, ship heading and scale. For an inherited opening, keep the verified frame. Do not generate a replacement opening.
 4. Once satisfied, use **Mark Ready & Compile**, then continue to Style. Recheck the inherited image and transitions at frames 0, 95–96, 239–240 and 359 during visual qualification. Confirm continuous travel with no abrupt change in scale or lighting.
+
+### AP3-AUTO-29 — Before compiling Production Tasks
+
+Check the name in Universal Description. Use **Set Operator…** to confirm your identity. For a spelling error on your own current READY approval, use **Correct My Name…** and check both names before confirming. Do not return the description to Draft just to correct spelling. Reopen the project and check the name and history. Verify the separate Production Review status and the corrected Approved by field in Production Tasks. Compile only when the authority is current. Existing task snapshots remain historical. This step submits no provider job.

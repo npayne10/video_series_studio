@@ -175,11 +175,13 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         legacy_fallbacks: list[str] = []
 
         draft = self.universal_compiler.draft(shot_id) if shot_id else None
+        self._identity_error = ""
         approval_lookup = getattr(self.universal_compiler, "approval_provenance", None)
         if draft is not None and callable(approval_lookup):
             try:
                 approval = approval_lookup(shot_id)
-            except (OSError, RuntimeError, ValueError):
+            except (OSError, RuntimeError, ValueError) as exc:
+                self._identity_error = f"Cannot verify UPD approver: {exc}"
                 approval = None
             if approval is not None:
                 approved_by = str(getattr(approval, "approved_by", "") or "").strip()
@@ -257,7 +259,7 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         self.production_task_production_id.setText(production_id)
         self.production_task_episode_id.setText(episode_id)
         self.production_task_scene_id.setText(scene_id)
-        self.production_task_approved_by.setText(approved_by)
+        self.production_task_approved_by.setText("" if self._identity_error else approved_by)
         self.production_task_authority_revision.setText(str(revision))
 
         source_text = "Derived automatically"
@@ -269,6 +271,8 @@ def install_production_task_compiler_workspace(workspace_class: type[Any]) -> No
         self.production_task_context_source.setText(source_text)
 
     def _production_task_blocker(self: Any) -> str:
+        if getattr(self, "_identity_error", ""):
+            return str(self._identity_error)
         shot_id = self._production_task_shot_id()
         if not shot_id:
             return "Select a Shot before compiling ProductionTasks."

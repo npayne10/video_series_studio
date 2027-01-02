@@ -3620,3 +3620,11 @@ In Production Packages → Continuity, create a draft or click **Refresh Inherit
 - For a blocked continuous join, check the source publication, missing or unexpected frame-zero assets, explicit exits, screen direction and lighting. Correct the relevant source and refresh. A later reveal does not require its subject at frame zero. If the source publication or media changes after approval, review continuity again and rebuild dependent work.
 
 Assessment uses deterministic language and structured data checks. It cannot inspect rendered motion or guarantee a seamless visual join. For older workflows without published evidence, existing planning directives can still be drafted. Continuous execution requires a valid published closing frame.
+
+### AP3-AUTO-29 — Operator names and approval history
+
+In Production Planning → Universal Description choose **Set Operator…**. Confirm the suggested name or enter your own. VSCS suggests the saved operator, otherwise the current approved production reviewer when available, then the project author. The preference applies to this project location and local user account. Set it again when switching operators or clear the name to forget it. It helps fill new UPD and Production Review decisions. It does not authenticate a user or grant approval. A conflicting signature requires you to switch or clear the operator first.
+
+To fix your own spelling on a current READY Universal Production Description, choose **Correct My Name…**. Check the shot, timestamp and both names. Choose Yes only if you personally made that approval. Choose No to leave the approval unchanged. Use the normal review process for a different decision or person. Hover over the correction button to see the original name and correction history.
+
+The original signed-off description stays unchanged. New task compilation uses the corrected name. Existing tasks and the separate Production Review retain their recorded names. Keep the production/upd_identity_corrections directory with project backups. Publication requires a filesystem supporting hard links, such as NTFS. If the approval is stale or the history cannot be read, resolve the indicated problem before compiling. Never edit approval files by hand.
