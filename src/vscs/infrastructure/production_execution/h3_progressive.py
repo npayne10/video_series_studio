@@ -81,7 +81,7 @@ def compose(boundary: Image.Image, master: Image.Image, layout: Formation) -> Im
     ):
         raise ValueError("Review formation count, size, spacing and visibility.")
     source = master.convert("RGBA")
-    if source.getextrema()[3][0] == 255:
+    if source.getchannel("A").tobytes().count(b"\xff") == source.width * source.height:
         # Dark space masters: keep the connected hull, discard isolated stars.
         mask = source.convert("L").point(lambda v: 255 if v > 20 else 0)
         mask = mask.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(11))
