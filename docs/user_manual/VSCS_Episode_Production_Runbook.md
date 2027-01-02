@@ -518,3 +518,7 @@ Check the name in Universal Description. Use **Set Operator…** to confirm your
 Preserve Arrival revision 4 and the scheduled Encounter task. Under production MiniMax H3, validate and check the 95 to 96 transition. In Quality & Continuity open **Prepare / Review H3 Formation…** and cancel first. Verify that only the continuing pair conditions the opening job. With separate operator consent, retain frames 0–95 from 107 native frames. Reopen review and inspect the frame 96 candidate against the real frame 95. Reject once and verify first-span reuse. Confirm the shared design, spacing, lighting and subtle entrance before approval.
 
 Revalidate the complete plan before separately authorising the continuation. Retain 264 frames from 277 native frames. Verify 360 assembled frames at 24 fps, inspect 0, 95–96, 239–240 and 359 and watch the entire join in motion. Check no early warships, frozen travel, jump, duplicate frame or lighting change. Record visual QC separately. Stop on mismatched evidence or an unresolved provider job.
+
+### AP3-AUTO-30 — Encounter preflight after the shared role correction
+
+Reopen the scheduled MiniMax H3 production task and inspect Prepare / Review H3 Formation before authorising a render. Verify the inherited opening and frames 0–95 with CAP-PLN-002 and CAP-SHP-001. Confirm CAP-SHP-006 enters only from frame 96. The shared Vehicle/Ship label is valid. If source authority fails again, capture the exact message and stop. Keep keyframe approval and visual QC separate.

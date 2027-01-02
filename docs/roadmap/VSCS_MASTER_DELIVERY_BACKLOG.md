@@ -738,3 +738,7 @@ Encounter qualification covers cancellation, persistence after restart, no chang
 Implemented for Windows qualification. The scheduled production H3 route supports two spans with a single reviewed ship formation introduction. Validate the opening independently, authorise one opening render, extract the last retained frame and compare an adjustable local composition with its source. Only an approved keyframe unlocks normal full readiness. Reuse requires matching provider evidence, workflow, package, job, normalized video and boundary. Preserve the monolithic route and separate QC. Automatic retry after an ambiguous submission is forbidden.
 
 Offline coverage is in tests/unit/test_ap3_auto30.py. Verify the live join, inherited direction, spacing, identity and closing motion before accepting. Additional joins, other reveal types and automated relighting remain outside this increment.
+
+### AP3-AUTO-30 — Shared vessel roles
+
+Encounter reproduced a false opening-span rejection for Vehicle/Ship. The compiler retains the full reference label and excludes shared role words from identity expansion only for matching generated vessel labels. Added two-span regression coverage and rejection checks. Windows inspection, live rendering, visual QC and owner acceptance remain pending.

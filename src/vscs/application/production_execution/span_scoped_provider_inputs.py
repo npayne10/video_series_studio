@@ -464,6 +464,25 @@ class SpanScopedProviderInputCompiler:
         references_by_id: dict[str, dict[str, Any]],
         asset_by_id: dict[str, dict[str, Any]],
     ) -> tuple[str, ...]:
+        # Generated reference labels include a role shared by distinct vessels.
+        # Keep the complete label for validation, but don't infer an exclusive
+        # identity from its role when an active reference has the same role.
+        def ship_role_label(label: str, owner: str) -> bool:
+            return bool(
+                owner
+                and re.fullmatch(
+                    rf"{re.escape(owner)}\s*[-\u2013—]\s*Vehicle\s*/\s*Ship", label, re.IGNORECASE
+                )
+            )
+
+        shared_ship_role = any(
+            ship_role_label(
+                self._optional_text(ref.get("label")), self._optional_text(ref.get("asset_id"))
+            )
+            for key in execution.active_reference_ids
+            if (ref := references_by_id.get(key)) is not None
+        )
+        whole_labels: list[str] = []
         aliases: list[str] = []
         for asset_id in future_asset_ids:
             aliases.append(asset_id)
@@ -480,9 +499,17 @@ class SpanScopedProviderInputCompiler:
                     continue
                 aliases.append(reference_id)
                 for field_name in self._REFERENCE_LABEL_FIELDS:
-                    self._append_alias(aliases, reference.get(field_name))
+                    label = self._optional_text(reference.get(field_name))
+                    if (
+                        shared_ship_role
+                        and field_name == "label"
+                        and ship_role_label(label, asset_id)
+                    ):
+                        whole_labels.append(label)
+                    else:
+                        self._append_alias(aliases, label)
 
-        expanded = list(aliases)
+        expanded = [*aliases, *whole_labels]
         for alias in aliases:
             for token in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", alias):
                 lowered = token.casefold()

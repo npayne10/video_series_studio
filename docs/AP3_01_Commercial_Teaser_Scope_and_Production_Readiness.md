@@ -404,3 +404,7 @@ The operator identified a spelling error in the READY UPD before task compilatio
 ### AP3-AUTO-30 — Encounter staged introduction
 
 Windows evidence shows an inherited Arrival boundary and one pending CAP-SHP-006 introduction at 95 to 96. The staged H3 implementation adds opening-only authorisation, a local formation proposal, explicit keyframe approval and reuse of verified output during governed assembly. The count and placement are suggestions. The 96–239 development is guided by existing timed prompt policy and requires visual verification. This task authorises development only. Windows and GPU qualification, assembled video review and owner acceptance remain pending.
+
+### AP3-AUTO-30 — Encounter opening inspection
+
+Operator inspection stopped before launch on a shared Vehicle/Ship label. The regression fixture reproduced the warning and now distinguishes role metadata from future identity. The intended reveal remains frames 96–239 with the group visible through frame 359. Confirm first-span references on Windows before any GPU authorisation. Live continuity and acceptance are outstanding.

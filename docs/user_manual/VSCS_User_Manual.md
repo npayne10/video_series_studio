@@ -3638,3 +3638,7 @@ Select **Prepare / Review H3 Formation…** again. VSCS extracts the last retain
 Validate provider readiness again. Review the continuation and use Generate & Monitor for the separate automated span authorisation. The full approved plan is checked and the verified first span is reused during assembly. The reveal end is a motion instruction within the second span. Verify the actual result in visual QC before accepting. No media approval or selection is automatic.
 
 Keep raw ComfyUI output and project evidence together. If normalization was interrupted, reopen preparation with the original task and matching completed provider evidence. Missing or conflicting evidence blocks automatic recovery. For an unresolved launch, inspect provider history before any recovery. Never delete claims or substitute an earlier shot’s closing image for the internal join.
+
+### AP3-AUTO-30 — Reviewing a shared ship role
+
+In Production Execution → Quality & Continuity → Prepare / Review H3 Formation, the opening prompt may identify the Mauritania as Vehicle/Ship. When both ships use that role, verify the asset IDs and actual reference images. For Encounter, expect Xorix and the Mauritania at opening. Stop if the Zagkron design, name or formation appears in the first span. Keep existing approvals and investigate any remaining leak warning before authorising execution.
