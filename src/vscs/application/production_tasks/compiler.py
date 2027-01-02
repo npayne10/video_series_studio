@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from vscs.application.production_package import ProductionPackageService
-
 from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionCompilerService,
     UniversalProductionDescriptionStatus,

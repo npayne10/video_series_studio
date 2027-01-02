@@ -10,9 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from vscs.application.projects import ProjectNotOpenError, ProjectService
-
 from vscs.application.operator_identity import IdentityHistory, identity_history
+from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.application.universal_production_description_compiler import (
     UniversalProductionDescriptionCompilerError,
     UniversalProductionDescriptionCompilerService,
