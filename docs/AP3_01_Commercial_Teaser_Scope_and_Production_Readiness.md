@@ -416,3 +416,7 @@ Review of the first-span authorisation showed the correct two references but pre
 ### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
 
 The original Encounter prefix reached delivery dimensions but the carrier passed across Xorix. Corrective H3 jobs use the existing continuous travel curve and chained local guides based on each span’s approved image. Offline checks sample every 12 frames and the last frame against that span’s guide. Initial tolerances are 10% carrier width, 18% planet width and 32 native pixels of centre drift on each axis. These are screening heuristics for bright, separate silhouettes on dark space. Ambiguous scenes may block. The system cannot infer true depth or prove movement between samples. Confirm provider compatibility, reveal progression, continuity, final media and visual quality on Windows before acceptance.
+
+### AP3-AUTO-30C.1 — Robust Spatial Validation and Differential Cinematic Motion
+
+The Encounter retry showed a split engine region at frame 36. The revised check requires a short, aligned gap and at least three rows of bright connecting pixels before joining a stern fragment. Existing size, drift and framing limits still apply. New orbital-join-v2 guides use the continuous shot clock with up to 24 native pixels of carrier travel across 360 frames. Xorix and the proposed group stay at their guide positions. Available clearance can reduce travel. This is image-space conditioning. Confirm actual motion and visual quality in rendered media.

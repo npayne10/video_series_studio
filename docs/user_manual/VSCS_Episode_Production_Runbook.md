@@ -530,3 +530,7 @@ For Encounter, check the opening guide from Arrival, Xorix and the Mauritania on
 ### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
 
 Encounter qualification starts with the original four-second prefix. Open **Prepare / Review H3 Formation…** and verify that spatial failure disables approval. Confirm a named rejection and retain the original prefix, boundary, launch and provider records. Reopen and inspect the fresh attempt before authorising. Expect opening guide indices 0, 12, 48 and 95 with Xorix and the carrier only. Inspect the replacement for uninterrupted travel, stable size and a complete planet ahead. Review the proposed formation at 96, verify separation and gradual visibility through 239, and inspect motion through 359. Stop on missing evidence, ambiguous silhouettes or failed assembly checks. Do not resubmit unresolved jobs.
+
+### AP3-AUTO-30C.1 — Robust Spatial Validation and Differential Cinematic Motion
+
+Reopen the verified Encounter retry without rejecting or resubmitting. Check all nine samples against the published Arrival guide and inspect frame 36 for intact engines. Compare 95 and 96 at full scale. Check vessel clearance, identity, heading and motion. The previous rejected clip should still block at frame 12 in offline testing. For a separately authorised fresh attempt, confirm orbital-join-v2 and guide frames 0, 12, 48 and 95. Review travel relative to Xorix and check the join for a speed change. Confirm gradual reveal through 239 and uninterrupted travel through 359 before acceptance.

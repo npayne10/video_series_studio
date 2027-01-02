@@ -14,11 +14,12 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from vscs.application.cinematic_reveal import formation_end, reviewed_reveal_plan
 
-from .h3_adaptive_tracking import offset_at
+from .h3_adaptive_tracking import offset_at, projected_offset
 from .h3_resolution import H3ResolutionPlan
 from .h3_tracking_guides import Box
 
-POLICY = "orbital-join-v1"
+LEGACY = "orbital-join-v1"
+POLICY = "orbital-join-v2"
 
 
 def direction(c: Any) -> int:
@@ -100,6 +101,8 @@ def attempt(project: Path, c: Any) -> str | None:
         saved = json.loads(claim.read_text(encoding="utf8")).get("spatial")
         if saved is None and not root.name.startswith("retry-"):
             return None  # Preserve the exact pre-upgrade job for review and rejection.
+        if saved == f"{LEGACY}/{sign}/{root.name}":
+            return str(saved)
         if saved != identity:
             raise ValueError("Spatial launch identity changed")
     return identity
@@ -140,6 +143,35 @@ def boxes(image: Image.Image, sign: int) -> tuple[Box, Box]:
     else:
         raise ValueError("Too many bright regions for orbital screening")
     objects.sort(key=lambda b: b[0] - b[2])
+    # Allow only a narrow, aligned stern fragment one sample behind the hull.
+    # Never join the planet, a detached ship or a fragment ahead of the bow.
+    if len(objects) == 3:
+        hull, disc, stern = objects
+        if (
+            0 <= hull[0] - stern[2] <= 1
+            and stern[2] - stern[0] <= min(16, (hull[2] - hull[0]) // 4)
+            and hull[1] - 2 <= stern[1] < hull[3]
+            and hull[1] < stern[3] <= hull[3] + 3
+            and min(stern[3], hull[3]) - max(stern[1], hull[1]) >= 5
+        ):
+            # Require visible connections in the native image, before erosion.
+            bridge = view.convert("L").crop(
+                (
+                    4 * stern[2] - 4,
+                    4 * max(stern[1], hull[1]),
+                    4 * hull[0] + 4,
+                    4 * min(stern[3], hull[3]),
+                )
+            )
+            if (
+                sum(
+                    min(bridge.crop((0, y, bridge.width, y + 1)).tobytes()) >= 28
+                    for y in range(bridge.height)
+                )
+                < 3
+            ):
+                raise ValueError("Detached stern region. Check for an additional subject.")
+            objects = [(stern[0], min(hull[1], stern[1]), hull[2], max(hull[3], stern[3])), disc]
     if len(objects) != 2:
         raise ValueError("Cannot separate the carrier and planet. Check overlap or cropping.")
     ship, planet = objects
@@ -205,12 +237,52 @@ def screen(path: Path, guide: Path, sign: int, count: int) -> str:
     return f"{len(frames)} spatial checkpoints passed. Inspect motion and formation clearance."
 
 
+def _track(view: Image.Image, hull: Box, travel: int) -> tuple[Image.Image, int]:
+    """Isolate a bright carrier on black space. Check every swept pixel before moving."""
+    left, top, right, bottom = (v * 4 for v in hull)
+    light = view.convert("L").point([0] * 10 + [255] * 246).filter(ImageFilter.MedianFilter(3))
+    # Recover the connected silhouette at native scale, before detector erosion.
+    region = (left + 8, top, right - 8, bottom)
+    core = light.crop(region)
+    seed = core.tobytes().find(255)
+    if seed < 0:
+        raise ValueError("Cannot isolate carrier for tracking")
+    marked = light.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    ImageDraw.floodfill(marked, (region[0] + seed % core.width, top + seed // core.width), 120)
+    moving = marked.point([255 if i == 120 else 0 for i in range(256)])
+    bounds = moving.getbbox()
+    if not bounds or any(
+        abs(a - b) > pad
+        for a, b, pad in zip(bounds, (left, top, right, bottom), (32, 18, 10, 18), strict=True)
+    ):
+        raise ValueError("Carrier mask is incomplete or touches another subject")
+    # Fill internal shadows without extending the bow into the planet.
+    for y in range(bounds[1], bounds[3]):
+        row = moving.crop((0, y, view.width, y + 1)).getbbox()
+        if row:
+            moving.paste(255, (row[0], y, row[2], y + 1))
+    moving = moving.filter(ImageFilter.MaxFilter(5))
+    protected = ImageChops.subtract(light, moving).filter(ImageFilter.MaxFilter(9))
+    for dx in range(1, travel + 1):
+        shifted = Image.new("L", view.size)
+        shifted.paste(moving, (dx, 0))
+        if bounds[2] + dx + 2 >= view.width or ImageChops.multiply(shifted, protected).getbbox():
+            travel = dx - 1
+            break
+    if travel < 2:
+        raise ValueError("Insufficient carrier travel. Check formation and planet clearance.")
+    return moving, travel
+
+
 def anchors(execution: Any, source: Path) -> list[tuple[int, bytes]]:
-    sign = int(execution.spatial_attempt.split("/")[1])
+    policy, raw_sign, _ = execution.spatial_attempt.split("/")
+    sign = int(raw_sign)
     start = execution.global_start_frame
     last = execution.governed_frame_count - 1
     if (
-        last < 2
+        policy not in (LEGACY, POLICY)
+        or start < 0
+        or last < 2
         or start + last > 359
         or sign not in (-1, 1)
         or checksum(source) != execution.guide_image_sha256
@@ -219,13 +291,28 @@ def anchors(execution: Any, source: Path) -> list[tuple[int, bytes]]:
     with Image.open(source) as im:
         origin = native(im)
     expected = boxes(origin, sign)
+    view = origin if sign == 1 else ImageOps.mirror(origin)
+    moving = None
+    if policy == POLICY:
+        # Use the same shot clock across spans. Limit movement to available room.
+        budget = projected_offset(start + last, 24) - projected_offset(start, 24)
+        moving, safe = _track(view, expected[0], round(budget))
+        base = view.copy()
+        base.paste((0, 0, 0), mask=moving)
     result = []
     for frame in sorted({min(12, last), *range(48, last, 48), last}):
-        # Same residual velocity curve on both sides of the join. Rigid translation
-        # keeps approved relative placement and never paints a new subject.
-        dx = sign * (offset_at(start + frame, 16) - offset_at(start, 16))
-        projected = Image.new("RGB", origin.size)
-        projected.paste(origin, (dx, 0))
+        if moving is None:
+            dx = sign * (offset_at(start + frame, 16) - offset_at(start, 16))
+            projected = Image.new("RGB", origin.size)
+            projected.paste(origin, (dx, 0))
+        else:
+            dx = round(
+                (projected_offset(start + frame, 24) - projected_offset(start, 24)) * safe / budget
+            )
+            projected = base.copy()
+            projected.paste(view, (dx, 0), moving)
+            if sign == -1:
+                projected = ImageOps.mirror(projected)
         compare(expected, boxes(projected, sign))
         buf = BytesIO()
         projected.save(buf, format="PNG")

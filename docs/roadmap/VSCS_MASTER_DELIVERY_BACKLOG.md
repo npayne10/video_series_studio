@@ -750,3 +750,7 @@ Encounter reached the opening authorisation preview on Windows. The shared-role 
 ### AP3-AUTO-30C — Governed Multi-Span Spatial Trajectory and Cinematic Continuity
 
 Owner evidence confirms AUTO-30A opening text and generation. The uploaded Encounter prefix failed spatial review with loss of separation by the frame 12 checkpoint. Implemented guide chaining, opening checks, named rejection, fresh retry identity, approval and reuse checks, and pre-assembly screening for the two-span orbital case. Preserve earlier media. Windows, GPU, human visual review and acceptance remain open. AUTO-30B progress and file access remains separate.
+
+### AP3-AUTO-30C.1 — Robust Spatial Validation and Differential Cinematic Motion
+
+Implemented directional stern recovery, bounded carrier motion and preservation of existing orbital-join-v1 launch identities. Offline screening with the retry opening frame as a proxy passed all nine retry samples and blocked the prior clip at frame 12. Windows validation with the published source, real formation, provider motion and final human acceptance remain open. AUTO-30B remains separate.

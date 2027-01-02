@@ -250,7 +250,7 @@ def test_legacy_job_survives_upgrade_then_requires_current_retry(tmp_path):
         frames_per_second=24,
     )
     original = spatial.attempt(tmp_path, c)
-    assert original.startswith("orbital-join-v1/1/")
+    assert original.startswith("orbital-join-v2/1/")
     root = stage.directory(tmp_path, c)
     root.mkdir(parents=True)
     (root / "launch.json").write_text('{"task":"encounter"}')
@@ -270,6 +270,71 @@ def test_legacy_job_survives_upgrade_then_requires_current_retry(tmp_path):
     fresh.mkdir()
     (fresh / "launch.json").write_text(json.dumps({"spatial": retry}))
     assert spatial.attempt(tmp_path, c) == retry
+    old = retry.replace("orbital-join-v2", "orbital-join-v1")
+    (fresh / "launch.json").write_text(json.dumps({"spatial": old}))
+    assert spatial.attempt(tmp_path, c) == old
     c.production_authority["continuity"]["screen_direction"] = "right_to_left"
     with pytest.raises(ValueError, match="identity"):
         spatial.attempt(tmp_path, c)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_stern_fragment_is_directional_and_bounded(sign):
+    im = Image.new("RGB", (608, 352))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((110, 162, 460, 231), fill="white")
+    draw.ellipse((444, 40, 548, 144), fill="skyblue")
+    draw.rectangle((62, 175, 108, 235), fill="white")
+
+    def inspect():
+        return spatial.boxes(im if sign == 1 else ImageOps.mirror(im), sign)
+
+    with pytest.raises(ValueError, match="Detached"):
+        inspect()
+    draw.rectangle((108, 190, 110, 192), fill="white")
+    assert inspect()[0][0] == 16
+    draw.rectangle((102, 175, 108, 235), fill="black")
+    with pytest.raises(ValueError):
+        inspect()
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("start", [0, 96])
+def test_differential_guides_preserve_background_and_group(tmp_path, start, sign):
+    from io import BytesIO
+
+    im = orbital()
+    if start:
+        im = stage.compose(
+            im, Image.new("RGBA", (200, 40), "white"), stage.Formation(x=81, y=76, spacing=6)
+        )
+    guide = tmp_path / "guide.png"
+    (im if sign == 1 else ImageOps.mirror(im)).save(guide)
+    e = execution(guide, start)
+    e.spatial_attempt = f"orbital-join-v2/{sign}/test"
+    baseline = spatial.native(im)
+    previous = 0
+    for _frame, data in spatial.anchors(e, guide):
+        with Image.open(BytesIO(data)) as image:
+            view = image if sign == 1 else ImageOps.mirror(image)
+            assert (
+                view.crop((450, 0, 608, 352)).tobytes()
+                == baseline.crop((450, 0, 608, 352)).tobytes()
+            )
+            x = view.crop((0, 160, 450, 220)).getbbox()[0]
+            assert x >= previous
+            previous = x
+    assert previous > baseline.crop((0, 160, 450, 220)).getbbox()[0]
+    assert spatial.checksum(guide) == e.guide_image_sha256
+
+
+def test_obstruction_limits_travel():
+    view = spatial.native(orbital())
+    hull, _ = spatial.boxes(view, 1)
+    draw = ImageDraw.Draw(view)
+    draw.rectangle((435, 180, 450, 195), fill="white")
+    _, travel = spatial._track(view, hull, 24)
+    assert 2 <= travel < 24
+    draw.rectangle((423, 180, 450, 195), fill="white")
+    with pytest.raises(ValueError):
+        spatial._track(view, hull, 24)
