@@ -133,6 +133,7 @@ def test_historical_recovery_end_to_end_and_safe_repeat(recovery_case):
 
     assert first.state is GeneratedMediaState.GENERATED
     assert dict(first.provenance.attributes)["recovery_kind"] == "historical_h3_evidence_only"
+    assert "authority_fingerprint" not in dict(first.provenance.attributes)
     assert first.file.checksum_sha256 == args["expected_sha256"]
     assert (root / f"{task.shot_id}-governed-h3-assembled.mp4").read_bytes() == original_source
     manifest = json.loads((root / "orchestration.json").read_text(encoding="utf-8"))

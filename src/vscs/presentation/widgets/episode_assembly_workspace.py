@@ -102,7 +102,8 @@ class EpisodeAssemblyWorkspace(QWidget):
         layout.addWidget(heading)
         layout.addWidget(
             QLabel(
-                "Shot Set Readiness & Completion — authoritative planning integration pending", self
+                "Select a governed episode to review shot coverage and completion. Timeline inspection is read-only.",
+                self,
             )
         )
         self.assembly_splitter = QSplitter(Qt.Orientation.Horizontal, self)
@@ -141,6 +142,20 @@ class EpisodeAssemblyWorkspace(QWidget):
         self.resolve_button.setObjectName("episodeResolveShotSet")
         self.resolve_button.clicked.connect(self.resolve_coverage)
         episode_form.addRow(self.resolve_button)
+        self._review_episode: Callable[[str], None] | None = None
+        self._episode_project: Path | None = None
+        self.episode_shots_complete_button = QPushButton(
+            "Episode / Video Shots Complete…", episode_group
+        )
+        self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
+        self.episode_shots_complete_button.setToolTip(
+            "Open the independent Episode qualification: verify completed tasks and selected "
+            "media, review continuity, publish an immutable timeline, then separately "
+            "authorize CPU assembly and final QC. No GPU or media approval."
+        )
+        self.episode_shots_complete_button.setEnabled(False)
+        self.episode_shots_complete_button.clicked.connect(self._open_episode_review)
+        episode_form.addRow(self.episode_shots_complete_button)
         coverage_layout.addWidget(episode_group)
         form_group = QGroupBox("Persisted Assembly Timeline Revision", self)
         form = QFormLayout(form_group)
@@ -164,13 +179,6 @@ class EpisodeAssemblyWorkspace(QWidget):
         self.inspect_button.setObjectName("episodeInspectRevision")
         self.inspect_button.clicked.connect(self.refresh)
         actions.addWidget(self.inspect_button)
-        self.complete_button = QPushButton("Episode / Video Shots Complete", self)
-        self.complete_button.setObjectName("episodeDeclareComplete")
-        self.complete_button.setEnabled(False)
-        self.complete_button.setToolTip(
-            "Blocked until authoritative planned Shot-set coverage is resolved."
-        )
-        actions.addWidget(self.complete_button)
         timeline_layout.addLayout(actions)
         self.status = QLabel("Open a project and inspect a persisted timeline revision.", self)
         self.status.setObjectName("episodeAssemblyStatus")
@@ -345,7 +353,7 @@ class EpisodeAssemblyWorkspace(QWidget):
         self.stage_media_button.setObjectName("episodeStageDraftMedia")
         self.stage_media_button.clicked.connect(self._stage_selected_media)
         coverage_layout.addWidget(self.stage_media_button)
-        self.draft_status = QLabel("No Draft media staged. Completion remains blocked.", self)
+        self.draft_status = QLabel("No Draft media staged.", self)
         self.draft_status.setObjectName("episodeDraftStagingStatus")
         coverage_layout.addWidget(self.draft_status)
         self._draft_candidates: dict[str, tuple[str, ...]] = {}
@@ -657,7 +665,7 @@ class EpisodeAssemblyWorkspace(QWidget):
         self._invalidate_successor_preview()
         self.discover_revisions(select_identity=(candidate.assembly_id, candidate.revision_id))
         self.successor_status.setText(
-            f"Published immutable successor at {path}. Episode completion remains blocked."
+            f"Published immutable successor at {path}. Episode completion requires separate review."
         )
 
     def _update_playback_controls(self) -> None:
@@ -913,7 +921,7 @@ class EpisodeAssemblyWorkspace(QWidget):
                 self.staged_summary.setItem(index, column, QTableWidgetItem(value))
 
     def _invalidate(self, *_args: object) -> None:
-        self.complete_button.setEnabled(False)
+        self._update_episode_review()
         self.publish_draft_button.setEnabled(False)
         self.table.setRowCount(0)
         self.coverage_table.setRowCount(0)
@@ -927,12 +935,16 @@ class EpisodeAssemblyWorkspace(QWidget):
         self._draft_candidates.clear()
         self.draft_media_selector.clear()
         self.draft_media_selector.addItem("Select approved media for highlighted Shot", None)
-        self.draft_status.setText("No Draft media staged. Completion remains blocked.")
+        self.draft_status.setText("No Draft media staged.")
         self._row_blockers = []
         self.shot_blockers.clear()
         self._selected_revision = None
         self._resolved_authority = None
-        self.coverage_status.setText("BLOCKED: Episode coverage must be recalculated.")
+        self.coverage_status.setText(
+            "Select Resolve Episode Shot Set to recalculate coverage."
+            if self.episode_selector.currentData()
+            else "Select a governed episode to inspect coverage."
+        )
         self.status.setText("Revision selection changed. Inspect again to view persisted evidence.")
 
     def _stage_selected_media(self) -> None:
@@ -1150,7 +1162,7 @@ class EpisodeAssemblyWorkspace(QWidget):
             return
         self.discover_revisions(select_identity=(revision.assembly_id, revision.revision_id))
         self.draft_status.setText(
-            f"Published immutable Draft at {path}. Episode completion remains blocked."
+            f"Published immutable Draft at {path}. Episode completion requires separate review."
         )
 
     def _show_shot_blockers(self) -> None:
@@ -1169,7 +1181,28 @@ class EpisodeAssemblyWorkspace(QWidget):
             for media_id in self._draft_candidates.get(item.text(), ()):
                 self.draft_media_selector.addItem(media_id, media_id)
 
+    def set_episode_review_handler(self, handler: Callable[[str], None]) -> None:
+        self._review_episode = handler
+        self._update_episode_review()
+
+    def _update_episode_review(self) -> None:
+        episode = self.episode_selector.currentData()
+        self.episode_shots_complete_button.setEnabled(
+            self._review_episode is not None
+            and self._episode_project is not None
+            and self._episode_project == self._project_directory()
+            and isinstance(episode, str)
+            and bool(episode.strip())
+        )
+
+    def _open_episode_review(self) -> None:
+        self._update_episode_review()
+        if self.episode_shots_complete_button.isEnabled() and self._review_episode is not None:
+            self._review_episode(str(self.episode_selector.currentData()))
+
     def discover_episodes(self) -> None:
+        self._episode_project = None
+        self.episode_shots_complete_button.setEnabled(False)
         self.episode_selector.blockSignals(True)
         self.episode_selector.clear()
         self.episode_selector.addItem("Select governed Episode", None)
@@ -1177,7 +1210,9 @@ class EpisodeAssemblyWorkspace(QWidget):
         if services is not None:
             episodes, _scenes, _shots, _reviews = services
             try:
-                for episode in episodes.list_plans():
+                plans = tuple(episodes.list_plans())
+                self._episode_project = self._project_directory()
+                for episode in plans:
                     self.episode_selector.addItem(
                         f"{episode.episode_id} — {episode.title}", episode.episode_id
                     )
@@ -1187,7 +1222,7 @@ class EpisodeAssemblyWorkspace(QWidget):
 
     def resolve_coverage(self) -> None:
         self.coverage_table.setRowCount(0)
-        self.complete_button.setEnabled(False)
+        self._update_episode_review()
         services = self._authority_services() if self._authority_services else None
         episode_id = self.episode_selector.currentData()
         if services is None:
@@ -1255,7 +1290,7 @@ class EpisodeAssemblyWorkspace(QWidget):
             + f"{len(rows)} required Shots | {planning_blocked} planning blocked | "
             f"{media_missing} without media | {qc_pending} awaiting QC | "
             f"{absent} not in timeline | {len(coverage.blockers)} governance blockers. "
-            "Completion remains disabled. Select a Shot row for details."
+            "Select a Shot row for details. Review completion separately."
         )
 
         if authority.required_shot_ids:
@@ -1432,6 +1467,5 @@ class EpisodeAssemblyWorkspace(QWidget):
             self.resolve_coverage()
         self.status.setText(
             f"Revision {revision.revision_id}: {len(revision.selections)} selected Shots. "
-            "PREVIEW ONLY — the complete approved planned Shot set has not been "
-            "resolved from authoritative planning. Completion remains blocked."
+            "PREVIEW ONLY — inspecting a revision does not approve episode completion."
         )

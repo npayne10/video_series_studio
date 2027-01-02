@@ -90,3 +90,30 @@ def test_full_story_source_is_read_and_fingerprinted_for_cap_cache(tmp_path):
     source.unlink()
     with pytest.raises(StoryBatchError, match="source cannot be read"):
         batch.current_story_fingerprint("STORY-001")
+
+
+@pytest.mark.parametrize("status", [StoryStatus.APPROVED, StoryStatus.LOCKED])
+def test_source_only_story_supplies_grounded_prose_without_retyping(tmp_path, status):
+    source = tmp_path / "perimeter.md"
+    source.write_text("Xorix fills the view.", encoding="utf-8")
+    story = _story(status=status, description="  ")
+    story.source_path = str(source)
+    story.source_type = StorySourceType.MARKDOWN
+    stories = Mock()
+    stories.story.return_value = story
+    service = StoryCAPBatchService(stories, Mock())
+
+    initial = service.current_story_fingerprint(story.story_id)
+    assert service.approved_story_context(story.story_id) == (
+        "APPROVED STORY SOURCE TEXT:\nXorix fills the view."
+    )
+    assert story.description == "  "
+    source.write_text("Xorix appears at sunrise.", encoding="utf-8")
+    assert service.current_story_fingerprint(story.story_id) != initial
+
+    source.write_text("  ", encoding="utf-8")
+    with pytest.raises(StoryBatchError, match="source cannot be read"):
+        service.current_story_fingerprint(story.story_id)
+    source.unlink()
+    with pytest.raises(StoryBatchError, match="source cannot be read"):
+        service.current_story_fingerprint(story.story_id)

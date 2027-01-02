@@ -22,6 +22,9 @@ def _patch_workspace_class(workspace_class: type[Any]) -> None:
             return
         if before is not None and after.revision == before.revision:
             return
+        if hasattr(self, "review_key"):
+            # The scheduling workspace clears and drafts fields per exact revision.
+            return
         self.scheduling_reviewer.clear()
         self.scheduling_review_notes.clear()
 

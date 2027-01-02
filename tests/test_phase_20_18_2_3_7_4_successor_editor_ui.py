@@ -14,7 +14,7 @@ def test_successor_editor_defaults_to_no_publication(qtbot, tmp_path):
     assert workspace.successor_revision_id.objectName() == "successorRevisionId"
     assert workspace.successor_comparison.objectName() == "successorComparison"
     assert not workspace.successor_publish_button.isEnabled()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_successor_preview_blocks_without_persisted_predecessor(qtbot, tmp_path):
@@ -81,4 +81,4 @@ def test_rejected_confirmation_writes_no_successor_or_decisions(qtbot, tmp_path)
     confirm.assert_called_once()
     timeline.assert_not_called()
     decisions.assert_not_called()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()

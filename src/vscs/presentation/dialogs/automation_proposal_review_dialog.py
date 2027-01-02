@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -33,6 +34,9 @@ from vscs.application.automation import (
     ProposalAcceptanceService,
     ProposalAutoCompilationOrchestrator,
 )
+from vscs.application.automation.camera_reference import FrameChoiceRequiredError, resolve_camera
+from vscs.application.automation.spoken_content import has_no_speech_placeholder
+from vscs.domain.camera_height import CameraHeightFrame
 
 
 class AutomationProposalReviewDialog(QDialog):
@@ -99,7 +103,13 @@ class AutomationProposalReviewDialog(QDialog):
         governance_form.addRow("Notes:", self.review_notes_edit)
         layout.addLayout(governance_form)
 
+        self.frame_button = QPushButton("Choose Height Reference…", self)
+        self.frame_button.clicked.connect(self._clarify_camera)
+        self.frame_button.hide()
+        layout.addWidget(self.frame_button)
         action_row = QHBoxLayout()
+        self.normalize_speech_button = QPushButton("Normalize No Speech (Offline)…", self)
+        self.normalize_speech_button.setObjectName("normalizeNoSpeech")
         self.review_selected_button = QPushButton("Mark Selected Reviewed", self)
         self.review_selected_button.setObjectName("markSelectedProposalReviewed")
         self.accept_selected_button = QPushButton("Accept Selected", self)
@@ -111,6 +121,7 @@ class AutomationProposalReviewDialog(QDialog):
         self.compile_button = QPushButton("Compile Accepted…", self)
         self.compile_button.setObjectName("compileAcceptedProposals")
         for button in (
+            self.normalize_speech_button,
             self.review_selected_button,
             self.accept_selected_button,
             self.reject_selected_button,
@@ -126,6 +137,7 @@ class AutomationProposalReviewDialog(QDialog):
         layout.addWidget(buttons)
 
         self.tree.currentItemChanged.connect(self._selection_changed)
+        self.normalize_speech_button.clicked.connect(self._normalize_no_speech)
         self.review_selected_button.clicked.connect(self._review_selected)
         self.accept_selected_button.clicked.connect(self._accept_selected)
         self.reject_selected_button.clicked.connect(self._reject_selected)
@@ -253,14 +265,49 @@ class AutomationProposalReviewDialog(QDialog):
             self.details.clear()
             self._sync_action_state()
             return
-        self.details.setPlainText(self._detail_text(proposal))
+        details = self._detail_text(proposal)
+        if self._acceptance is not None and proposal.proposal_type is AutomationProposalType.ASSET:
+            reason = self._acceptance.eligibility_message(proposal)
+            if reason:
+                details = reason + "\n\n" + details
+        if proposal.proposal_type is AutomationProposalType.CAMERA:
+            try:
+                ref = resolve_camera(self._proposals, proposal)
+                details = f"Height reference • {ref.frame.label} • {ref.reason}\n\n" + details
+            except (ValueError, TypeError, AutomationProposalError) as exc:
+                details = f"Camera reference • {exc}\n\n" + details
+        self.details.setPlainText(details)
         self._sync_action_state()
 
     def _sync_action_state(self) -> None:
         proposal = self._selected_proposal()
         governance_available = self._acceptance is not None
+        self.frame_button.hide()
+        if (
+            proposal
+            and proposal.proposal_type is AutomationProposalType.CAMERA
+            and proposal.status
+            in (AutomationProposalStatus.PROPOSED, AutomationProposalStatus.REVIEWED)
+        ):
+            try:
+                resolve_camera(self._proposals, proposal)
+            except FrameChoiceRequiredError:
+                self.frame_button.show()
+            except (ValueError, TypeError, AutomationProposalError):
+                self.frame_button.hide()
+        needs_normalization = (
+            proposal is not None
+            and proposal.status is AutomationProposalStatus.PROPOSED
+            and has_no_speech_placeholder(
+                proposal,
+                self._proposal_by_id.get(proposal.metadata.get("parent_shot_proposal_id", "")),
+            )
+        )
+        self.normalize_speech_button.setVisible(needs_normalization)
+        self.normalize_speech_button.setEnabled(needs_normalization)
         self.review_selected_button.setEnabled(
             governance_available
+            and not needs_normalization
             and proposal is not None
             and proposal.status is AutomationProposalStatus.PROPOSED
         )
@@ -277,6 +324,59 @@ class AutomationProposalReviewDialog(QDialog):
         )
         self.accept_eligible_button.setEnabled(governance_available)
         self.compile_button.setEnabled(self._orchestrator is not None)
+
+    def _clarify_camera(self) -> None:
+        proposal = self._selected_proposal()
+        reviewer = self._reviewer()
+        if not proposal or not reviewer:
+            return
+        choices = [CameraHeightFrame.SHIP_RELATIVE, CameraHeightFrame.ENVIRONMENT_RELATIVE]
+        name, ok = QInputDialog.getItem(
+            self,
+            "Confirm camera datum",
+            "Choose a reference for this proposal. It will require review again.",
+            ["Choose a reference", *(x.label for x in choices)],
+            0,
+            False,
+        )
+        if not ok or name not in [x.label for x in choices]:
+            return
+        try:
+            self._proposals.clarify_camera(
+                proposal, next(x.value for x in choices if x.label == name), reviewer
+            )
+        except (ValueError, AutomationProposalError) as exc:
+            self._error(str(exc))
+            return
+        self.refresh(selected_proposal_id=proposal.proposal_id)
+
+    def _normalize_no_speech(self) -> None:
+        proposal = self._selected_proposal()
+        reviewer = self._reviewer()
+        if proposal is None or reviewer is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Normalize No Speech",
+            "The current Shot specifies no dialogue. Replace the explicit silence description "
+            "with empty spoken content? The original will remain in audit metadata. "
+            "No AI request, review or acceptance will be performed.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._proposals.normalize_no_speech(
+                proposal.proposal_id,
+                story_id=self.story_id,
+                source_revision=self.source_revision,
+                reviewer=reviewer,
+            )
+        except (AutomationProposalError, ValueError) as exc:
+            self._error(str(exc))
+            return
+        self.refresh(selected_proposal_id=proposal.proposal_id)
 
     def _review_selected(self) -> None:
         proposal = self._selected_proposal()
@@ -300,7 +400,7 @@ class AutomationProposalReviewDialog(QDialog):
         if proposal is None or reviewer is None:
             return
         if self._acceptance is not None:
-            blocker = self._acceptance._eligibility_blocker(proposal)
+            blocker = self._acceptance.eligibility_message(proposal)
             if blocker:
                 self._error(blocker)
                 return
@@ -361,7 +461,7 @@ class AutomationProposalReviewDialog(QDialog):
         except (ProposalAcceptanceError, AutomationProposalError, ValueError) as exc:
             self._error(str(exc))
             return
-        blocker_preview = self._preview(summary.blockers)
+        blocker_preview = self._preview(summary.blockers) + self._maintenance(summary.maintenance)
         QMessageBox.information(
             self,
             "Proposal Acceptance Complete",
@@ -404,7 +504,7 @@ class AutomationProposalReviewDialog(QDialog):
         except (AutomationCompilationError, ValueError) as exc:
             self._error(str(exc))
             return
-        blocker_preview = self._preview(report.blockers)
+        blocker_preview = self._preview(report.blockers) + self._maintenance(report.maintenance)
         QMessageBox.information(
             self,
             "Accepted Proposal Compilation Complete",
@@ -439,6 +539,14 @@ class AutomationProposalReviewDialog(QDialog):
 
     def _error(self, message: str) -> None:
         QMessageBox.critical(self, "Automation Proposal Review", message)
+
+    @staticmethod
+    def _maintenance(values: tuple[str, ...]) -> str:
+        return (
+            "\n\nDeferred canonical maintenance (no approval):\n" + "\n".join(values)
+            if values
+            else ""
+        )
 
     @staticmethod
     def _preview(values: tuple[str, ...], limit: int = 5) -> str:

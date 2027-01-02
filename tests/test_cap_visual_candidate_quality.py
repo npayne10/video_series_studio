@@ -605,3 +605,55 @@ def test_open_saved_review_ui_does_not_run_new_evaluation(qtbot, tmp_path, monke
     refs.approve.assert_not_called()
     refs.archive.assert_not_called()
     refs.set_primary.assert_not_called()
+
+
+def test_local_candidate_controls_follow_source_scope_and_lifecycle(qtbot, tmp_path):
+    from PySide6.QtWidgets import QPushButton
+
+    from vscs.presentation.widgets.cap_visual_candidate_quality import _update_button
+
+    _service, refs, prep, image, manifest = _scenario(tmp_path)
+    selected = refs.get.return_value
+    dialog = SimpleNamespace(
+        profile=refs.caps.get(prep.asset_id),
+        project_directory=tmp_path,
+        reference_gallery=SimpleNamespace(selected_reference=lambda: selected),
+    )
+    attributes = (
+        "candidate_quality_button",
+        "candidate_saved_review_button",
+        "candidate_correction_button",
+        "candidate_human_correction_button",
+        "candidate_requalification_button",
+    )
+    buttons = []
+    for attribute in attributes:
+        button = QPushButton()
+        qtbot.addWidget(button)
+        setattr(dialog, attribute, button)
+        buttons.append(button)
+
+    _update_button(dialog)
+    assert all(button.isEnabled() for button in buttons)
+
+    # Same filename and lifecycle, but shot-driven lineage is not B.5.26.
+    derived = image.parent.parent / "Derived" / image.name
+    derived.parent.mkdir()
+    derived.write_bytes(image.read_bytes())
+    selected.file_path = derived.relative_to(tmp_path)
+    _update_button(dialog)
+    assert not any(button.isEnabled() for button in buttons)
+
+    selected.file_path = image.relative_to(tmp_path)
+    selected.locked = True
+    selected.status = CanonicalReferenceStatus.APPROVED
+    _update_button(dialog)
+    assert not any(button.isEnabled() for button in buttons)
+
+    selected.locked = False
+    selected.status = CanonicalReferenceStatus.CANDIDATE
+    _update_button(dialog)
+    assert all(button.isEnabled() for button in buttons)
+    manifest.unlink()
+    _update_button(dialog)
+    assert not any(button.isEnabled() for button in buttons)

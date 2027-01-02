@@ -6,10 +6,11 @@ import json
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 
+from .canonical_readiness import canonical_finding
 from .contracts import (
     AutomationProposal,
     AutomationProposalStatus,
@@ -17,6 +18,10 @@ from .contracts import (
     AutomationProvenance,
     AutomationSourceKind,
 )
+from .spoken_content import has_no_speech_placeholder
+
+if TYPE_CHECKING:
+    from vscs.application.story.asset_resolver import GovernedAssetResolutionService
 
 
 class AutomationProposalError(RuntimeError):
@@ -29,11 +34,13 @@ class AutomationProposalService:
     FILE_NAME = "automation_proposals.json"
     SCHEMA_VERSION = "1.0"
 
-    def __init__(self, projects: ProjectService) -> None:
+    def __init__(self, projects: ProjectService, *, install_hooks: bool = True) -> None:
         self.projects = projects
+        self.governed_assets: GovernedAssetResolutionService | None = None
         from .accepted_proposal_integration import install_accepted_proposal_consumption
 
-        install_accepted_proposal_consumption(self)
+        if install_hooks:
+            install_accepted_proposal_consumption(self)
 
     @property
     def proposal_file(self) -> Path:
@@ -74,6 +81,51 @@ class AutomationProposalService:
         self._write(tuple(proposals.values()))
         return stored
 
+    def needs_no_speech_normalization(self, proposal: AutomationProposal) -> bool:
+        """Return whether current parent evidence identifies a silence placeholder."""
+        parent_id = proposal.metadata.get("parent_shot_proposal_id", "")
+        return bool(parent_id) and has_no_speech_placeholder(proposal, self.proposal(parent_id))
+
+    def normalize_no_speech(
+        self,
+        proposal_id: str,
+        *,
+        story_id: str,
+        source_revision: str,
+        reviewer: str,
+    ) -> AutomationProposal:
+        """Repair a current Proposed silence marker without provider or approval activity."""
+        current = self._require(proposal_id)
+        operator = reviewer.strip()
+        if not operator:
+            raise ValueError("Human operator identity is required")
+        if (
+            current.status is not AutomationProposalStatus.PROPOSED
+            or current.provenance.source_story_id != story_id.strip().upper()
+            or current.provenance.source_revision != source_revision.strip()
+            or not self.needs_no_speech_normalization(current)
+        ):
+            raise AutomationProposalError(
+                "Only a current Proposed performance silence placeholder can be normalized"
+            )
+        return self.save(
+            replace(
+                current,
+                payload={**current.payload, "spoken_content": ""},
+                provenance=replace(
+                    current.provenance,
+                    proposal_version=current.provenance.proposal_version + 1,
+                ),
+                metadata={
+                    **current.metadata,
+                    "no_speech_original": str(current.payload["spoken_content"]),
+                    "no_speech_normalization": "offline operator-confirmed",
+                    "no_speech_normalized_by": operator,
+                    "no_speech_normalized_at": datetime.now(UTC).isoformat(),
+                },
+            )
+        )
+
     def mark_reviewed(
         self,
         proposal_id: str,
@@ -87,6 +139,10 @@ class AutomationProposalService:
             raise ValueError("Human reviewer identity is required")
         if current.status is not AutomationProposalStatus.PROPOSED:
             raise AutomationProposalError("Only Proposed automation can enter human review")
+        if self.needs_no_speech_normalization(current):
+            raise AutomationProposalError(
+                "Normalize the explicit no-speech placeholder before review"
+            )
         updated = replace(
             current,
             status=AutomationProposalStatus.REVIEWED,
@@ -94,6 +150,63 @@ class AutomationProposalService:
             review_notes=notes.strip(),
         )
         return self.save(updated)
+
+    @staticmethod
+    def environment_blocker(proposal: AutomationProposal) -> str:
+        if proposal.proposal_type is AutomationProposalType.ENVIRONMENT:
+            from .environment import reviewed_environment
+
+            try:
+                reviewed_environment(proposal)
+            except (TypeError, ValueError) as exc:
+                return f"Environment proposal requires correction. {exc}"
+        return ""
+
+    def camera_blocker(self, proposal: AutomationProposal) -> str:
+        if proposal.proposal_type is AutomationProposalType.CAMERA:
+            from .camera_reference import resolve_camera
+
+            try:
+                resolve_camera(self, proposal)
+            except (ValueError, TypeError) as exc:
+                return f"Camera proposal requires review. {exc}"
+        return ""
+
+    def clarify_camera(
+        self, proposal: AutomationProposal, frame: str, reviewer: str
+    ) -> AutomationProposal:
+        from vscs.domain.camera_height import CameraHeightFrame
+
+        from .camera_reference import FrameChoiceRequiredError, resolve_camera
+
+        current = self._require(proposal.proposal_id)
+        if (
+            current != proposal
+            or not reviewer.strip()
+            or current.status
+            not in (AutomationProposalStatus.PROPOSED, AutomationProposalStatus.REVIEWED)
+        ):
+            raise AutomationProposalError(
+                "Refresh the proposal and enter the human reviewer first."
+            )
+        try:
+            resolve_camera(self, current)
+        except FrameChoiceRequiredError:
+            resolved = resolve_camera(self, current, choice=CameraHeightFrame(frame))
+        else:
+            raise AutomationProposalError("This proposal does not require a height choice.")
+        return self.save(
+            replace(
+                current,
+                status=AutomationProposalStatus.PROPOSED,
+                reviewed_by="",
+                metadata={
+                    **current.metadata,
+                    "height_frame_reviewer": reviewer.strip(),
+                    "reviewed_height_frame": resolved.frame.value,
+                },
+            )
+        )
 
     def accept(self, proposal_id: str, *, accepted_by: str) -> AutomationProposal:
         """Accept for governed planner consumption; never approve production authority."""
@@ -103,6 +216,14 @@ class AutomationProposalService:
             raise ValueError("Human identity is required to accept automation")
         if current.status is not AutomationProposalStatus.REVIEWED or not current.human_reviewed:
             raise AutomationProposalError("Automation must be human-reviewed before acceptance")
+        blocker = self.environment_blocker(current) or self.camera_blocker(current)
+        if blocker:
+            raise AutomationProposalError(blocker)
+        finding = canonical_finding(self, current)
+        if finding:
+            raise AutomationProposalError(finding.message)
+        if self.needs_no_speech_normalization(current):
+            raise AutomationProposalError("Reject and replace the reviewed no-speech placeholder")
         updated = replace(
             current,
             status=AutomationProposalStatus.ACCEPTED,

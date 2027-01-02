@@ -68,4 +68,4 @@ def test_audio_ui_requires_verified_playback_plan(qtbot, tmp_path):
     assert not widget.audio_inspect_button.isEnabled()
     widget._inspect_audio_readiness()
     assert widget.audio_status.text().startswith("BLOCKED:")
-    assert not widget.complete_button.isEnabled()
+    assert not widget.episode_shots_complete_button.isEnabled()

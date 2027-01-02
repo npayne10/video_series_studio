@@ -25,6 +25,8 @@ from vscs.application.production_package_review import (
     ReviewStatus,
 )
 
+from .operator_identity import check_operator, operator_name
+
 
 def _provider_id(workspace: Any) -> str:
     selector = getattr(workspace, "provider_selector", None)
@@ -57,7 +59,11 @@ def _render(workspace: Any, review: ProductionPackageReview, persisted: bool) ->
             )
         )
     workspace.production_review_summary.setPlainText("\n".join(lines))
-    workspace.production_review_reviewer.setText(review.reviewed_by)
+    workspace.production_review_reviewer.setText(
+        review.reviewed_by
+        if review.status is ReviewStatus.APPROVED
+        else operator_name(workspace) or review.reviewed_by
+    )
     workspace.production_review_notes.setPlainText(review.review_notes)
 
     validation_confirmed = workspace.production_review_service.validation_confirmed(
@@ -146,6 +152,8 @@ def _approve(workspace: Any) -> None:
     shot_id = workspace._selected_shot_id
     if shot_id is None:
         return
+    if not check_operator(workspace, workspace.production_review_reviewer.text()):
+        return
     try:
         review = workspace.production_review_service.approve(
             shot_id,
@@ -163,6 +171,8 @@ def _approve(workspace: Any) -> None:
 def _request_changes(workspace: Any) -> None:
     shot_id = workspace._selected_shot_id
     if shot_id is None:
+        return
+    if not check_operator(workspace, workspace.production_review_reviewer.text()):
         return
     try:
         review = workspace.production_review_service.require_changes(

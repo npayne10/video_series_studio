@@ -115,6 +115,10 @@ class EnvironmentPlanEditorDialog(QDialog):
         if source is not None:
             self._load(source)
 
+        self.context_combo.currentIndexChanged.connect(self._resolve_states)
+        self.atmosphere_combo.currentIndexChanged.connect(self._resolve_states)
+        self.weather_combo.currentIndexChanged.connect(self._resolve_states)
+        self._resolve_states()
         unknown_note = QLabel(
             "Leave physical values blank when canon has not established them. VSCS should preserve unknown physics rather than invent gravity, pressure, temperature or visibility.",
             body,
@@ -140,6 +144,21 @@ class EnvironmentPlanEditorDialog(QDialog):
         root = QVBoxLayout(self)
         root.addWidget(scroll, 1)
         root.addWidget(buttons)
+
+    def _resolve_states(self) -> None:
+        from vscs.application.story.environment_planning import resolve_environment_state
+
+        try:
+            atmosphere, weather = resolve_environment_state(
+                EnvironmentContext(self.context_combo.currentData()),
+                AtmosphereState(self.atmosphere_combo.currentData()),
+                WeatherState(self.weather_combo.currentData()),
+                None,
+            )
+        except ValueError:
+            return
+        self._set_combo(self.atmosphere_combo, atmosphere.value)
+        self._set_combo(self.weather_combo, weather.value)
 
     @staticmethod
     def _enum_combo(enum_type: type[StrEnum], parent: QWidget) -> QComboBox:
@@ -193,7 +212,21 @@ class EnvironmentPlanEditorDialog(QDialog):
             QMessageBox.warning(self, "Environment Planner", "Environmental motion is required.")
             return
         try:
-            self.values()
+            from vscs.application.story.environment_planning import (
+                PHYSICAL_LIMITS,
+                physical_number,
+                resolve_environment_state,
+            )
+
+            values = self.values()
+            for key in PHYSICAL_LIMITS:
+                physical_number(key, getattr(values, key))
+            resolve_environment_state(
+                values.environment_context,
+                values.atmosphere_state,
+                values.weather_state,
+                values.pressure_kpa,
+            )
         except ValueError as exc:
             QMessageBox.warning(self, "Environment Planner", str(exc))
             return
@@ -254,8 +287,12 @@ class GovernedEnvironmentPlannerDialog(QDialog):
         guidance.setWordWrap(True)
         root.addWidget(guidance)
 
+        from .plan_reconciliation import ProposalBar
+
+        self.proposal_bar = ProposalBar(self.service, self.shot_id, self.refresh, self)
+        root.addWidget(self.proposal_bar)
         toolbar = QHBoxLayout()
-        self.suggest_button = QPushButton("Create Suggested Draft", self)
+        self.suggest_button = QPushButton("Create Default Draft", self)
         self.new_button = QPushButton("Create Blank Draft", self)
         self.edit_button = QPushButton("Edit", self)
         self.ready_button = QPushButton("Mark Ready", self)
@@ -314,7 +351,7 @@ class GovernedEnvironmentPlannerDialog(QDialog):
         if plan is None:
             self.status_label.setText("No governed Environment Plan exists for this Shot.")
             self.details.setText(
-                "Create a deterministic suggested Draft or a blank Draft. Unknown physical values remain explicitly unknown rather than being fabricated."
+                "Choose a Draft source above. Leave unspecified physical measurements blank."
             )
         else:
             governance = plan.status.value.title()
@@ -343,10 +380,19 @@ class GovernedEnvironmentPlannerDialog(QDialog):
         draft = plan is not None and plan.status is EnvironmentPlanStatus.DRAFT
         ready = plan is not None and plan.status is EnvironmentPlanStatus.READY
         can_plan = shot_ready and assets_ready and camera_ready and lighting_ready
-        self.suggest_button.setEnabled(can_plan and plan is None)
+        defaults = self.proposal_bar.refresh(can_plan, plan)
+        self.suggest_button.setEnabled(can_plan and plan is None and defaults)
         self.new_button.setEnabled(can_plan and plan is None)
         self.edit_button.setEnabled(can_plan and draft)
-        self.ready_button.setEnabled(can_plan and draft)
+        reason = ""
+        if plan and draft:
+            try:
+                self.service._validate_physical_consistency(plan)
+            except GovernedEnvironmentPlanningError as exc:
+                reason = str(exc)
+                self.status_label.setText(self.status_label.text() + "\n" + reason)
+        self.ready_button.setToolTip(reason)
+        self.ready_button.setEnabled(can_plan and draft and not reason)
         self.draft_button.setEnabled(ready)
         self.delete_button.setEnabled(draft)
 
@@ -355,7 +401,7 @@ class GovernedEnvironmentPlannerDialog(QDialog):
 
     def _create_suggested(self) -> None:
         try:
-            self.service.create_suggested(self.shot_id)
+            self.service.create_default(self.shot_id)
         except GovernedEnvironmentPlanningError as exc:
             QMessageBox.warning(self, "Environment Planner", str(exc))
         self.refresh()
@@ -364,8 +410,7 @@ class GovernedEnvironmentPlannerDialog(QDialog):
         shot = self._shot()
         if shot is None:
             return
-        suggested = self.service.suggested_plan(self.shot_id)
-        dialog = EnvironmentPlanEditorDialog(self.service, shot, suggested=suggested, parent=self)
+        dialog = EnvironmentPlanEditorDialog(self.service, shot, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()

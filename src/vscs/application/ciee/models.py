@@ -41,12 +41,18 @@ class CanonicalImageEvaluation:
     metrics: tuple[EvaluationMetric, ...]
     warnings: tuple[str, ...]
     manual_checks: tuple[str, ...]
-    engine_version: str = "1.0"
+    engine_version: str = "1.1"
+    locked_master: bool = False
+    intentional_dark_background: bool = False
+    contextual_warnings: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         return {
             "engine": "Canonical Image Evaluation Engine",
             "engine_version": self.engine_version,
+            "locked_master": self.locked_master,
+            "intentional_dark_background": self.intentional_dark_background,
+            "contextual_warnings": list(self.contextual_warnings),
             "image_path": str(self.image_path),
             "asset_id": self.asset_id,
             "category": self.category.value,

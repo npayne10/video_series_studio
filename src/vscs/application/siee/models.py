@@ -37,6 +37,7 @@ class SemanticModelResult(BaseModel):
     cinematic_quality: SemanticMetric
     detected_features: tuple[str, ...] = ()
     violations: tuple[str, ...] = ()
+    unverified_features: tuple[str, ...] = ()
     recommendations: tuple[str, ...] = ()
     summary: str = Field(min_length=1)
 
@@ -56,15 +57,18 @@ class SemanticImageEvaluation(BaseModel):
     metrics: tuple[SemanticMetric, ...]
     detected_features: tuple[str, ...] = ()
     violations: tuple[str, ...] = ()
+    unverified_features: tuple[str, ...] = ()
     recommendations: tuple[str, ...] = ()
     summary: str
     primary_reference_path: Path | None = None
-    engine_version: str = "1.0"
+    engine_version: str = "1.1"
+    locked_master: bool = False
 
     def as_dict(self) -> dict[str, object]:
         return {
             "engine": "Semantic Image Evaluation Engine",
             "engine_version": self.engine_version,
+            "locked_master": self.locked_master,
             "image_path": str(self.image_path),
             "asset_id": self.asset_id,
             "category": self.category.value,
@@ -78,6 +82,7 @@ class SemanticImageEvaluation(BaseModel):
             "metrics": [metric.model_dump(mode="json") for metric in self.metrics],
             "detected_features": list(self.detected_features),
             "violations": list(self.violations),
+            "unverified_features": list(self.unverified_features),
             "recommendations": list(self.recommendations),
             "summary": self.summary,
         }

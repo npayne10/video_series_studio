@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, cast
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QHBoxLayout,
+    QGridLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
+    QWidget,
 )
 
 from vscs.application.generated_media import (
@@ -26,6 +26,7 @@ from vscs.application.production_tasks import (
     ProductionTaskPriority,
     ProductionTaskState,
 )
+from vscs.application.production_tasks.current_authority import HISTORICAL_TASK_STATES
 from vscs.infrastructure.generated_media import (
     JsonGeneratedMediaRepository,
     JsonGeneratedMediaSelectionRepository,
@@ -33,8 +34,6 @@ from vscs.infrastructure.generated_media import (
 from vscs.infrastructure.production.task_repository import JsonProductionTaskRepository
 from vscs.infrastructure.production_execution import (
     AcceptedProviderProductionReconciliationService,
-    MiniMaxH3AutomatedExecutionError,
-    MiniMaxH3AutomatedExecutionService,
 )
 
 
@@ -78,34 +77,20 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "and production-authority fingerprint all pass Phase 20.13 reconciliation."
         )
         self.production_task_reconcile_accepted_provider_button = QPushButton(
-            "Reconcile Accepted Provider Production",
+            "Open Provider Recovery…",
             group,
         )
         self.production_task_reconcile_accepted_provider_button.setObjectName(
             "production_task_reconcile_accepted_provider_button"
         )
-        self.production_task_reconcile_accepted_provider_button.setMinimumWidth(260)
         self.production_task_reconcile_accepted_provider_button.setToolTip(
             "Backfill exact passed provider functional-acceptance evidence into Generated "
             "Media authority without rerendering or replacing an existing selection."
         )
-        self.h3_verify_readiness_button = QPushButton("Verify H3 Readiness (No Generation)", group)
-        self.h3_verify_readiness_button.setObjectName("h3_verify_readiness_button")
-        self.h3_verify_readiness_button.setToolTip(
-            "Read-only H3 preflight: reload persisted authority, verify current references "
-            "and provider policy. Never submit a provider job or approve media."
-        )
+        self.open_execution_button = QPushButton("Open in Production Execution", group)
+        self.open_execution_button.setEnabled(False)
         self.production_task_supersede_button = QPushButton("Supersede Obsolete Task", group)
         self.production_task_supersede_button.setObjectName("production_task_supersede_button")
-        self.production_task_supersede_button.setMinimumWidth(210)
-        self.production_task_supersede_button.setMinimumHeight(28)
-        self.production_task_supersede_button.setVisible(True)
-        self.episode_shots_complete_button = QPushButton("Episode / Video Shots Complete…", group)
-        self.episode_shots_complete_button.setObjectName("open_episode_shots_complete_dialog")
-        self.episode_shots_complete_button.setToolTip(
-            "Open independent Shot-set readiness and operator completion governance. "
-            "This does not complete ProductionTasks or approve Generated Media."
-        )
         self.production_task_supersede_button.setToolTip(
             "Select an obsolete ProductionTask row. VSCS will preserve it as durable provenance "
             "and supersede it only when a governed replacement compiled from current READY UPD "
@@ -132,52 +117,86 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Existing schedule revisions remain immutable; create and approve a new "
             "schedule revision after changing priority."
         )
-        priority_layout = QHBoxLayout()
-        priority_layout.addWidget(self.production_task_priority_label)
-        priority_layout.addWidget(self.production_task_priority_combo)
-        priority_layout.addWidget(self.production_task_priority_apply_button)
-        priority_layout.addStretch(1)
+        # Keep the compiler's original control and every existing signal/eligibility
+        # binding, but replace the flat toolbar with purpose-specific action pages.
+        # The task table and readiness status remain common to both pages.
+        while actions_layout.count():
+            actions_layout.takeAt(0)
+        action_tabs = QTabWidget(group)
+        action_tabs.setObjectName("production_task_action_tabs")
+        self.production_task_action_tabs = action_tabs
 
-        # Anchor readiness/supersession actions in the compiler's existing visible
-        # action row rather than injecting another child container around the table.
-        # This toolbar already renders Compile Production Tasks reliably in the UI.
-        insertion_index = max(actions_layout.count() - 1, 0)
-        actions_layout.insertWidget(
-            insertion_index,
+        def action_page(name: str, title: str, guidance: str) -> QGridLayout:
+            page = QWidget(action_tabs)
+            page.setObjectName(name)
+            grid = QGridLayout(page)
+            instructions = QLabel(guidance, page)
+            instructions.setWordWrap(True)
+            grid.addWidget(instructions, 0, 0, 1, 4)
+            grid.setColumnStretch(3, 1)
+            action_tabs.addTab(page, title)
+            return grid
+
+        def action_row(
+            grid: QGridLayout, row: int, label: QLabel | str, *controls: QWidget
+        ) -> None:
+            heading = QLabel(label) if isinstance(label, str) else label
+            heading.setWordWrap(True)
+            grid.addWidget(heading, row, 0)
+            for column, control in enumerate(controls, start=1):
+                grid.addWidget(control, row, column)
+
+        workflow = action_page(
+            "production_task_workflow_actions",
+            "Task workflow",
+            "Compile or refresh tasks, then select a task row below. Completion requires approved and selected media.",
+        )
+        action_row(
+            workflow,
+            1,
+            "Prepare tasks",
+            self.compile_production_tasks_button,
             self.production_task_refresh_readiness_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 1,
-            self.production_task_reconcile_completion_button,
+        action_row(
+            workflow,
+            2,
+            self.production_task_priority_label,
+            self.production_task_priority_combo,
+            self.production_task_priority_apply_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 2,
+        action_row(workflow, 3, "Selected task", self.production_task_reconcile_completion_button)
+        action_row(workflow, 4, "Execution", self.open_execution_button)
+        workflow.setRowStretch(5, 1)
+
+        recovery = action_page(
+            "production_task_recovery_actions",
+            "Task maintenance",
+            "Use these only for the identified obsolete-authority or legacy provider-evidence gap. "
+            "Normal media completion stays in Task workflow.",
+        )
+        action_row(recovery, 1, "Obsolete authority", self.production_task_supersede_button)
+        action_row(
+            recovery,
+            2,
+            "Legacy provider evidence",
             self.production_task_reconcile_accepted_provider_button,
         )
-        actions_layout.insertWidget(
-            insertion_index + 3,
-            self.production_task_supersede_button,
-        )
-        actions_layout.insertWidget(insertion_index + 4, self.h3_verify_readiness_button)
-        actions_layout.insertWidget(insertion_index + 5, self.episode_shots_complete_button)
+        recovery.setRowStretch(3, 1)
 
+        action_tabs.setCurrentIndex(0)
+        actions_layout.addWidget(action_tabs)
         table_index = layout.indexOf(self.production_task_table)
         layout.insertWidget(table_index, self.production_task_readiness_status)
-        layout.insertLayout(table_index + 1, priority_layout)
         self.production_task_refresh_readiness_button.clicked.connect(
             self._production_task_refresh_readiness
         )
         self.production_task_reconcile_completion_button.clicked.connect(
             self._production_task_reconcile_completion
         )
-        self.production_task_reconcile_accepted_provider_button.clicked.connect(
-            self._production_task_reconcile_accepted_provider
-        )
-        self.h3_verify_readiness_button.clicked.connect(self._verify_h3_operator_readiness)
         self.production_task_supersede_button.clicked.connect(
             self._production_task_supersede_obsolete
         )
-        self.episode_shots_complete_button.clicked.connect(self._open_episode_shots_complete_dialog)
         self.production_task_priority_apply_button.clicked.connect(
             self._production_task_apply_priority
         )
@@ -190,17 +209,18 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_table.itemSelectionChanged.connect(
             self._refresh_production_task_supersession_eligibility
         )
-        self.production_task_table.itemSelectionChanged.connect(
-            self._refresh_h3_operator_readiness_eligibility
-        )
+        self.production_task_table.itemSelectionChanged.connect(self._refresh_execution_handoff)
         self.production_task_table.itemSelectionChanged.connect(
             self._refresh_production_task_priority_control
         )
         self._refresh_production_tasks()
 
-    def _open_episode_shots_complete_dialog(self: Any) -> None:
-        from vscs.presentation.widgets.episode_shots_complete_dialog import (
-            EpisodeShotsCompleteDialog,
+    def _open_episode_shots_complete_dialog(self: Any, episode_id: str) -> None:
+        from vscs.infrastructure.episode_output_qualification import (
+            EpisodeOutputQualificationService,
+        )
+        from vscs.presentation.widgets.episode_output_qualification_dialog import (
+            EpisodeOutputQualificationDialog,
         )
 
         project_directory = self.projects.project_directory
@@ -209,7 +229,20 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 self, "Episode / Video Shots Complete", "Open a VSCS project first."
             )
             return
-        dialog = EpisodeShotsCompleteDialog(project_directory, self)
+        if not episode_id:
+            QMessageBox.information(
+                self, "Episode / Video Shots Complete", "Select a governed Episode first."
+            )
+            return
+        reviews = self.packages.planning.reviews
+        shots = reviews.shots
+        scenes = shots.scenes
+        service = EpisodeOutputQualificationService(
+            project_directory,
+            (scenes.episodes, scenes, shots, reviews),
+            self.packages.current_package,
+        )
+        dialog = EpisodeOutputQualificationDialog(service, episode_id, self)
         dialog.exec()
 
     def _production_task_previous_shot_id(self: Any) -> str:
@@ -302,9 +335,10 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             self._persisted_tasks_for_selected_shot(production_id),
         )
         shot_id = self._production_task_shot_id()
-        if persisted and shot_id:
-            authoritative_production_id = persisted[0].production_id
-            self.production_task_production_id.setText(authoritative_production_id)
+        if shot_id:
+            if persisted:
+                authoritative_production_id = persisted[0].production_id
+                self.production_task_production_id.setText(authoritative_production_id)
             self._compiled_production_tasks[shot_id] = persisted
             self._render_production_tasks(persisted)
         return persisted
@@ -529,7 +563,14 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             )
             return
         try:
-            result = self._production_task_completion_service().reconcile(selected.task_id)
+            from vscs.infrastructure.production_execution.h3_media_authority_recovery import (
+                recover_selected_h3_authority,
+            )
+
+            completion = self._production_task_completion_service()
+            project = self.projects.project_directory
+            recovered = recover_selected_h3_authority(project, completion, selected.task_id)
+            result = completion.reconcile(selected.task_id)
         except (RuntimeError, ValueError) as exc:
             self.production_task_readiness_status.setText(str(exc))
             QMessageBox.warning(self, "ProductionTask Completion", str(exc))
@@ -543,7 +584,12 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
                 else f"completed with {transition_count} governed lifecycle transition(s)"
             )
             self.production_task_readiness_status.setText(
-                f"ProductionTask {result.task.task_id} {suffix}. "
+                (
+                    "AP2-MEDIA-01 original H3 authority binding recovered and verified. "
+                    if recovered
+                    else ""
+                )
+                + f"ProductionTask {result.task.task_id} {suffix}. "
                 "Refresh Task Readiness to release eligible dependent tasks."
             )
         else:
@@ -568,6 +614,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     def _refresh_production_task_priority_control(self: Any, *_args: Any) -> None:
@@ -645,6 +692,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self.production_task_readiness_status.setText(message)
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     def _current_replacement_production_task(self: Any) -> ProductionTask | None:
@@ -710,8 +758,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         if not hasattr(self, "production_task_supersede_button"):
             return
         _selected, _replacement, blocker = self._production_task_supersession_context()
-        self.production_task_supersede_button.setVisible(True)
-        self.production_task_supersede_button.setEnabled(True)
+        self.production_task_supersede_button.setEnabled(not blocker)
         if blocker:
             self.production_task_supersede_button.setToolTip(blocker)
         else:
@@ -757,59 +804,25 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             "Refresh Task Readiness before creating a new schedule revision."
         )
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
-    def _refresh_h3_operator_readiness_eligibility(self: Any) -> None:
-        button = getattr(self, "h3_verify_readiness_button", None)
+    def _refresh_execution_handoff(self: Any) -> None:
+        button = getattr(self, "open_execution_button", None)
         if button is None:
             return
         task = self._selected_persisted_production_task()
+        blocker = self.production_scheduling.task_authority_blocker(task) if task else ""
+        button.setToolTip(blocker or "Locate this task in the approved schedule. No generation.")
         button.setEnabled(
             bool(
                 task is not None
+                and task.state is ProductionTaskState.READY
+                and not blocker
                 and task.shot_id
                 and task.task_type.value == "video_generation"
                 and self.projects.project_directory is not None
             )
-        )
-
-    def _verify_h3_operator_readiness(self: Any) -> None:
-        """Operator-only read-only preflight. No execute() or provider submission."""
-        task = self._selected_persisted_production_task()
-        if task is None or task.task_type.value != "video_generation":
-            self.production_task_readiness_status.setText(
-                "Select a persisted VIDEO_GENERATION task to verify H3 readiness."
-            )
-            return
-        endpoint = os.environ.get("VSCS_H3_COMFYUI_ENDPOINT", "").strip()
-        input_directory = os.environ.get("VSCS_H3_COMFYUI_INPUT_DIR", "").strip()
-        output_directory = os.environ.get("VSCS_H3_COMFYUI_OUTPUT_DIR", "").strip()
-        if not all((endpoint, input_directory, output_directory)):
-            self.production_task_readiness_status.setText(
-                "H3 preflight BLOCKED: configure VSCS_H3_COMFYUI_ENDPOINT, "
-                "VSCS_H3_COMFYUI_INPUT_DIR and VSCS_H3_COMFYUI_OUTPUT_DIR. "
-                "No provider request was sent."
-            )
-            return
-        try:
-            planning = self.packages.planning
-            service = MiniMaxH3AutomatedExecutionService.from_project_services(
-                self.projects,
-                planning,
-                endpoint=endpoint,
-                comfyui_input_directory=Path(input_directory),
-                comfyui_output_directory=Path(output_directory),
-            )
-            preflight = service.preflight(task.task_id)
-        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
-            self.production_task_readiness_status.setText(
-                f"H3 preflight BLOCKED: {exc}. No provider request was sent."
-            )
-            return
-        self.production_task_readiness_status.setText(
-            f"H3 preflight READY: {preflight.span_count} governed span(s); "
-            f"policy {preflight.provider_profile_id}. "
-            "Readiness only — no provider job submitted or media approved."
         )
 
     def readiness_refresh_tasks(self: Any) -> None:
@@ -832,9 +845,19 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
             return
         if persisted:
             states = ", ".join(sorted({task.state.value for task in persisted}))
+            blockers = [
+                blocker
+                for task in persisted
+                if task.state not in HISTORICAL_TASK_STATES
+                and (blocker := self.production_scheduling.task_authority_blocker(task))
+            ]
             self.production_task_readiness_status.setText(
                 f"Authoritative persisted ProductionTask state: {states}. "
-                "Readiness is derived from the dependency graph, not set manually."
+                + (
+                    " ".join(blockers)
+                    if blockers
+                    else "Readiness is derived from the dependency graph, not set manually."
+                )
             )
         else:
             self.production_task_readiness_status.setText(
@@ -850,7 +873,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
-        self._refresh_h3_operator_readiness_eligibility()
+        self._refresh_execution_handoff()
 
     def readiness_compile_tasks(self: Any) -> None:
         original_compile_tasks(self)
@@ -878,6 +901,7 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
         self._refresh_accepted_provider_reconciliation_eligibility()
         self._refresh_production_task_priority_control()
         self._refresh_production_task_supersession_eligibility()
+        self._refresh_execution_handoff()
         self._refresh_production_scheduling()
 
     workspace_type.__init__ = readiness_init
@@ -918,9 +942,6 @@ def install_production_task_readiness_workspace(workspace_class: type[Any]) -> N
     workspace_type._production_task_supersede_obsolete = _production_task_supersede_obsolete
     workspace_type._refresh_production_tasks = readiness_refresh_tasks
     workspace_type._compile_production_tasks = readiness_compile_tasks
-    workspace_type._refresh_h3_operator_readiness_eligibility = (
-        _refresh_h3_operator_readiness_eligibility
-    )
-    workspace_type._verify_h3_operator_readiness = _verify_h3_operator_readiness
+    workspace_type._refresh_execution_handoff = _refresh_execution_handoff
     workspace_type._production_task_refresh_readiness = _production_task_refresh_readiness
     workspace_type._production_task_readiness_workspace_installed = True

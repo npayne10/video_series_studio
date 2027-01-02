@@ -37,7 +37,7 @@ def test_newly_published_revision_auto_selected_and_inspected(qtbot, tmp_path):
     assert workspace.revision_id.text() == "REV-001"
     assert workspace.table.rowCount() == 1
     assert workspace.table.item(0, 1).text() == "GM-1"
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_discovery_without_revisions_remains_fail_closed(qtbot, tmp_path):
@@ -45,7 +45,7 @@ def test_discovery_without_revisions_remains_fail_closed(qtbot, tmp_path):
     qtbot.addWidget(workspace)
     workspace.discover_revisions(select_identity=("ASM-EP-001", "REV-001"))
     assert "No persisted timeline revisions" in workspace.status.text()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_staged_media_summary_tracks_media_and_frame_ranges(qtbot, tmp_path):
@@ -60,4 +60,4 @@ def test_staged_media_summary_tracks_media_and_frame_ranges(qtbot, tmp_path):
     assert workspace.staged_summary.item(1, 2).text() == "[0, 144)"
     workspace._invalidate()
     assert workspace.staged_summary.rowCount() == 0
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()

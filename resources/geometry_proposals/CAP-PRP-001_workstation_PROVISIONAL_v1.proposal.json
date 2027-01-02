@@ -1,0 +1,35 @@
+{
+  "asset_id": "CAP-PRP-001",
+  "status": "PROVISIONAL \u2014 NOT APPROVED",
+  "geometry_sha256": "e9b9b9c9db5a6f859568a313c1e118db233f780b91dccfe85fa90780e948d817",
+  "dimension_units": "metres; proposed, not measured",
+  "proposed_dimensions": {
+    "width_m": 0.8,
+    "depth_m": 0.55,
+    "worktop_height_m": 0.9,
+    "worktop_thickness_m": 0.025,
+    "leg_section_m": 0.028,
+    "lower_shelf_height_m": 0.24,
+    "lower_shelf_thickness_m": 0.025,
+    "rear_lip_height_m": 0.055,
+    "side_return_front_height_m": 0.02,
+    "foot_radius_m": 0.027
+  },
+  "visible_design_intent": [
+    "Square-cornered dark rectangular worktop",
+    "Four steel-frame legs",
+    "Raised rear lip and sloped short side returns",
+    "Open lower shelf",
+    "Circular black floor-contact pads",
+    "No physical connection to diagnostic console"
+  ],
+  "unverified_geometry": [
+    "Exact unseen rear and side construction",
+    "Section sizes and fastening/joint details",
+    "Precise elevation of lower shelf",
+    "Physical worktop thickness and material finish",
+    "Foot pad radius and attachment method",
+    "Absolute scale and all proposed measurements"
+  ],
+  "approval": "None. Inspect this model independently in Blender and review every component and face."
+}

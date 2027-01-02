@@ -1,4 +1,4 @@
-"""Operator-reviewed DOCX CAP import into an existing Draft profile."""
+"""Operator-reviewed CAP document import into an existing Draft profile."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -22,13 +23,14 @@ from vscs.application.caps.document_import import (
     CAPDocumentImportError,
     CAPDocumentImportService,
     CAPDocumentProposal,
-    preview_cap_docx,
+    preview_cap_document,
 )
+from vscs.application.caps.legacy_document_import import LegacyCAPProposal
 from vscs.application.caps.service import CAPError, CAPService
-from vscs.application.caps.structured_specification import (
-    CAPSpecificationError,
-    CAPStructuredSpecificationService,
-)
+from vscs.application.caps.story_field_grounding import CAPFieldOrigin, CAPFieldProvenance
+from vscs.application.caps.structured_specification import CAPStructuredSpecificationService
+from vscs.domain.caps import CanonicalAssetProfile
+from vscs.presentation.dialogs.cap_detail_review_dialog import CAPDetailReviewDialog
 
 
 def parse_mapping_lines(text: str) -> dict[str, str]:
@@ -57,11 +59,14 @@ class CAPDocumentImportDialog(QDialog):
         self.caps = caps
         self.importer = CAPDocumentImportService(CAPStructuredSpecificationService(caps))
         self.proposals: tuple[CAPDocumentProposal, ...] = ()
+        self.source_path: Path | None = None
+        self.legacy_target_snapshot: CanonicalAssetProfile | None = None
+        self.legacy_asset_name = ""
         self.setWindowTitle("Import CAP Document — Review Draft")
         self.setMinimumSize(820, 670)
 
-        self.source_label = QLabel("No DOCX selected")
-        self.browse = QPushButton("Choose DOCX…")
+        self.source_label = QLabel("No CAP document selected")
+        self.browse = QPushButton("Choose CAP Document…")
         self.browse.clicked.connect(self._choose)
         self.proposal_selector = QComboBox()
         self.proposal_selector.currentIndexChanged.connect(self._show_proposal)
@@ -109,15 +114,23 @@ class CAPDocumentImportDialog(QDialog):
 
     def _choose(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
-            self, "Select CAP Document", "", "Word Documents (*.docx)"
+            self,
+            "Select CAP Document",
+            "",
+            "CAP Documents (*.docx *.md *.txt);;Word Documents (*.docx);;Legacy Text (*.md *.txt)",
         )
         if not filename:
             return
         try:
-            self.proposals = preview_cap_docx(Path(filename))
-        except (CAPDocumentImportError, OSError, ValueError) as exc:
+            self.proposals = preview_cap_document(Path(filename))
+        except (OSError, ValueError) as exc:
+            self.proposals = ()
+            self.source_path = None
+            self.proposal_selector.clear()
+            self.source_label.setText("No valid CAP document selected")
             QMessageBox.warning(self, "CAP Document Import", str(exc))
             return
+        self.source_path = Path(filename)
         self.source_label.setText(
             f"{Path(filename).name} — SHA256 {self.proposals[0].source_sha256}"
         )
@@ -129,6 +142,8 @@ class CAPDocumentImportDialog(QDialog):
         self._show_proposal()
 
     def _show_proposal(self) -> None:
+        self.legacy_target_snapshot = None
+        self.legacy_asset_name = ""
         proposal = self.proposal_selector.currentData()
         if not isinstance(proposal, CAPDocumentProposal):
             self.preview.clear()
@@ -145,9 +160,26 @@ class CAPDocumentImportDialog(QDialog):
         self.target.setCurrentIndex(index if index >= 0 else -1)
         self.attributes.clear()
         self.variants.clear()
+        legacy = isinstance(proposal, LegacyCAPProposal)
+        self.attributes.setEnabled(not legacy)
         self.status.setText(
-            "Review and type canonical attributes. No automatic identity remapping or approval."
+            "Save opens explicit field review; legacy source is not canon. "
+            "Optional variants must be explicitly reviewed and entered."
+            if legacy
+            else "Review and type canonical attributes. No automatic identity remapping or approval."
         )
+        if isinstance(proposal, LegacyCAPProposal) and index >= 0:
+            cap = self.caps.get(proposal.source_id)
+            asset = self.caps.assets.get(proposal.source_id)
+            self.legacy_target_snapshot = cap
+            self.legacy_asset_name = asset.name
+            self.preview.append(
+                f"\nCurrent registered Asset: {asset.name} ({asset.category.value})"
+                f"\nCurrent CAP: {cap.title} v{cap.version} ({cap.status.value})"
+                f"\nLegacy source: {proposal.name} v{proposal.source_version}"
+                "\nCompare registry and markings against current identity and locked MASTER. "
+                "Source version does not replace current version."
+            )
 
     def _save(self) -> None:
         proposal = self.proposal_selector.currentData()
@@ -156,7 +188,6 @@ class CAPDocumentImportDialog(QDialog):
             QMessageBox.warning(self, "CAP Document Import", "Choose a CAP and matching Draft.")
             return
         try:
-            attributes = parse_mapping_lines(self.attributes.toPlainText())
             raw_variants = (
                 parse_mapping_lines(self.variants.toPlainText())
                 if self.variants.toPlainText().strip()
@@ -166,6 +197,11 @@ class CAPDocumentImportDialog(QDialog):
                 key: tuple(part.strip() for part in value.split("|"))
                 for key, value in raw_variants.items()
             }
+            if isinstance(proposal, LegacyCAPProposal):
+                if self._review_legacy(proposal, asset_id, variants):
+                    self.accept()
+                return
+            attributes = parse_mapping_lines(self.attributes.toPlainText())
             specification = proposal.to_draft_specification(
                 target_asset_id=asset_id,
                 attributes=attributes,
@@ -186,7 +222,75 @@ class CAPDocumentImportDialog(QDialog):
                 attributes=specification.canonical_attributes,
                 allowed_variants=specification.allowed_variants,
             )
-        except (CAPError, CAPDocumentImportError, CAPSpecificationError, ValueError) as exc:
+        except (CAPError, ValueError) as exc:
             QMessageBox.warning(self, "CAP Import Refused", str(exc))
             return
         self.accept()
+
+    def _review_legacy(
+        self, proposal: LegacyCAPProposal, asset_id: str, variants: dict[str, tuple[str, ...]]
+    ) -> bool:
+        if self.source_path is None or asset_id != proposal.source_id:
+            raise CAPDocumentImportError("Select the matching existing Draft CAP")
+        cap = self.caps.get(asset_id)
+        asset = self.caps.assets.get(asset_id)
+        if cap != self.legacy_target_snapshot or asset.name != self.legacy_asset_name:
+            raise CAPDocumentImportError("Target changed since preview; choose source again")
+        if cap.status.value != "draft" or asset.category != proposal.category:
+            raise CAPDocumentImportError("Target must be a matching existing Draft CAP/category")
+        if self.importer.specifications.get(asset_id) is not None:
+            raise CAPDocumentImportError(
+                "Existing structured CAP requires separate revision review"
+            )
+        reviewer, confirmed = QInputDialog.getText(
+            self, "Legacy CAP Review", "Human reviewer name:"
+        )
+        if not confirmed or not reviewer.strip():
+            return False
+        spec = proposal.review_specification()
+        provenance = tuple(
+            CAPFieldProvenance(
+                field=key,
+                value=spec.canonical_attributes[key],
+                origin=CAPFieldOrigin.MODEL_PROPOSAL,
+                source_record_id=proposal.source_filename,
+                source_field="; ".join(
+                    f"{section.heading} (lines {section.start_line}-{section.end_line})"
+                    for section in sections
+                ),
+                source_fingerprint=proposal.source_sha256,
+                excerpt=spec.canonical_attributes[key],
+                note="Historical document evidence; not current authority.",
+            )
+            for key, sections in proposal.field_sources().items()
+        )
+        dialog = CAPDetailReviewDialog(
+            spec,
+            reviewer=reviewer.strip(),
+            field_provenance=provenance,
+            legacy_document=True,
+            parent=self,
+        )
+        if not dialog.exec():
+            return False
+        if (
+            QMessageBox.question(
+                self,
+                "Confirm Legacy Draft Reconciliation",
+                f"Save reviewed Draft for {asset_id} v{cap.version} from source v{proposal.source_version}?\n"
+                "Existing Asset, MASTER and reference authority will remain unchanged. "
+                "No CAP approval, image generation or provider request.",
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return False
+        if self.caps.assets.get(asset_id).name != self.legacy_asset_name:
+            raise CAPDocumentImportError("Registered asset identity changed during review")
+        self.importer.apply_legacy_reviewed(
+            proposal,
+            source_path=self.source_path,
+            expected_cap=cap,
+            review=dialog.reviewed(),
+            variants=variants,
+        )
+        return True

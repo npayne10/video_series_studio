@@ -6,6 +6,7 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -36,6 +37,7 @@ from vscs.application.production_tasks import (
 from vscs.application.selection_package_cache import selection_package_scope
 from vscs.infrastructure.production.schedule_repository import JsonProductionScheduleRepository
 from vscs.infrastructure.production.task_repository import JsonProductionTaskRepository
+from vscs.presentation.widgets import scheduling_assistance as assist
 from vscs.presentation.widgets.shot_switch_diagnostics import (
     measure_shot_switch,
     profile_selection_handler,
@@ -79,6 +81,7 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         self.production_scheduling = ProductionSchedulingUiService(
             task_repository,
             schedule_repository,
+            current_package=lambda shot_id: self.packages.current_package(shot_id),
         )
         self._build_production_scheduling_tab()
         self._refresh_production_scheduling()
@@ -119,13 +122,21 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         resource_group = QGroupBox("Session Resources", content)
         resource_layout = QVBoxLayout(resource_group)
         resource_form = QFormLayout()
+        self.scheduling_hint = QLabel(resource_group)
+        self.scheduling_hint.setWordWrap(True)
+        resource_layout.addWidget(self.scheduling_hint)
+        devices = QHBoxLayout()
+        self.device_list = QComboBox(resource_group)
+        self.detect_devices = QPushButton("Refresh hardware")
+        self.add_resource = QPushButton("New resource")
+        devices.addWidget(self.device_list, 1)
+        devices.addWidget(self.detect_devices)
+        devices.addWidget(self.add_resource)
+        resource_layout.addLayout(devices)
         self.scheduling_resource_id = QLineEdit(resource_group)
         self.scheduling_resource_id.setObjectName("scheduling_resource_id")
-        self.scheduling_resource_capabilities = QLineEdit(resource_group)
+        self.scheduling_resource_capabilities = assist.Capabilities(resource_group)
         self.scheduling_resource_capabilities.setObjectName("scheduling_resource_capabilities")
-        self.scheduling_resource_capabilities.setPlaceholderText(
-            "video_generation, image_generation, audio_generation"
-        )
         self.scheduling_resource_state = QComboBox(resource_group)
         self.scheduling_resource_state.setObjectName("scheduling_resource_state")
         for resource_state in ProductionResourceState:
@@ -180,13 +191,18 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         )
         schedule_layout.addWidget(self.scheduling_schedule_table)
         review_form = QFormLayout()
-        self.scheduling_reviewer = QLineEdit(schedule_group)
+        self.scheduling_reviewer = QComboBox(schedule_group)
+        self.scheduling_reviewer.setEditable(True)
+        self.scheduling_reviewer.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.scheduling_reviewer.setToolTip(
+            "Confirm the reviewer. The task approver is a suggestion only."
+        )
         self.scheduling_reviewer.setObjectName("scheduling_reviewer")
         self.scheduling_review_notes = QTextEdit(schedule_group)
         self.scheduling_review_notes.setObjectName("scheduling_review_notes")
         self.scheduling_review_notes.setMinimumHeight(70)
         self.scheduling_review_notes.setMaximumHeight(90)
-        review_form.addRow("Reviewer", self.scheduling_reviewer)
+        review_form.addRow("Confirm reviewer", self.scheduling_reviewer)
         review_form.addRow("Review notes", self.scheduling_review_notes)
         schedule_layout.addLayout(review_form)
         review_actions = QHBoxLayout()
@@ -214,6 +230,9 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         queue_actions.addWidget(self.scheduling_compile_queue_button)
         queue_actions.addWidget(self.scheduling_refresh_monitoring_button)
         queue_actions.addWidget(self.scheduling_recover_button)
+        self.scheduling_open_execution = QPushButton("Open in Production Execution")
+        self.scheduling_open_execution.setEnabled(False)
+        queue_actions.addWidget(self.scheduling_open_execution)
         queue_actions.addStretch(1)
         queue_layout.addLayout(queue_actions)
         self.scheduling_queue_table = _table(
@@ -235,9 +254,11 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         worker_form = QFormLayout()
         self.scheduling_worker_id = QLineEdit(worker_group)
         self.scheduling_worker_id.setObjectName("scheduling_worker_id")
-        self.scheduling_worker_resource_id = QLineEdit(worker_group)
+        self.add_worker = QPushButton("New worker")
+        worker_layout.addWidget(self.add_worker)
+        self.scheduling_worker_resource_id = QComboBox(worker_group)
         self.scheduling_worker_resource_id.setObjectName("scheduling_worker_resource_id")
-        self.scheduling_worker_capabilities = QLineEdit(worker_group)
+        self.scheduling_worker_capabilities = assist.Capabilities(worker_group)
         self.scheduling_worker_capabilities.setObjectName("scheduling_worker_capabilities")
         self.scheduling_worker_state = QComboBox(worker_group)
         self.scheduling_worker_state.setObjectName("scheduling_worker_state")
@@ -262,6 +283,10 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
             ("Worker", "Resource", "State", "Capabilities"),
         )
         worker_layout.addWidget(self.scheduling_worker_table)
+        advanced = QCheckBox("Show session workers for worker-based execution", content)
+        layout.addWidget(advanced)
+        worker_group.hide()
+        advanced.toggled.connect(worker_group.setVisible)
         layout.addWidget(worker_group)
         layout.addStretch(1)
 
@@ -277,6 +302,13 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
             self._refresh_production_scheduling
         )
         self.scheduling_recover_button.clicked.connect(self._scheduling_recover)
+        assist.install(self, tab)
+        self.scheduling_queue_table.currentCellChanged.connect(
+            lambda: self.scheduling_open_execution.setEnabled(
+                getattr(self, "queue_current", False)
+                and self.scheduling_queue_table.currentRow() >= 0
+            )
+        )
 
     def _scheduling_production_id(self: Any) -> str:
         editor = getattr(self, "production_task_production_id", None)
@@ -294,11 +326,12 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
 
     def _scheduling_register_resource(self: Any) -> None:
         try:
+            self.resource_draft = False
             self.production_scheduling.register_resource(
                 ProductionResource(
                     resource_id=self.scheduling_resource_id.text(),
                     capabilities=self._scheduling_capabilities(
-                        self.scheduling_resource_capabilities.text()
+                        self.scheduling_resource_capabilities.selected()
                     ),
                     state=ProductionResourceState(
                         str(self.scheduling_resource_state.currentData())
@@ -309,15 +342,31 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
             _warning(self, "Production Scheduling", exc)
             return
         self._refresh_production_scheduling()
+        if not self.production_scheduling.workers():
+            assist.resource_changed(self)
 
     def _scheduling_register_worker(self: Any) -> None:
         try:
+            resource = next(
+                (
+                    r
+                    for r in self.production_scheduling.resources()
+                    if r.resource_id == self.scheduling_worker_resource_id.currentText()
+                ),
+                None,
+            )
+            if (
+                resource is None
+                or not self._scheduling_capabilities(self.scheduling_worker_capabilities.selected())
+                <= resource.capabilities
+            ):
+                raise ValueError("Select a registered resource and a subset of its capabilities.")
             self.production_scheduling.register_worker(
                 ProductionWorker(
                     worker_id=self.scheduling_worker_id.text(),
-                    resource_id=self.scheduling_worker_resource_id.text(),
+                    resource_id=self.scheduling_worker_resource_id.currentText(),
                     capabilities=self._scheduling_capabilities(
-                        self.scheduling_worker_capabilities.text()
+                        self.scheduling_worker_capabilities.selected()
                     ),
                     state=ProductionWorkerState(str(self.scheduling_worker_state.currentData())),
                 )
@@ -341,6 +390,7 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
 
     def _scheduling_create_revision(self: Any) -> None:
         try:
+            self.production_scheduling.refresh_readiness(self._scheduling_production_id())
             snapshot = self.production_scheduling.create_schedule_revision(
                 self._scheduling_production_id()
             )
@@ -354,12 +404,22 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
 
     def _scheduling_review(self: Any, decision: ProductionScheduleReviewDecision) -> None:
         try:
+            current = self.production_scheduling.latest_schedule(self._scheduling_production_id())
+            if current is None or assist.review_key(self, current) != self.review_key:
+                self._refresh_production_scheduling()
+                raise ValueError("Schedule changed. Review the current revision.")
+            if (
+                decision is ProductionScheduleReviewDecision.REJECTED
+                and self.scheduling_review_notes.toPlainText().strip() == self.review_draft.strip()
+            ):
+                raise ValueError("Add the reason for rejection to the draft notes.")
             self.production_scheduling.review_current(
                 self._scheduling_production_id(),
                 decision=decision,
-                reviewed_by=self.scheduling_reviewer.text(),
+                reviewed_by=self.scheduling_reviewer.currentText(),
                 notes=self.scheduling_review_notes.toPlainText(),
             )
+            self.session_reviewer = self.scheduling_reviewer.currentText().strip()
         except (ValueError, RuntimeError) as exc:
             _warning(self, "Production Scheduling Review", exc)
             return
@@ -398,6 +458,7 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
             return
         with measure_shot_switch("scheduling.resources"):
             _render_resources(self)
+            assist.sync_resources(self)
         with measure_shot_switch("scheduling.workers"):
             _render_workers(self)
         with measure_shot_switch("scheduling.schedule"):
@@ -408,11 +469,16 @@ def install_production_scheduling_workspace(workspace_class: type[Any]) -> None:
         enabled = bool(production_id and self.projects.is_project_open)
         self.scheduling_refresh_readiness_button.setEnabled(enabled)
         self.scheduling_create_revision_button.setEnabled(enabled)
+        if (
+            self.compiler_tabs.currentWidget() is not None
+            and self.compiler_tabs.currentWidget().objectName() == "production_scheduling_tab"
+        ):
+            assist.suggestions(self)
 
     def scheduling_compile_tasks(self: Any) -> None:
-        original_compile_tasks(self)
-        shot_id = str(self._selected_shot_id or "").strip().upper()
-        tasks = self._compiled_production_tasks.get(shot_id, ())
+        # Persist exactly the successful compilation, never previously rendered
+        # persisted history when compilation was blocked or failed.
+        tasks = original_compile_tasks(self)
         if tasks:
             try:
                 self.production_scheduling.register_compiled_tasks(tasks)
@@ -494,9 +560,7 @@ def _render_resources(workspace: Any) -> None:
         )
         if selected is not None:
             workspace.scheduling_resource_id.setText(selected.resource_id)
-            workspace.scheduling_resource_capabilities.setText(
-                ", ".join(sorted(item.value for item in selected.capabilities))
-            )
+            workspace.scheduling_resource_capabilities.choose(selected.capabilities)
             _set_combo_value(workspace.scheduling_resource_state, selected.state.value)
 
 
@@ -523,10 +587,16 @@ def _render_workers(workspace: Any) -> None:
         )
         if selected is not None:
             workspace.scheduling_worker_id.setText(selected.worker_id)
-            workspace.scheduling_worker_resource_id.setText(selected.resource_id)
-            workspace.scheduling_worker_capabilities.setText(
-                ", ".join(sorted(item.value for item in selected.capabilities))
+            workspace.scheduling_worker_resource_id.setCurrentText(selected.resource_id)
+            allowed: frozenset[ProductionCapability] = next(
+                (
+                    r.capabilities
+                    for r in workspace.production_scheduling.resources()
+                    if r.resource_id == selected.resource_id
+                ),
+                frozenset(),
             )
+            workspace.scheduling_worker_capabilities.choose(selected.capabilities, allowed)
             _set_combo_value(workspace.scheduling_worker_state, selected.state.value)
 
 
@@ -569,13 +639,19 @@ def _render_schedule(workspace: Any) -> None:
     workspace.scheduling_compile_queue_button.setEnabled(
         view.state is ProductionScheduleReviewState.APPROVED
     )
+    if view.review is None and view.can_review:
+        assist.draft_review(workspace, snapshot)
     if view.review is not None:
-        workspace.scheduling_reviewer.setText(view.review.reviewed_by)
+        workspace.review_key = None
+        workspace.scheduling_reviewer.setEditText(view.review.reviewed_by)
         workspace.scheduling_review_notes.setPlainText(view.review.notes)
 
 
 def _no_schedule(workspace: Any, text: str) -> None:
     workspace.scheduling_schedule_table.setRowCount(0)
+    workspace.review_key = None
+    workspace.scheduling_reviewer.clear()
+    workspace.scheduling_review_notes.clear()
     workspace.scheduling_review_status.setText(text)
     workspace.scheduling_approve_button.setEnabled(False)
     workspace.scheduling_reject_button.setEnabled(False)
@@ -598,7 +674,16 @@ def _render_queue(workspace: Any) -> None:
         workspace.scheduling_recover_button.setEnabled(False)
         return
 
+    current = workspace.production_scheduling.latest_schedule(production_id)
+    workspace.queue_current = bool(
+        current
+        and current.schedule_id == queue.schedule_id
+        and current.revision == queue.schedule_revision
+        and current.fingerprint == queue.schedule_fingerprint
+    )
     workspace.scheduling_queue_table.setRowCount(len(queue.entries))
+    if len(queue.entries) == 1:
+        workspace.scheduling_queue_table.selectRow(0)
     for row, entry in enumerate(queue.entries):
         _set_row(
             workspace.scheduling_queue_table,
@@ -630,6 +715,13 @@ def _render_queue(workspace: Any) -> None:
             lines.append("- No scheduling runtime diagnostics.")
         workspace.scheduling_monitoring_summary.setPlainText("\n".join(lines))
     workspace.scheduling_recover_button.setEnabled(True)
+    workspace.scheduling_open_execution.setEnabled(
+        workspace.queue_current and workspace.scheduling_queue_table.currentRow() >= 0
+    )
+    if not workspace.queue_current:
+        workspace.scheduling_monitoring_summary.append(
+            "Historical queue. Review and compile the current revision before execution."
+        )
 
 
 def _set_row(table: QTableWidget, row: int, values: tuple[str, ...]) -> None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -258,3 +259,55 @@ def test_direct_character_review_can_be_authored_without_story_specific_code(
     assert reference["asset_id"] == "CAP-CHR-003"
     assert reference["role"] == "primary_identity"
     assert reference["reference_class"] == "canonical_master"
+
+
+def test_compiled_production_view_is_offered_with_distinct_reference_id(tmp_path: Path) -> None:
+    master = "assets/master.png"
+    view = "assets/primary_three_quarter.png"
+    for relative in (master, view):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(relative.encode("utf-8"))
+
+    package = replace(
+        _package(),
+        assets=(
+            {
+                "production": {
+                    "asset_id": "CAP-PRP-001",
+                    "category": "prop",
+                    "role": "Prop/Technology",
+                    "canonical_reference": master,
+                    "canonical_references": [
+                        {"file_path": master, "role": "primary"},
+                        {"file_path": view, "role": "production_view"},
+                    ],
+                }
+            },
+        ),
+        references=({"asset_id": "CAP-PRP-001", "canonical_reference": master},),
+    )
+    service = GovernedReferenceSuitabilityAuthoringService(_Projects(tmp_path))  # type: ignore[arg-type]
+    primary, derived = service.candidates_for_package(package)
+
+    assert Path(primary.source_path) == tmp_path / master
+    assert Path(derived.source_path) == tmp_path / view
+    assert primary.asset_id == derived.asset_id == "CAP-PRP-001"
+    assert primary.suggested_reference_class is ReferenceClass.CANONICAL_MASTER
+    assert derived.suggested_reference_class is ReferenceClass.PROVIDER_READY_DERIVATIVE
+    assert not primary.supplementary
+    assert derived.supplementary
+    assert derived.file_checksum == hashlib.sha256(view.encode("utf-8")).hexdigest()
+
+    ids = [
+        service.make_reference_id(
+            asset_id=candidate.asset_id,
+            source_path=candidate.source_path,
+            role=candidate.suggested_role,
+            supplementary=candidate.supplementary,
+        )
+        for candidate in (primary, derived)
+    ]
+    assert ids[0] == "LIVE-PROP_REFERENCE-CAP-PRP-001"
+    assert ids[1].startswith(ids[0] + "-")
+    assert ids[0] != ids[1]

@@ -8,12 +8,14 @@ import pytest
 
 from vscs.application.production_execution import CompiledProductionPackage
 from vscs.application.production_tasks import ProductionTask
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.infrastructure.production_execution import (
     MiniMaxH3AutomatedExecutionError,
     MiniMaxH3AutomatedExecutionService,
     default_provider_policy_profile_registry,
 )
 from vscs.infrastructure.production_execution import minimax_h3_automated_execution as h3
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 
 
 @pytest.fixture(autouse=True)
@@ -121,7 +123,7 @@ def _task() -> ProductionTask:
             authority_type=ProductionAuthorityType.UNIVERSAL_PRODUCTION_DESCRIPTION,
             authority_id="SHT-002",
             revision=1,
-            fingerprint="authority",
+            fingerprint=upd_authority_fingerprint({"production": {"reference_plan": "current"}}),
             approved=True,
             approved_by="Neill",
         ),
@@ -139,6 +141,8 @@ def _compiled() -> CompiledProductionPackage:
             task_id="PT-VIDEO-001",
             shot_id="SHT-002",
             package_fingerprint="package-fingerprint",
+            width=1280,
+            height=720,
             reference_plan={
                 "status": "passed",
                 "references": [
@@ -157,8 +161,12 @@ def _compiled() -> CompiledProductionPackage:
 def _execution(sequence: int):
     return SimpleNamespace(
         job_id=f"H3SPAN-{sequence:03d}",
+        resolution=H3ResolutionPlan(1280, 720),
+        governed_frame_count=360 if sequence == 1 else 51,
+        provider_frame_count=362 if sequence == 1 else 56,
         prompt_fingerprint=f"prompt-{sequence}",
         reference_slot_fingerprint=f"refs-{sequence}",
+        guide_image_sha256="test-governed-guide-sha",
         prompt_validation_fingerprint=f"validation-{sequence}",
         provider_id="minimax-h3-ref2va",
         reference_slots=(SimpleNamespace(reference_id="REF-1"),),
@@ -216,7 +224,16 @@ def _service(
         plan_compiler=plans,
         workflow_compiler=workflows,
         orchestrator=orchestrator,
-        authority_packages=SimpleNamespace(),
+        authority_packages=SimpleNamespace(
+            current_package=lambda shot: SimpleNamespace(
+                shot_id=shot,
+                validation={
+                    "universal_description_complete": True,
+                    "cross_authority_consistent": True,
+                },
+                universal_description={"production": {"reference_plan": "current"}},
+            ),
+        ),
     )
     return service, packages, plans, workflows, orchestrator, result
 
@@ -231,6 +248,9 @@ def test_h3_automated_preflight_wires_all_governed_spans_to_provider_payloads(
     assert result.task_id == "PT-VIDEO-001"
     assert result.shot_id == "SHT-002"
     assert result.span_count == 2
+    assert result.resolution == H3ResolutionPlan(1280, 720)
+    assert result.governed_frame_counts == (360, 51)
+    assert result.native_frame_counts == (362, 56)
     assert result.span_job_ids == ("H3SPAN-001", "H3SPAN-002")
     assert result.prompt_fingerprints == ("prompt-1", "prompt-2")
     assert result.reference_slot_fingerprints == ("refs-1", "refs-2")
@@ -295,3 +315,17 @@ def test_h3_automated_execution_requires_known_task(tmp_path: Path) -> None:
         match="cannot find ProductionTask",
     ):
         service.preflight("PT-UNKNOWN")
+
+
+def test_h3_obsolete_task_blocks_before_historical_package_compilation(tmp_path: Path) -> None:
+    service, packages, plans, workflows, orchestrator, _ = _service(tmp_path)
+    service.authority_packages = SimpleNamespace(
+        current_package=lambda shot: SimpleNamespace(
+            shot_id=shot,
+            validation={"universal_description_complete": True, "cross_authority_consistent": True},
+            universal_description={"production": {"reference_plan": "new-opening"}},
+        ),
+    )
+    with pytest.raises(MiniMaxH3AutomatedExecutionError, match="Obsolete UPD authority"):
+        service.preflight("PT-VIDEO-001")
+    assert packages.calls == plans.calls == workflows.calls == orchestrator.calls == 0

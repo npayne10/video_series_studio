@@ -43,22 +43,51 @@ def _digest(*items: object) -> str:
 
 def assert_unique_planning_ownership(project_root: Path) -> None:
     """Fail closed when repeated plan IDs could link different Stories together."""
-    for name, key, identity in (
-        ("episode_plans.json", "episodes", "episode_id"),
-        ("scene_plans.json", "scenes", "scene_id"),
-        ("shot_plans.json", "shots", "shot_id"),
+    for name, key, identity, planner in (
+        ("episode_plans.json", "episodes", "episode_id", "Story → Episode Planner"),
+        ("scene_plans.json", "scenes", "scene_id", "Scene Planner"),
+        ("shot_plans.json", "shots", "shot_id", "Shot Planner"),
     ):
         path = project_root / "planning" / name
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-            records = payload[key]
-            if not isinstance(records, list):
-                raise ValueError("Invalid planning records")
-            ids = [str(item[identity]) for item in records]
-        except (OSError, KeyError, TypeError, ValueError) as exc:
-            raise ShotTextAuthorityError(f"Invalid governed source: {name}") from exc
-        if len(ids) != len(set(ids)):
-            raise ShotTextAuthorityError(f"Ambiguous planning ownership: {name}")
+        except FileNotFoundError as exc:
+            raise ShotTextAuthorityError(
+                f"Missing planning file: {path}. Check the active project and open {planner} "
+                "to verify the saved plan. Story proposals alone do not create Shot bindings."
+            ) from exc
+        except OSError as exc:
+            raise ShotTextAuthorityError(
+                f"Cannot read planning file: {path} ({exc.strerror or type(exc).__name__}). "
+                "Check the active project and file access."
+            ) from exc
+        except UnicodeDecodeError as exc:
+            raise ShotTextAuthorityError(
+                f"Invalid UTF-8 in {path} at byte {exc.start}. Preserve the original file."
+            ) from exc
+        except json.JSONDecodeError as exc:
+            raise ShotTextAuthorityError(
+                f"Invalid JSON in {path} at line {exc.lineno}, column {exc.colno}: "
+                f"{exc.msg}. Preserve the original file."
+            ) from exc
+        except ValueError as exc:
+            raise ShotTextAuthorityError(f"Invalid JSON value in {path}") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get(key), list):
+            raise ShotTextAuthorityError(
+                f"Invalid planning file: {path}. Expected a list under '{key}'."
+            )
+        ids: set[str] = set()
+        for row, item in enumerate(payload[key], start=1):
+            value = item.get(identity) if isinstance(item, dict) else None
+            if not isinstance(value, str) or not value.strip():
+                raise ShotTextAuthorityError(
+                    f"Invalid {identity} in {path}, {key} record {row}. Preserve the original file."
+                )
+            if value in ids:
+                raise ShotTextAuthorityError(
+                    f"Ambiguous planning ownership: {name}. Duplicate {identity} at record {row}."
+                )
+            ids.add(value)
 
 
 def prepare_cap_context(

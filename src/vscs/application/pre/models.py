@@ -47,12 +47,20 @@ class ProductionReadinessReport(BaseModel):
     recommendations: tuple[str, ...] = ()
     technical_report_path: Path
     semantic_report_path: Path
-    engine_version: str = "1.0"
+    engine_version: str = "1.1"
+    locked_master: bool = False
+    contextual_warnings: tuple[str, ...] = ()
+    unverified_features: tuple[str, ...] = ()
+    provider_advisories: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         return {
             "engine": "Production Readiness Evaluation",
             "engine_version": self.engine_version,
+            "locked_master": self.locked_master,
+            "contextual_warnings": list(self.contextual_warnings),
+            "unverified_features": list(self.unverified_features),
+            "provider_advisories": list(self.provider_advisories),
             "image_path": str(self.image_path),
             "asset_id": self.asset_id,
             "reference_id": self.reference_id,

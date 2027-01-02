@@ -150,11 +150,18 @@ class _H3Execution:
     def preflight(self, task_id: str):
         assert task_id == "PT-PROVIDER-SELECTION-001"
         return SimpleNamespace(
+            span_count=2,
             plan_id="H3SPANPLAN-PROVIDER-SELECTION",
             plan_fingerprint="a" * 64,
         )
 
-    def execute(self, task_id: str):
+    def hardware_readiness(self):
+        return "verified"
+
+    def execute(self, task_id: str, **kwargs):
+        assert kwargs["operator_authorized"] is True
+        assert kwargs["expected_hardware"] == "verified"
+        assert kwargs["expected_preflight_fingerprint"] == "a" * 64
         self.calls.append((task_id, "execute"))
         return SimpleNamespace(final_path="assembled.mp4")
 
@@ -215,6 +222,13 @@ def test_normal_backend_routes_selected_h3_profile_without_acceptance_harness(
     )
     task = _task()
     backend.tasks.save(task)
+    for setting in ("ENDPOINT", "INPUT_DIR", "OUTPUT_DIR"):
+        monkeypatch.delenv("VSCS_H3_COMFYUI_" + setting, raising=False)
+    projects = SimpleNamespace(project_directory=backend.project_directory)
+    backend.authority_packages = SimpleNamespace(
+        projects=projects, planning=SimpleNamespace(projects=projects)
+    )
+    backend.candidates = lambda: (task,)
     backend.package_compilation = _PackageCompilation(package_path)  # type: ignore[assignment]
     backend.provider_policy_selections.select(
         task.task_id,
@@ -237,13 +251,16 @@ def test_normal_backend_routes_selected_h3_profile_without_acceptance_harness(
 
     status = backend.run_automated_timed_span_orchestration_for_profile(
         task.task_id,
+        authorized_readiness=backend.provider_execution_readiness_for_profile(
+            task.task_id, profile="production"
+        ),
         profile="production",
     )
 
     assert status.marker == "h3-normal-flow"
     assert status.direct_approved_keyframes is True
     assert _H3Execution.calls == [(task.task_id, "execute")]
-    assert _Acceptance.calls == [True, True]
+    assert _Acceptance.calls == [True, True, True]
 
 
 def test_h3_selected_status_uses_direct_approved_keyframe_authority(
@@ -264,6 +281,13 @@ def test_h3_selected_status_uses_direct_approved_keyframe_authority(
     )
     task = _task()
     backend.tasks.save(task)
+    for setting in ("ENDPOINT", "INPUT_DIR", "OUTPUT_DIR"):
+        monkeypatch.delenv("VSCS_H3_COMFYUI_" + setting, raising=False)
+    projects = SimpleNamespace(project_directory=backend.project_directory)
+    backend.authority_packages = SimpleNamespace(
+        projects=projects, planning=SimpleNamespace(projects=projects)
+    )
+    backend.candidates = lambda: (task,)
     backend.package_compilation = _PackageCompilation(package_path)  # type: ignore[assignment]
     backend.provider_policy_selections.select(
         task.task_id,

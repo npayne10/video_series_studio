@@ -1,6 +1,6 @@
 # Phase 20.19.2 — Runtime UI & Capability Inventory
 
-**Status:** Instrumentation implemented; local runtime verification and full audit sign-off pending.
+**Status:** Original Phase 20.19.2 instrumentation implemented; CU-01 owner approved 2026-12-22. Schema 1.1 enhancement and source-to-runtime comparison are described in the [CU audit and preservation map](VSCS_CU01_CU03_Application_Audit_and_Preservation_Map.md); exact-head CI and Windows runtime acceptance pending. Original historical scope and preservation safeguards below remain relevant.
 
 ## Scope and authority
 
@@ -31,6 +31,8 @@ python -m vscs.presentation.runtime_ui_inventory --output "D:\VSCS\UI_AUDIT\runt
 ```
 
 Create the parent folder beforehand. The output file is write-once and should not already exist. For additional runs use a new filename.
+
+**CU-01 enhancement (schema 1.1):** actual visible hierarchy with action keys and section indices, recursive nested menus, instantiated workspace tab pages and named/labelled button state. The collector refuses open projects; output must be new and outside all project directories (detected .vscs roots are rejected). It does not inspect edit values or instantiate/open any project-specific dialog. Old flat/navigation fields remain for compatibility. Complete actual conditional dialog and optional plugin verification without provider or mutation actions as described in the [CU protocol](VSCS_CU01_CU03_Application_Audit_and_Preservation_Map.md#2-cu-01--source-inventory-and-runtime-instrumentation). Do not run the older disposable H3 walk solely to generate audit evidence; utilize ordinary AP3 observations, preserving all historical projects and hold markers.
 
 ## Classification protocol
 

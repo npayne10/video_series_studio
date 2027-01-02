@@ -10,6 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from vscs.application.cinematic_continuity import reconcile
 from vscs.application.production_package import (
     ProductionPackage,
     ProductionPackageService,
@@ -115,17 +116,31 @@ class ContinuityCompilerService:
                 referenced_previous_shot_id=resolved_previous_id,
             ),
             previous_shot_id=resolved_previous_id,
-            continuity=self._build_continuity(
-                package,
-                previous,
-                referenced_previous_shot_id=resolved_previous_id,
-            ),
+            continuity=self._resolve_review(package, previous),
             asset_state_governance_version=self.ASSET_STATE_GOVERNANCE_VERSION,
         )
         self._write((*self.list_drafts(), draft))
         return draft
 
-    def rebase_to_current_package(self, shot_id: str) -> ContinuityCompilationDraft:
+    def _resolve_review(
+        self, package: ProductionPackage, previous: ProductionPackage | None, choice: str = "auto"
+    ) -> dict[str, Any]:
+        declared = self._referenced_previous_shot_id(package)
+        base = self._build_continuity(
+            package,
+            previous,
+            referenced_previous_shot_id=previous.shot_id if previous else declared,
+        )
+        try:
+            return reconcile(
+                base, package, previous, self.draft_file.parent.parent, choice, declared
+            )
+        except (ValueError, OSError) as exc:
+            raise ContinuityCompilerError(f"Unable to assess opening continuity. {exc}") from exc
+
+    def rebase_to_current_package(
+        self, shot_id: str, *, choice: str = "auto", notes: str | None = None
+    ) -> ContinuityCompilationDraft:
         current = self._require_draft(shot_id)
         if current.status is ContinuityCompilationStatus.READY:
             raise ContinuityCompilerError(
@@ -140,18 +155,14 @@ class ContinuityCompilerService:
             previous,
             referenced_previous_shot_id=resolved_previous_id,
         )
-        if fingerprint == current.dependency_fingerprint:
-            return current
+        review = self._resolve_review(package, previous, choice)
         updated = replace(
             current,
             source_package_id=package.package_id,
             dependency_fingerprint=fingerprint,
             previous_shot_id=resolved_previous_id,
-            continuity=self._build_continuity(
-                package,
-                previous,
-                referenced_previous_shot_id=resolved_previous_id,
-            ),
+            continuity=review,
+            production_notes=current.production_notes if notes is None else notes.strip(),
             asset_state_governance_version=self.ASSET_STATE_GOVERNANCE_VERSION,
         )
         self._replace(updated)
@@ -206,6 +217,15 @@ class ContinuityCompilerService:
                 previous,
                 referenced_previous_shot_id=resolved_previous_id,
             )
+        shown = draft.continuity_value()
+        if "boundary_choice" in shown or (
+            draft.status is ContinuityCompilationStatus.DRAFT and resolved_previous_id
+        ):
+            relevant = self._resolve_review(
+                package, previous, str(shown.get("boundary_choice", "auto"))
+            )
+            if ("boundary_choice" in relevant or "boundary_choice" in shown) and shown != relevant:
+                return False
         return draft.dependency_fingerprint == self._dependency_fingerprint(
             package,
             previous,
@@ -405,7 +425,14 @@ class ContinuityCompilerService:
                     "carry_forward_required_asset_ids", []
                 ),
                 "missing_carried_asset_ids": governed.get("missing_carried_asset_ids", []),
-                "screen_direction": governed.get("current_screen_direction", ""),
+                **(
+                    {"boundary_evidence": governed["boundary_evidence"]}
+                    if "boundary_evidence" in governed
+                    else {}
+                ),
+                "screen_direction": governed.get(
+                    "resolved_screen_direction", governed.get("current_screen_direction", "")
+                ),
                 "previous_screen_direction": governed.get("previous_screen_direction", ""),
                 "lighting_continuity": governed.get("current_lighting_continuity", ""),
                 "previous_lighting_continuity": governed.get("previous_lighting_continuity", ""),
@@ -431,6 +458,30 @@ class ContinuityCompilerService:
                 "Continuity authority has unresolved blocking asset-state conflict(s): "
                 + " | ".join(str(item) for item in blocking)
             )
+
+    def reveal_predecessor(
+        self, package: ProductionPackage
+    ) -> tuple[ProductionPackage | None, set[str]]:
+        """Use the same current predecessor and boundary removals as continuity compilation."""
+        source = str(
+            package.continuity.get("source_shot_id")
+            or package.continuity.get("previous_shot_id")
+            or self._referenced_previous_shot_id(package)
+        )
+        previous = self._previous_package(package.shot_id, referenced_shot_id=source)
+        if source and (
+            previous is None
+            or previous.shot_id.upper() != source.upper()
+            or previous.shot_id == package.shot_id
+        ):
+            raise ContinuityCompilerError("The declared previous Shot is unavailable or invalid.")
+        if previous is None or (
+            not source and previous.shot_id.split("-SCN-")[0] != package.shot_id.split("-SCN-")[0]
+        ):
+            return None, set()
+        return previous, set(self._final_active_asset_ids(previous)).difference(
+            self._boundary_exit_asset_ids(previous)
+        )
 
     def _previous_package(
         self,

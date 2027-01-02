@@ -35,7 +35,7 @@ def test_ciee_evaluates_valid_image_and_returns_manual_ship_checks(tmp_path: Pat
         EvaluationDecision.REVIEW,
     }
     assert any("maritime vessel" in check for check in report.manual_checks)
-    assert report.as_dict()["engine_version"] == "1.0"
+    assert report.as_dict()["engine_version"] == "1.1"
 
 
 def test_ciee_marks_nearly_black_image_for_regeneration(tmp_path: Path) -> None:

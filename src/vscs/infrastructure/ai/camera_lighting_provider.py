@@ -23,6 +23,7 @@ from vscs.application.story import (
     ScreenDirection,
     ShotSize,
 )
+from vscs.domain.camera_height import CameraHeightFrame
 from vscs.infrastructure.ai.provider import AIProviderError
 
 
@@ -35,7 +36,8 @@ class _CameraResponse(BaseModel):
     movement: Literal["static", "pan", "tilt", "track", "push_in", "pull_back", "crane", "orbit"]
     lens_family: Literal["ultra_wide", "wide", "normal", "portrait", "telephoto", "macro"]
     focal_length_mm: int = Field(ge=8, le=1200)
-    camera_height_m: float = Field(ge=0.0, le=100.0)
+    camera_height_m: float = Field(ge=0.0, le=100.0, strict=True)
+    camera_height_frame: CameraHeightFrame
     screen_direction: Literal["preserve_previous", "left_to_right", "right_to_left", "neutral"]
     composition: str = Field(min_length=1)
     focus_strategy: str = Field(min_length=1)
@@ -52,7 +54,7 @@ class _LightingResponse(BaseModel):
     ]
     key_direction: Literal["motivated", "front_side", "side", "back", "top"]
     key_quality: Literal["soft", "medium", "hard"]
-    color_temperature_k: int = Field(ge=1000, le=20000)
+    color_temperature_k: int = Field(ge=1500, le=20000)
     fill_level_percent: int = Field(ge=0, le=100)
     exposure_intent: Literal[
         "balanced", "protect_highlights", "preserve_shadow_detail", "silhouette_biased"
@@ -110,7 +112,10 @@ class OpenAICameraLightingProposalProvider:
             "phrasing in composition, focus_strategy, movement_notes, continuity_notes and the "
             "lighting strategy fields, never in an enum field. Camera may decide framing, angle, "
             "physically plausible movement, lens family, focal length, camera height, screen "
-            "direction, composition and focus. Lighting may decide motivated lighting intent, key "
+            "direction, composition and focus. Use ground (0.05 to 100 m above floor or terrain) "
+            "for physical heights. Use ship_relative or environment_relative (0 to 100 m) only "
+            "with a supported ship centre or environment datum. Identify that datum in continuity_notes. "
+            "Zero means level with that datum. Lighting may decide motivated lighting intent, key "
             "direction/quality, color temperature, fill, exposure priority, and source/shadow/"
             "readability/separation strategies. Do not invent plot facts, canonical asset identities, "
             "environmental physics or unsupported continuity. Do not select camera_profile_asset_id "
@@ -147,6 +152,7 @@ class OpenAICameraLightingProposalProvider:
                 lens_family=LensFamily(parsed.camera.lens_family),
                 focal_length_mm=parsed.camera.focal_length_mm,
                 camera_height_m=parsed.camera.camera_height_m,
+                camera_height_frame=parsed.camera.camera_height_frame,
                 screen_direction=ScreenDirection(parsed.camera.screen_direction),
                 composition=parsed.camera.composition,
                 focus_strategy=parsed.camera.focus_strategy,

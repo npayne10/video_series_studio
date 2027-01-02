@@ -34,6 +34,7 @@ from vscs.application.story import (
     ShotPlan,
     ShotSize,
 )
+from vscs.domain.camera_height import CameraHeightFrame, checked_height
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,7 @@ class CameraEditorValues:
     lens_family: LensFamily
     focal_length_mm: int
     camera_height_m: float
+    camera_height_frame: CameraHeightFrame
     screen_direction: ScreenDirection
     composition: str
     focus_strategy: str
@@ -98,8 +100,17 @@ class CameraPlanEditorDialog(QDialog):
         self.focal_spin.setRange(8, 1200)
         self.focal_spin.setSuffix(" mm (full-frame eq.)")
         self.height_spin = QDoubleSpinBox(body)
-        self.height_spin.setRange(0.05, 100.0)
-        self.height_spin.setDecimals(2)
+        self.frame_combo = QComboBox(body)
+        for frame in CameraHeightFrame:
+            self.frame_combo.addItem(frame.label, frame.value)
+        self.height_hint = QLabel(body)
+        self.height_hint.setWordWrap(True)
+        self.height_spin.setDecimals(3)
+        # Keep zero intact while changing frames. Validate the pair before saving.
+        self.height_spin.setRange(0.0, 100.0)
+        self.frame_combo.currentIndexChanged.connect(self._height_hint)
+        self.height_spin.valueChanged.connect(self._height_hint)
+        self._height_hint()
         self.height_spin.setSuffix(" m")
         self.composition_edit = QPlainTextEdit(body)
         self.focus_edit = QPlainTextEdit(body)
@@ -112,7 +123,9 @@ class CameraPlanEditorDialog(QDialog):
         form.addRow("Movement", self.movement_combo)
         form.addRow("Lens family", self.lens_combo)
         form.addRow("Focal length", self.focal_spin)
-        form.addRow("Physical camera height", self.height_spin)
+        form.addRow("Height reference", self.frame_combo)
+        form.addRow("Camera height", self.height_spin)
+        form.addRow("", self.height_hint)
         form.addRow("Screen direction", self.direction_combo)
         form.addRow("Composition *", self.composition_edit)
         form.addRow("Focus strategy *", self.focus_edit)
@@ -159,6 +172,7 @@ class CameraPlanEditorDialog(QDialog):
         self._set_combo(self.lens_combo, plan.lens_family.value)
         self._set_combo(self.direction_combo, plan.screen_direction.value)
         self.focal_spin.setValue(plan.focal_length_mm)
+        self._set_combo(self.frame_combo, plan.camera_height_frame.value)
         self.height_spin.setValue(plan.camera_height_m)
         self.composition_edit.setPlainText(plan.composition)
         self.focus_edit.setPlainText(plan.focus_strategy)
@@ -166,7 +180,27 @@ class CameraPlanEditorDialog(QDialog):
         self.continuity_edit.setPlainText(plan.continuity_notes)
         self.constraints_edit.setPlainText("\n".join(plan.camera_constraints))
 
+    def _height_hint(self) -> None:
+        frame = CameraHeightFrame(self.frame_combo.currentData())
+        try:
+            checked_height(self.height_spin.value(), frame)
+        except ValueError as exc:
+            self.height_hint.setText(str(exc))
+            return
+        self.height_hint.setText(
+            "Height above ground or floor (0.05 to 100 m)."
+            if frame is CameraHeightFrame.GROUND
+            else f"0 m is level with the {frame.label.lower()}. Identify the reference in the continuity notes."
+        )
+
     def _accept_if_valid(self) -> None:
+        try:
+            checked_height(
+                self.height_spin.value(), CameraHeightFrame(self.frame_combo.currentData())
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Camera Planner", str(exc))
+            return
         if not self.composition_edit.toPlainText().strip():
             QMessageBox.warning(self, "Camera Planner", "Composition is required.")
             return
@@ -183,6 +217,7 @@ class CameraPlanEditorDialog(QDialog):
             lens_family=LensFamily(str(self.lens_combo.currentData())),
             focal_length_mm=self.focal_spin.value(),
             camera_height_m=self.height_spin.value(),
+            camera_height_frame=CameraHeightFrame(self.frame_combo.currentData()),
             screen_direction=ScreenDirection(str(self.direction_combo.currentData())),
             composition=self.composition_edit.toPlainText().strip(),
             focus_strategy=self.focus_edit.toPlainText().strip(),
@@ -230,6 +265,11 @@ class GovernedCameraPlannerDialog(QDialog):
         )
         guidance.setWordWrap(True)
         root.addWidget(guidance)
+
+        from .plan_reconciliation import ProposalBar
+
+        self.proposal_bar = ProposalBar(self.service, self.shot_id, self.refresh, self)
+        root.addWidget(self.proposal_bar)
 
         toolbar = QHBoxLayout()
         self.suggest_button = QPushButton("Create Suggested Draft", self)
@@ -279,7 +319,7 @@ class GovernedCameraPlannerDialog(QDialog):
         plan = self.service.plan(self.shot_id)
         if plan is None:
             self.status_label.setText("No governed Camera Plan exists for this Shot.")
-            self.details.setText("Create a deterministic suggested Draft or a blank Draft.")
+            self.details.setText("Choose a source above to create a Camera Draft.")
         else:
             governance = plan.status.value.title()
             if plan.status is CameraPlanStatus.READY and not self.service.is_production_ready(plan):
@@ -293,7 +333,7 @@ class GovernedCameraPlannerDialog(QDialog):
                 f"Angle: {plan.angle.value.replace('_', ' ').title()}\n"
                 f"Movement: {plan.movement.value.replace('_', ' ').title()}\n"
                 f"Lens: {plan.lens_family.value.replace('_', ' ').title()} / {plan.focal_length_mm} mm\n"
-                f"Camera height: {plan.camera_height_m:.2f} m\n"
+                f"Camera height: {plan.camera_height_m:.3f} m · {plan.camera_height_frame.label}\n"
                 f"Screen direction: {plan.screen_direction.value.replace('_', ' ').title()}\n"
                 f"Camera profile: {plan.camera_profile_asset_id or 'Explicit plan only'}\n\n"
                 f"Composition: {plan.composition}\n\nFocus: {plan.focus_strategy}\n\n"
@@ -302,7 +342,9 @@ class GovernedCameraPlannerDialog(QDialog):
             )
         draft = plan is not None and plan.status is CameraPlanStatus.DRAFT
         ready = plan is not None and plan.status is CameraPlanStatus.READY
-        self.suggest_button.setEnabled(shot_ready and plan is None)
+        defaults = self.proposal_bar.refresh(shot_ready, plan)
+        self.suggest_button.setText("Create Default Draft")
+        self.suggest_button.setEnabled(shot_ready and plan is None and defaults)
         self.new_button.setEnabled(shot_ready and plan is None)
         self.edit_button.setEnabled(shot_ready and draft)
         self.ready_button.setEnabled(shot_ready and assets_ready and draft)
@@ -314,7 +356,7 @@ class GovernedCameraPlannerDialog(QDialog):
 
     def _create_suggested(self) -> None:
         try:
-            self.service.create_suggested(self.shot_id)
+            self.service.create_default(self.shot_id)
         except GovernedCameraPlanningError as exc:
             QMessageBox.warning(self, "Camera Planner", str(exc))
         self.refresh()
@@ -323,8 +365,7 @@ class GovernedCameraPlannerDialog(QDialog):
         shot = self._shot()
         if shot is None:
             return
-        suggested = self.service.suggested_plan(self.shot_id)
-        dialog = CameraPlanEditorDialog(self.service, shot, suggested=suggested, parent=self)
+        dialog = CameraPlanEditorDialog(self.service, shot, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()

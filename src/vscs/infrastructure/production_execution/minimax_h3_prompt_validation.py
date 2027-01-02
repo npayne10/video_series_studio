@@ -19,6 +19,8 @@ from vscs.application.production_execution.span_scoped_provider_inputs import (
     SpanReferenceSlot,
 )
 
+from .h3_motion_contract import MOTION_RULE, TRACK_RULE
+
 
 class MiniMaxH3PromptMetadataValidator:
     """Fail closed before an invalid H3 span can reach ComfyUI."""
@@ -72,6 +74,7 @@ class MiniMaxH3PromptMetadataValidator:
         guide_frame_idx: int,
         guide_semantics: str,
         temporal_asset_gate: bool,
+        expected_motion_contract: ProviderPromptPolicyResult | None = None,
     ) -> ProviderPromptValidationResult:
         self._require_source_identity(governance, policy)
         combined = " ".join((policy.positive_prompt, policy.negative_prompt, policy.motion_prompt))
@@ -86,13 +89,36 @@ class MiniMaxH3PromptMetadataValidator:
             temporal_asset_gate=temporal_asset_gate,
         )
         self._require_h3_frame_grid(governance, provider_frame_count)
-        self._require_consistent_camera(policy)
+        # The explicit motion contract originates from structured camera authority.
+        # Legacy generic camera regexes misread physical asset dimensions as focal
+        # lengths and phrases like "120 mm wide" as wide-shot instructions.
+        validated_rules: tuple[str, ...] = self.VALIDATED_RULES
+        motion_rules = tuple(
+            rule for rule in (MOTION_RULE, TRACK_RULE) if rule in policy.learned_rules
+        )
+        if expected_motion_contract is not None:
+            if policy != expected_motion_contract or len(motion_rules) != 1:
+                self._fail("H3-009", "governed motion conditioning differs from reviewed authority")
+            if TRACK_RULE in motion_rules:
+                self._require_consistent_camera(policy, affirmative_only=True)
+            validated_rules = (
+                *(
+                    rule
+                    for rule in validated_rules
+                    if TRACK_RULE in motion_rules or not rule.startswith("H3-007")
+                ),
+                motion_rules[0],
+            )
+        else:
+            if motion_rules:
+                self._fail("H3-009", "governed motion conditioning requires its source contract")
+            self._require_consistent_camera(policy)
         self._require_introduction_semantics(governance, reference_slots, policy)
 
         return ProviderPromptValidationResult(
             provider_id=self.PROVIDER_ID,
             span_id=governance.span_id,
-            validated_rules=self.VALIDATED_RULES,
+            validated_rules=validated_rules,
             source_policy_fingerprint=policy.fingerprint,
             source_governance_fingerprint=governance.fingerprint,
         )
@@ -235,8 +261,17 @@ class MiniMaxH3PromptMetadataValidator:
         if provider_frame_count % 17 != 5:
             self._fail("H3-006", "provider frame count does not satisfy H3 17k+5 authority")
 
-    def _require_consistent_camera(self, policy: ProviderPromptPolicyResult) -> None:
+    def _require_consistent_camera(
+        self, policy: ProviderPromptPolicyResult, *, affirmative_only: bool = False
+    ) -> None:
         text = " ".join((policy.positive_prompt, policy.motion_prompt))
+        if affirmative_only:
+            # A prohibition such as "No close-up characters" is not a second framing.
+            text = " ".join(
+                clause
+                for clause in re.split(r"[.!?;]\s+", text)
+                if not re.match(r"(?:no|never|avoid|do not)\b", clause, re.I)
+            )
         shot_sizes = {
             label
             for label, pattern in self._SHOT_SIZE_PATTERNS.items()

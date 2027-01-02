@@ -14,7 +14,7 @@ from vscs.domain.assets import AssetCategory
 from vscs.domain.caps import ProductionProjection
 
 from .asset_resolver import GovernedAssetResolutionService
-from .camera_planning import CameraPlan, GovernedCameraPlanningService
+from .camera_planning import CameraPlan, GovernedCameraPlanningService, camera_contract
 from .lighting_planning import GovernedLightingPlanningService, LightingPlan
 from .scene_planning import ScenePlan, ScenePlanningService
 from .shot_planning import GovernedShotPlanningService, ShotPlan
@@ -79,6 +79,55 @@ class WeatherState(StrEnum):
     DUST = "dust"
     FOG = "fog"
     OTHER = "other"
+
+
+SPACE_CONTEXTS = (EnvironmentContext.ORBITAL_SPACE, EnvironmentContext.DEEP_SPACE)
+PHYSICAL_LIMITS = {
+    "gravity_m_s2": (0.0, 100.0),
+    "pressure_kpa": (0.0, 10000.0),
+    "temperature_c": (-273.15, 5000.0),
+    "visibility_m": (0.0, 1_000_000_000.0),
+}
+
+
+def physical_number(key: str, value: object) -> float | None:
+    if value is None:
+        return None
+    low, high = PHYSICAL_LIMITS[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise ValueError(f"{key} must be between {low:g} and {high:g} or unknown")
+    return float(value)
+
+
+def resolve_environment_state(
+    context: EnvironmentContext,
+    atmosphere: AtmosphereState,
+    weather: WeatherState,
+    pressure: float | None,
+) -> tuple[AtmosphereState, WeatherState]:
+    """Infer only implied states. Never discard an explicit conflicting condition."""
+    required = (
+        AtmosphereState.VACUUM
+        if context in SPACE_CONTEXTS
+        else AtmosphereState.SUBMERGED
+        if context is EnvironmentContext.UNDERWATER
+        else None
+    )
+    if required:
+        if atmosphere not in (AtmosphereState.UNKNOWN, required):
+            raise ValueError(
+                f"{context.value} requires {required.value} atmosphere, found {atmosphere.value}"
+            )
+        atmosphere = required
+    if atmosphere is AtmosphereState.VACUUM and pressure not in (None, 0.0):
+        raise ValueError("Vacuum environment cannot have non-zero atmospheric pressure")
+    if atmosphere in (AtmosphereState.VACUUM, AtmosphereState.SUBMERGED):
+        if weather not in (WeatherState.NONE, WeatherState.CLEAR):
+            raise ValueError(
+                f"{atmosphere.value} cannot have atmospheric weather ({weather.value})"
+            )
+        weather = WeatherState.NONE
+    return atmosphere, weather
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +213,16 @@ class GovernedEnvironmentPlanningService:
         return next((plan for plan in self.list_plans() if plan.shot_id == normalized), None)
 
     def suggested_plan(self, shot_id: str) -> EnvironmentPlan:
+        from ..automation.plan_reconciliation import preview
+
+        try:
+            result = preview(self, shot_id).candidate
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedEnvironmentPlanningError(str(exc)) from exc
+        assert isinstance(result, EnvironmentPlan)
+        return result
+
+    def default_plan(self, shot_id: str) -> EnvironmentPlan:
         """Return deterministic conservative environment defaults without persisting them."""
         shot, scene, camera, lighting = self._require_ready_context(shot_id)
         setting_text = scene.setting_requirement.lower()
@@ -234,7 +293,6 @@ class GovernedEnvironmentPlanningService:
             time_context = TimeContext.NOT_APPLICABLE
             atmosphere = AtmosphereState.VACUUM
             weather = WeatherState.NONE
-            pressure = 0.0
             surface_state = "vacuum environment; no atmospheric surface condition applies"
             motion = (
                 "motion is governed by spacecraft/orbital dynamics; no atmospheric wind or drag"
@@ -247,7 +305,6 @@ class GovernedEnvironmentPlanningService:
             time_context = TimeContext.NOT_APPLICABLE
             atmosphere = AtmosphereState.VACUUM
             weather = WeatherState.NONE
-            pressure = 0.0
             surface_state = "vacuum environment; no planetary surface condition applies"
             motion = (
                 "no environmental motion except physically justified particulate or vehicle motion"
@@ -315,7 +372,7 @@ class GovernedEnvironmentPlanningService:
             surface_state = "surface material, terrain and condition must follow the governed location and canonical assets"
             motion = "wind, water, cloud and particulate motion only where supported by the governed setting"
 
-        if "earth" in text:
+        if "earth" in text and context not in SPACE_CONTEXTS:
             gravity = 9.81
             pressure = 101.325 if atmosphere is not AtmosphereState.VACUUM else 0.0
             temperature = 20.0
@@ -324,11 +381,12 @@ class GovernedEnvironmentPlanningService:
             if context is EnvironmentContext.EXTERIOR_SURFACE and weather is WeatherState.NONE:
                 weather = WeatherState.CLEAR
 
-        if any(term in text for term in ("toxic", "poisonous atmosphere", "unbreathable")):
-            atmosphere = AtmosphereState.TOXIC
-            hazards = "atmosphere is hazardous to unprotected personnel"
-        elif "breathable" in text:
-            atmosphere = AtmosphereState.BREATHABLE
+        if context not in SPACE_CONTEXTS and context is not EnvironmentContext.UNDERWATER:
+            if any(term in text for term in ("toxic", "poisonous atmosphere", "unbreathable")):
+                atmosphere = AtmosphereState.TOXIC
+                hazards = "atmosphere is hazardous to unprotected personnel"
+            elif "breathable" in text:
+                atmosphere = AtmosphereState.BREATHABLE
 
         canonical_defaults = self._canonical_physical_defaults(shot.shot_id, context)
         if canonical_defaults.gravity_m_s2 is not None:
@@ -346,7 +404,7 @@ class GovernedEnvironmentPlanningService:
                 + "."
             )
 
-        return EnvironmentPlan(
+        plan = EnvironmentPlan(
             environment_plan_id=self._environment_plan_id(shot.shot_id),
             shot_id=shot.shot_id,
             environment_context=context,
@@ -368,11 +426,31 @@ class GovernedEnvironmentPlanningService:
             lighting_context_hash=self._lighting_context_hash(lighting),
         )
 
+        return self._resolved_plan(plan)
+
     def create_suggested(self, shot_id: str) -> EnvironmentPlan:
         if self.plan(shot_id) is not None:
             raise GovernedEnvironmentPlanningError(f"Environment Plan already exists for {shot_id}")
-        plan = self.suggested_plan(shot_id)
-        self._write((*self.list_plans(), plan))
+        from ..automation.plan_reconciliation import apply_review, preview
+
+        try:
+            review = preview(self, shot_id)
+            if review.proposal is not None:
+                created = apply_review(self, review)
+                assert isinstance(created, EnvironmentPlan)
+                return created
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedEnvironmentPlanningError(str(exc)) from exc
+        plan = review.candidate
+        assert isinstance(plan, EnvironmentPlan)
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
+        return plan
+
+    def create_default(self, shot_id: str) -> EnvironmentPlan:
+        plan = self.default_plan(shot_id)
+        if self.plan(plan.shot_id) is not None:
+            raise GovernedEnvironmentPlanningError("Plan already exists")
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
         return plan
 
     def create(
@@ -392,6 +470,7 @@ class GovernedEnvironmentPlanningService:
         hazard_notes: str = "",
         continuity_notes: str = "",
         environment_constraints: tuple[str, ...] = (),
+        _receipt: dict[str, Any] | None = None,
     ) -> EnvironmentPlan:
         shot, _scene, camera, lighting = self._require_ready_context(shot_id)
         if self.plan(shot.shot_id) is not None:
@@ -405,10 +484,10 @@ class GovernedEnvironmentPlanningService:
             time_context=time_context,
             atmosphere_state=atmosphere_state,
             weather_state=weather_state,
-            gravity_m_s2=self._optional_range(gravity_m_s2, 0.0, 100.0, "Gravity"),
-            pressure_kpa=self._optional_range(pressure_kpa, 0.0, 10000.0, "Pressure"),
-            temperature_c=self._optional_range(temperature_c, -273.15, 5000.0, "Temperature"),
-            visibility_m=self._optional_range(visibility_m, 0.0, 1_000_000_000.0, "Visibility"),
+            gravity_m_s2=self._physical_number("gravity_m_s2", gravity_m_s2),
+            pressure_kpa=self._physical_number("pressure_kpa", pressure_kpa),
+            temperature_c=self._physical_number("temperature_c", temperature_c),
+            visibility_m=self._physical_number("visibility_m", visibility_m),
             surface_state=self._required(surface_state, "Surface/environment state"),
             environmental_motion=self._required(environmental_motion, "Environmental motion"),
             hazard_notes=hazard_notes.strip(),
@@ -419,8 +498,8 @@ class GovernedEnvironmentPlanningService:
             camera_context_hash=self._camera_context_hash(camera),
             lighting_context_hash=self._lighting_context_hash(lighting),
         )
-        self._validate_physical_consistency(plan)
-        self._write((*self.list_plans(), plan))
+        plan = self._resolved_plan(plan)
+        self._write((*self.list_plans(), plan), (plan.shot_id, _receipt or {"source": "Manual"}))
         return plan
 
     def update(
@@ -440,6 +519,7 @@ class GovernedEnvironmentPlanningService:
         hazard_notes: str,
         continuity_notes: str,
         environment_constraints: tuple[str, ...],
+        _receipt: dict[str, Any] | None = None,
     ) -> EnvironmentPlan:
         current = self._require_plan(shot_id)
         if current.status is not EnvironmentPlanStatus.DRAFT:
@@ -453,10 +533,10 @@ class GovernedEnvironmentPlanningService:
             time_context=time_context,
             atmosphere_state=atmosphere_state,
             weather_state=weather_state,
-            gravity_m_s2=self._optional_range(gravity_m_s2, 0.0, 100.0, "Gravity"),
-            pressure_kpa=self._optional_range(pressure_kpa, 0.0, 10000.0, "Pressure"),
-            temperature_c=self._optional_range(temperature_c, -273.15, 5000.0, "Temperature"),
-            visibility_m=self._optional_range(visibility_m, 0.0, 1_000_000_000.0, "Visibility"),
+            gravity_m_s2=self._physical_number("gravity_m_s2", gravity_m_s2),
+            pressure_kpa=self._physical_number("pressure_kpa", pressure_kpa),
+            temperature_c=self._physical_number("temperature_c", temperature_c),
+            visibility_m=self._physical_number("visibility_m", visibility_m),
             surface_state=self._required(surface_state, "Surface/environment state"),
             environmental_motion=self._required(environmental_motion, "Environmental motion"),
             hazard_notes=hazard_notes.strip(),
@@ -467,8 +547,12 @@ class GovernedEnvironmentPlanningService:
             camera_context_hash=self._camera_context_hash(camera),
             lighting_context_hash=self._lighting_context_hash(lighting),
         )
-        self._validate_physical_consistency(updated)
-        self._replace(updated)
+        updated = self._resolved_plan(updated)
+        if _receipt is None:
+            from ..automation.plan_reconciliation import changed_fields
+
+            _receipt = {"source": "Manual edit", "fields": changed_fields(current, updated)}
+        self._replace(updated, _receipt)
         return updated
 
     def mark_ready(self, shot_id: str) -> EnvironmentPlan:
@@ -546,6 +630,10 @@ class GovernedEnvironmentPlanningService:
         )
 
     def is_production_ready(self, plan: EnvironmentPlan) -> bool:
+        try:
+            self._validate_physical_consistency(plan)
+        except GovernedEnvironmentPlanningError:
+            return False
         shot = self.shots.plan(plan.shot_id)
         return (
             plan.status is EnvironmentPlanStatus.READY
@@ -619,17 +707,23 @@ class GovernedEnvironmentPlanningService:
             )
         return plan
 
-    def _replace(self, updated: EnvironmentPlan) -> None:
+    def _replace(self, updated: EnvironmentPlan, receipt: dict[str, Any] | None = None) -> None:
         self._write(
             tuple(
                 updated if plan.shot_id == updated.shot_id else plan for plan in self.list_plans()
-            )
+            ),
+            (updated.shot_id, receipt) if receipt else None,
         )
 
-    def _write(self, plans: tuple[EnvironmentPlan, ...]) -> None:
+    def _write(
+        self, plans: tuple[EnvironmentPlan, ...], event: tuple[str, dict[str, Any]] | None = None
+    ) -> None:
         path = self.planning_file
         path.parent.mkdir(parents=True, exist_ok=True)
+        from ..automation.plan_reconciliation import history_for_write
+
         payload = {
+            "proposal_history": history_for_write(path, plans, event),
             "schema_version": self.SCHEMA_VERSION,
             "environment_plans": [
                 self._to_dict(plan) for plan in sorted(plans, key=lambda item: item.shot_id)
@@ -814,7 +908,11 @@ class GovernedEnvironmentPlanningService:
                 f"Canonical {key} for {asset_id} must be numeric, got {raw!r}"
             ) from exc
         try:
-            return self._optional_range(value, minimum, maximum, label)
+            if not minimum <= value <= maximum:
+                raise GovernedEnvironmentPlanningError(
+                    f"{label} must be between {minimum:g} and {maximum:g} when specified"
+                )
+            return round(value, 4)
         except GovernedEnvironmentPlanningError as exc:
             raise GovernedEnvironmentPlanningError(
                 f"Canonical {key} for {asset_id} is invalid: {exc}"
@@ -962,53 +1060,38 @@ class GovernedEnvironmentPlanningService:
         return normalized
 
     @staticmethod
-    def _optional_range(
-        value: float | None, minimum: float, maximum: float, label: str
-    ) -> float | None:
-        if value is None:
-            return None
-        normalized = float(value)
-        if normalized < minimum or normalized > maximum:
-            raise GovernedEnvironmentPlanningError(
-                f"{label} must be between {minimum:g} and {maximum:g} when specified"
-            )
-        return round(normalized, 4)
+    def _physical_number(key: str, value: float | None) -> float | None:
+        try:
+            return physical_number(key, value)
+        except ValueError as exc:
+            raise GovernedEnvironmentPlanningError(str(exc)) from exc
 
     @staticmethod
     def _values(values: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(dict.fromkeys(value.strip() for value in values if value.strip()))
 
     @staticmethod
-    def _validate_physical_consistency(plan: EnvironmentPlan) -> None:
-        if plan.atmosphere_state is AtmosphereState.VACUUM:
-            if plan.pressure_kpa not in {None, 0.0}:
-                raise GovernedEnvironmentPlanningError(
-                    "Vacuum environment cannot have non-zero atmospheric pressure"
-                )
-            if plan.weather_state is not WeatherState.NONE:
-                raise GovernedEnvironmentPlanningError(
-                    "Vacuum environment cannot have atmospheric weather"
-                )
-        if (
-            plan.environment_context
-            in {
-                EnvironmentContext.ORBITAL_SPACE,
-                EnvironmentContext.DEEP_SPACE,
-            }
-            and plan.atmosphere_state is not AtmosphereState.VACUUM
-        ):
-            raise GovernedEnvironmentPlanningError(
-                "Space environment context requires vacuum atmosphere state"
+    def _resolved_plan(plan: EnvironmentPlan) -> EnvironmentPlan:
+        try:
+            for key in PHYSICAL_LIMITS:
+                physical_number(key, getattr(plan, key))
+            atmosphere, weather = resolve_environment_state(
+                plan.environment_context,
+                plan.atmosphere_state,
+                plan.weather_state,
+                plan.pressure_kpa,
             )
-        if plan.environment_context is EnvironmentContext.UNDERWATER:
-            if plan.atmosphere_state is not AtmosphereState.SUBMERGED:
-                raise GovernedEnvironmentPlanningError(
-                    "Underwater environment context requires submerged atmosphere state"
-                )
-            if plan.weather_state is not WeatherState.NONE:
-                raise GovernedEnvironmentPlanningError(
-                    "Underwater environment does not use atmospheric weather state"
-                )
+        except ValueError as exc:
+            raise GovernedEnvironmentPlanningError(str(exc)) from exc
+        return replace(plan, atmosphere_state=atmosphere, weather_state=weather)
+
+    @classmethod
+    def _validate_physical_consistency(cls, plan: EnvironmentPlan) -> None:
+        resolved = cls._resolved_plan(plan)
+        if resolved != plan:
+            raise GovernedEnvironmentPlanningError(
+                f"Compare the accepted proposal or edit and save the Draft first. Required atmosphere {resolved.atmosphere_state.value}, weather {resolved.weather_state.value}."
+            )
 
     @classmethod
     def _shot_contract_hash(cls, shot: ShotPlan) -> str:
@@ -1031,7 +1114,7 @@ class GovernedEnvironmentPlanningService:
 
     @classmethod
     def _camera_context_hash(cls, plan: CameraPlan) -> str:
-        payload = asdict(plan)
+        payload = camera_contract(plan)
         payload["shot_size"] = plan.shot_size.value
         payload["angle"] = plan.angle.value
         payload["movement"] = plan.movement.value

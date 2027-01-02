@@ -182,6 +182,7 @@ def install_story_browser() -> None:
         planning_integration = window.services.require(GovernedPlanningIntegrationService)
         proposal_store = window.services.require(AutomationProposalService)
 
+        proposal_store.governed_assets = governed_assets
         acceptance_service = window.services.get(ProposalAcceptanceService)
         if acceptance_service is None:
             acceptance_service = window.services.register(
@@ -324,6 +325,51 @@ def install_story_browser() -> None:
         window.content_stack.removeWidget(production_placeholder)
         production_placeholder.deleteLater()
         window.content_stack.insertWidget(6, window.production_package_workspace)
+        planning = window.production_package_workspace
+        execution = window.production_execution_workspace
+        assembly = window.episode_assembly_workspace
+        assembly.set_episode_review_handler(planning._open_episode_shots_complete_dialog)
+
+        def handoff(*, recovery: bool = False) -> None:
+            task = planning._selected_persisted_production_task()
+            if task is None:
+                return
+            if not recovery and planning.production_scheduling.task_authority_blocker(task):
+                planning._refresh_execution_handoff()
+                return
+            window._select_navigation_item(window.content_stack.indexOf(execution))
+            execution.select_task(task.task_id, recovery=recovery)
+
+        def recover() -> None:
+            task = planning._selected_persisted_production_task()
+            if (
+                task is None
+                or task.task_id != execution.recovery_task_id
+                or planning.projects.project_directory != execution.recovery_project
+            ):
+                execution.summary.setText(
+                    "Reopen Provider Recovery from the matching planning task."
+                )
+                return
+            planning._production_task_reconcile_accepted_provider()
+
+        def open_recovery() -> None:
+            handoff(recovery=True)
+            execution.recovery_project = planning.projects.project_directory
+
+        def open_queue_entry() -> None:
+            table = planning.scheduling_queue_table
+            row = table.currentRow()
+            if row < 0 or table.item(row, 1) is None:
+                return
+            task_id = table.item(row, 1).text()
+            window._select_navigation_item(window.content_stack.indexOf(execution))
+            execution.select_task(task_id)
+
+        planning.scheduling_open_execution.clicked.connect(open_queue_entry)
+        planning.open_execution_button.clicked.connect(handoff)
+        planning.production_task_reconcile_accepted_provider_button.clicked.connect(open_recovery)
+        execution.recover_provider_button.clicked.connect(recover)
         install_story_hierarchical_navigation(window)
 
     def update_status(window: Any, section: str) -> None:

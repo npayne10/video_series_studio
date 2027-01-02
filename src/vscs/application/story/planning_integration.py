@@ -11,6 +11,7 @@ from typing import Any
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.application.selection_package_cache import selection_package_lookup
 
+from .camera_planning import camera_contract
 from .planning_review import GovernedPlanningReviewService, PlanningReview
 
 
@@ -191,7 +192,7 @@ class GovernedPlanningIntegrationService:
             },
             "shot": asdict(shot),
             "assets": asset_payload,
-            "camera": asdict(camera),
+            "camera": camera_contract(camera),
             "lighting": asdict(lighting),
             "environment": asdict(environment),
         }

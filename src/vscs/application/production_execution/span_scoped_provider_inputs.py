@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from vscs.application.cinematic_reveal import reviewed_reveal_plan, span_reveal
 from vscs.application.production_execution.package_compilation import CompiledProductionPackage
 from vscs.application.production_execution.provider_temporal_span_execution import (
     ProviderTemporalSpanExecution,
@@ -319,6 +320,7 @@ class SpanScopedProviderInputCompiler:
             if (asset_id := self._optional_text(reference.get("asset_id")).upper())
         }
 
+        reviewed = reviewed_reveal_plan(compiled.timed_asset_presence)
         compiled_spans: list[SpanScopedProviderInputs] = []
         for execution in execution_plan.executions:
             future_asset_ids = tuple(
@@ -334,6 +336,18 @@ class SpanScopedProviderInputCompiler:
                 references_by_id,
                 asset_by_id,
             )
+            direction = ""
+            if reviewed is not None:
+                try:
+                    hidden, direction = span_reveal(
+                        reviewed,
+                        execution.global_start_frame,
+                        execution.global_through_frame,
+                        execution.active_asset_ids,
+                    )
+                except ValueError as exc:
+                    raise SpanScopedProviderCompilationError(str(exc)) from exc
+                future_aliases = tuple(dict.fromkeys((*future_aliases, *hidden)))
             slots = self._reference_slots(
                 execution,
                 references_by_id,
@@ -354,6 +368,22 @@ class SpanScopedProviderInputCompiler:
                 future_aliases,
                 delimiter="sentence",
             )
+            if reviewed is not None:
+                positive = self._local_reveal_text(positive)
+                negative = self._local_reveal_text(negative, constraints=True)
+                motion = " ".join(
+                    part
+                    for part in (
+                        self._local_reveal_text(motion),
+                        self._span_travel(
+                            compiled.production_authority,
+                            execution.global_through_frame < reviewed.frame_count - 1,
+                        ),
+                        direction
+                        or "Continue the established movement smoothly from the opening guide.",
+                    )
+                    if part
+                )
             declaration = " ".join(
                 f"{slot.picture_tag} is the authoritative reference for {slot.semantic_label}."
                 for slot in slots
@@ -443,6 +473,25 @@ class SpanScopedProviderInputCompiler:
         references_by_id: dict[str, dict[str, Any]],
         asset_by_id: dict[str, dict[str, Any]],
     ) -> tuple[str, ...]:
+        # Generated reference labels include a role shared by distinct vessels.
+        # Keep the complete label for validation, but don't infer an exclusive
+        # identity from its role when an active reference has the same role.
+        def ship_role_label(label: str, owner: str) -> bool:
+            return bool(
+                owner
+                and re.fullmatch(
+                    rf"{re.escape(owner)}\s*[-\u2013—]\s*Vehicle\s*/\s*Ship", label, re.IGNORECASE
+                )
+            )
+
+        shared_ship_role = any(
+            ship_role_label(
+                self._optional_text(ref.get("label")), self._optional_text(ref.get("asset_id"))
+            )
+            for key in execution.active_reference_ids
+            if (ref := references_by_id.get(key)) is not None
+        )
+        whole_labels: list[str] = []
         aliases: list[str] = []
         for asset_id in future_asset_ids:
             aliases.append(asset_id)
@@ -459,9 +508,17 @@ class SpanScopedProviderInputCompiler:
                     continue
                 aliases.append(reference_id)
                 for field_name in self._REFERENCE_LABEL_FIELDS:
-                    self._append_alias(aliases, reference.get(field_name))
+                    label = self._optional_text(reference.get(field_name))
+                    if (
+                        shared_ship_role
+                        and field_name == "label"
+                        and ship_role_label(label, asset_id)
+                    ):
+                        whole_labels.append(label)
+                    else:
+                        self._append_alias(aliases, label)
 
-        expanded = list(aliases)
+        expanded = [*aliases, *whole_labels]
         for alias in aliases:
             for token in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", alias):
                 lowered = token.casefold()
@@ -515,6 +572,72 @@ class SpanScopedProviderInputCompiler:
                 if value:
                     return value
         return asset_id
+
+    # Reviewed presence controls the reveal. Strip whole-shot cues before
+    # appending span_reveal's local duration, including on the continuation.
+    _SHOT_CUE = re.compile(
+        r"\b\d+(?:\.\d+)?[\s-]*(?:seconds?|secs?|s)\b|\bframes?\s+\d+"
+        r"|\bseconds?\s+\d+|\breveal(?:s|ed|ing)?\b"
+        r"|\bbecom(?:e|es|ing)\s+(?:gradually\s+)?visible\b"
+        r"|\b(?:end of (?:the |this )?shot|closing (?:state|frame)|final frame)\b",
+        re.I,
+    )
+
+    @classmethod
+    def _local_reveal_text(cls, text: str, *, constraints: bool = False) -> str:
+        groups = []
+        for clause in text.split(";"):
+            if constraints and not re.search(r"\breveal(?:s|ed|ing)?\b", clause, re.I):
+                groups.append(clause.strip())
+                continue
+            kept = " ".join(
+                part.strip()
+                for part in re.split(r"(?<=[.!?])\s+", clause)
+                if not cls._SHOT_CUE.search(part)
+            )
+            if kept:
+                groups.append(kept)
+        return "; ".join(groups)
+
+    @classmethod
+    def _span_travel(cls, authority: dict[str, Any], internal_join: bool) -> str:
+        """Translate structured direction and tracking without copying shot prose."""
+        camera = authority.get("camera")
+        continuity = authority.get("continuity")
+        camera = camera if isinstance(camera, dict) else {}
+        continuity = continuity if isinstance(continuity, dict) else {}
+        direction = cls._optional_text(camera.get("screen_direction"))
+        if direction in {"", "preserve_previous"}:
+            direction = cls._optional_text(
+                continuity.get("resolved_screen_direction") or continuity.get("screen_direction")
+            )
+        cues = []
+        if direction in {"left_to_right", "right_to_left"}:
+            cues.append(f"Maintain {direction.replace('_', ' ')} screen travel.")
+        if camera.get("movement") == "track":
+            notes = " ".join(
+                clause
+                for clause in re.split(
+                    r"(?<=[.!?;])\s+", cls._optional_text(camera.get("movement_notes"))
+                )
+                if not re.search(r"\b(?:never|avoid|not|no)\b", clause, re.I)
+            )
+            matched_track = re.search(
+                r"\btrack(?:ing)? (?:steadily |smoothly )?(?:with|parallel (?:to|with)|alongside)\b",
+                notes,
+                re.I,
+            )
+            if camera.get("camera_height_frame") == "ship_relative" and matched_track:
+                cues.append(
+                    "Track parallel with the lead vessel. Match its speed and preserve its apparent scale, heading and position in the guide composition."
+                )
+            else:
+                cues.append("Continue the established camera track from the guide.")
+            if internal_join:
+                cues.append(
+                    "Carry the tracking motion through the last image without slowing, stopping or cutting."
+                )
+        return " ".join(cues)
 
     def _compile_prompt_channel(
         self,

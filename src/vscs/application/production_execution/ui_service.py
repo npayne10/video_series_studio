@@ -206,6 +206,7 @@ class _RunAutomatedTimedSpanOrchestrationForProfile(Protocol):
         task_id: str,
         *,
         profile: str,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
     ) -> TimedSpanAcceptanceStatus: ...
 
 
@@ -451,6 +452,20 @@ class ProductionExecutionUiService:
             profile=execution_profile,
         )
 
+    def historical_media_choices(self) -> tuple[tuple[tuple[str, str, str], ...], str]:
+        operation = getattr(self.backend, "historical_media_choices", None)
+        if operation is None:
+            return (), "Historical media discovery is unavailable for this backend."
+        return cast(tuple[tuple[tuple[str, str, str], ...], str], operation())
+
+    def inspect_selected_history(self, task_id: str) -> dict[str, object]:
+        operation = getattr(self.backend, "inspect_selected_history", None)
+        if operation is None:
+            raise ProductionExecutionError("Historical media inspection unavailable.")
+        return cast(
+            dict[str, object], operation(self._task_id(task_id, "inspecting selected media"))
+        )
+
     def historical_closing_boundary_eligibility(
         self, task_id: str, *, profile: str = "production"
     ) -> dict[str, object]:
@@ -583,6 +598,7 @@ class ProductionExecutionUiService:
         task_id: str,
         *,
         profile: str | None = None,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
     ) -> TimedSpanAcceptanceStatus:
         normalized = self._task_id(task_id, "running automated timed-span orchestration")
         execution_profile = self._resolve_profile(normalized, profile)
@@ -594,6 +610,10 @@ class ProductionExecutionUiService:
         if operation is None:
             raise ProductionExecutionError(
                 "This execution backend does not support automated timed-span orchestration."
+            )
+        if authorized_readiness is not None:
+            return cast(_RunAutomatedTimedSpanOrchestrationForProfile, operation)(
+                normalized, profile=execution_profile, authorized_readiness=authorized_readiness
             )
         return cast(_RunAutomatedTimedSpanOrchestrationForProfile, operation)(
             normalized,

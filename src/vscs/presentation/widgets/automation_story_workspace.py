@@ -28,6 +28,8 @@ from vscs.application.automation import (
     SceneShotProposalAutomationService,
     SemanticStoryInterpretationService,
 )
+from vscs.application.automation.canonical_review_state import reviewed_local_scope
+from vscs.application.automation.contracts import AutomationProposalStatus
 from vscs.application.story import StoryRecord
 from vscs.application.story_analysis import (
     AssetServiceStoryEntityCatalog,
@@ -293,14 +295,28 @@ class AutomationStoryWorkspaceWidget(BrowseableStoryWorkspaceWidget):
         except ValueError as exc:
             self._error(str(exc))
             return
-        existing = sum(
-            item.payload.get("resolution_kind") == "existing_canonical_asset" for item in proposals
+        active = tuple(
+            item for item in proposals if item.status is not AutomationProposalStatus.REJECTED
         )
-        ready = sum(item.payload.get("canonical_status") == "resolved" for item in proposals)
+        rejected = len(proposals) - len(active)
+        existing = sum(
+            item.payload.get("resolution_kind") == "existing_canonical_asset" for item in active
+        )
+        ready = sum(item.payload.get("canonical_status") == "resolved" for item in active)
+        local = sum(reviewed_local_scope(item) for item in active)
+        deferred = sum(item.payload.get("canonical_status") == "deferred" for item in active)
+        unresolved = len(active) - existing - local - deferred
         QMessageBox.information(
             self,
             "Canonical Entity & Asset Resolution",
-            f"Resolved {len(proposals)} Story entity proposal(s).\n\nExisting XPD matches: {existing}\nFully canonical-ready: {ready}\nNew/ambiguous entities requiring review: {len(proposals) - existing}\n\nNo canonical authority was created.",
+            f"Refreshed {len(proposals)} Story entity proposal(s).\n\n"
+            f"Existing XPD identity decisions: {existing}\n"
+            f"Fully canonical-ready: {ready}\n"
+            f"Existing identities requiring authority review: {existing - ready}\n"
+            f"Reviewed local scope (no XPD asset required): {local}\n"
+            f"New/ambiguous entities requiring review: {unresolved}\n"
+            f"Deferred: {deferred}\nRejected proposals preserved: {rejected}\n\n"
+            "No canonical authority was created.",
         )
 
     def _generate_performance_proposals(self) -> None:

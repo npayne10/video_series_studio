@@ -21,10 +21,27 @@ from vscs.application.asset_resolution import (
     AssetResolutionStatus,
 )
 from vscs.application.projects import ProjectNotOpenError, ProjectService
-from vscs.domain.assets import AssetCategory
+from vscs.domain.assets import AssetCategory, AssetStatus
+from vscs.domain.assets.environment_context import associated_planet, transit_assessment
 from vscs.domain.caps import ProductionProjection
 
 from .shot_planning import GovernedShotPlanningService, ShotPlan
+
+_VESSEL_WORDS = frozenset(
+    word + suffix
+    for word in (
+        "ship",
+        "vessel",
+        "warship",
+        "battleship",
+        "fleet",
+        "cruiser",
+        "destroyer",
+        "frigate",
+        "carrier",
+    )
+    for suffix in ("", "s")
+)
 
 
 class GovernedAssetResolutionError(RuntimeError):
@@ -81,6 +98,7 @@ class ShotAssetRequirementProposal:
     canonical_status: str = "unresolved"
     suggested_scope: ShotAssetVisualScope = ShotAssetVisualScope.VISIBLE_ASSET
     scope_evidence: str = ""
+    scope_diagnostic: str = ""
 
     @property
     def matched(self) -> bool:
@@ -170,6 +188,7 @@ class ShotAssetBinding:
     notes: str = ""
     shot_contract_hash: str = ""
     asset_dependency_hash: str = ""
+    cinematic_references: bool = False
     inference_source: ShotAssetInferenceSource | None = None
     status: AssetBindingStatus = AssetBindingStatus.DRAFT
     visual_scope: ShotAssetVisualScope = ShotAssetVisualScope.VISIBLE_ASSET
@@ -535,6 +554,72 @@ class GovernedAssetResolutionService:
             f"{proposal.confidence:.2f}. {proposal.rationale}"
         ).strip()
 
+    def story_vessel_mentions(self, shot: ShotPlan) -> dict[str, str]:
+        """Read current Story vessel wording for an existing governed Shot."""
+        return self._story_vessel_mentions(
+            self.shots.scenes.plan(shot.scene_id), self._normalize_text(self._shot_only_text(shot))
+        )
+
+    def _story_vessel_mentions(self, scene: Any, shot_text: str) -> dict[str, str]:
+        """Join exact Shot vessel phrases to current Story IDs, never to Shot proposal IDs."""
+        from vscs.application.automation.canonical_review_state import identity_blocked
+        from vscs.application.automation.contracts import (
+            AutomationProposalStatus,
+            AutomationProposalType,
+        )
+        from vscs.application.automation.service import AutomationProposalService
+        from vscs.application.story_analysis.cache import StoryAnalysisCacheService
+        from vscs.application.story_analysis.source_reader import (
+            StorySourceReader,
+            StorySourceReadError,
+        )
+
+        if scene is None or _VESSEL_WORDS.isdisjoint(shot_text.split()):
+            return {}
+        service = AutomationProposalService(self.projects)
+        if not service.proposal_file.is_file():
+            return {}
+        episodes = self.shots.scenes.episodes
+        episode = episodes.plan(scene.episode_id)
+        if episode is None:
+            return {}
+        story = episodes.stories.story(episode.story_id, include_archived=False)
+        if story is None:
+            return {}
+        try:
+            revision = StoryAnalysisCacheService.revision(story, StorySourceReader().read(story))
+        except StorySourceReadError:
+            return {}
+
+        matches: dict[str, set[str]] = {}
+        for entry in service.list_proposals():
+            data = entry.payload
+            asset_id = str(data.get("matched_asset_id", "")).strip()
+            if (
+                entry.proposal_type is not AutomationProposalType.ASSET
+                or entry.status is AutomationProposalStatus.REJECTED
+                or entry.provenance.source_story_id != story.story_id
+                or entry.provenance.source_revision != revision
+                or data.get("resolution_kind") != "existing_canonical_asset"
+                or data.get("expected_asset_category") != AssetCategory.SHIP.value
+                or data.get("canonical_scope", "")
+                not in {"", "project_canonical", "story_unique_canonical"}
+                or not asset_id
+                or asset_id in data.get("rejected_canonical_asset_ids", [])
+                or identity_blocked(data)
+            ):
+                continue
+            for label in (data.get("name", ""), *data.get("aliases", [])):
+                phrase = self._normalize_text(str(label))
+                words = set(phrase.split())
+                if (
+                    not _VESSEL_WORDS.isdisjoint(words)
+                    and words - _VESSEL_WORDS - {"a", "the", "formation", "formations", "of"}
+                    and f" {phrase} " in f" {shot_text} "
+                ):
+                    matches.setdefault(phrase, set()).add(asset_id)
+        return {next(iter(ids)): phrase for phrase, ids in matches.items() if len(ids) == 1}
+
     def _deterministic_requirements(
         self,
         shot: ShotPlan,
@@ -546,10 +631,21 @@ class GovernedAssetResolutionService:
         proposals: list[ShotAssetRequirementProposal] = []
         normalized_text = self._normalize_text(scene_text)
         shot_text = self._normalize_text(self._shot_only_text(shot))
+        vessels = self._story_vessel_mentions(scene, shot_text)
         for item in items:
             if item.category in SPECIALIST_CATEGORIES:
                 continue
             shot_evidence = self._asset_evidence(item, shot_text)
+            if (
+                item.category is AssetCategory.SHIP
+                and item.asset_id in vessels
+                and (shot_evidence is None or shot_evidence[0] < 1.0)
+            ):
+                shot_evidence = (
+                    1.0,
+                    f"Current Story maps '{vessels[item.asset_id]}' in this Shot to "
+                    f"{item.asset_id}. Use the vessel design. Follow Shot direction for layout.",
+                )
             scene_evidence = self._asset_evidence(item, normalized_text)
             persistent_scene_evidence = (
                 scene_evidence
@@ -640,7 +736,20 @@ class GovernedAssetResolutionService:
     def _character_explicit_in_shot(cls, name: str, shot: ShotPlan) -> bool:
         aliases = cls._character_aliases(name)
         shot_text = cls._normalize_text(cls._shot_only_text(shot))
-        return any(f" {alias} " in f" {shot_text} " for alias in aliases)
+        if (
+            " " in cls._normalize_text(name)
+            and f" {cls._normalize_text(name)} " in f" {shot_text} "
+        ):
+            return True
+        # A short name modifying a vessel group alone is insufficient cast evidence.
+        for alias in aliases:
+            for occurrence in re.finditer(rf"\b{re.escape(alias)}\b", shot_text):
+                following = shot_text[occurrence.end() :].split()[:3]
+                while following and following[0] in {"defensive", "war", "naval", "military"}:
+                    following.pop(0)
+                if not following or following[0] not in _VESSEL_WORDS | {"formation", "formations"}:
+                    return True
+        return False
 
     @classmethod
     def _unresolved_character_supported_by_shot(
@@ -974,9 +1083,12 @@ class GovernedAssetResolutionService:
     @classmethod
     def _character_aliases(cls, name: str) -> tuple[str, ...]:
         title_tokens = {"captain", "commander", "major", "doctor", "dr", "ambassador"}
-        tokens = tuple(
-            token for token in cls._normalize_text(name).split() if token not in title_tokens
-        )
+        parts = cls._normalize_text(name).split()
+        # A postpositive office (e.g. "Guild Ambassador") qualifies a group.
+        # Removing it would turn every mention of that group into a cast member.
+        if parts and parts[-1] in title_tokens:
+            return (" ".join(parts),)
+        tokens = tuple(token for token in parts if token not in title_tokens)
         aliases: list[str] = []
         full = " ".join(tokens)
         if full:
@@ -1064,9 +1176,132 @@ class GovernedAssetResolutionService:
             role = "Other Production Asset"
         return replace(proposal, role=role)
 
-    @classmethod
+    def _transit_planet(
+        self, proposal: ShotAssetRequirementProposal, shot: ShotPlan
+    ) -> tuple[tuple[str, str] | None, str]:
+        if proposal.expected_category not in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}:
+            return None, ""
+        name = self._normalize_text(proposal.matched_asset_name)
+        if not name.endswith(" system"):
+            return None, ""
+        assets = self.browser.assets.list()
+        systems = [
+            item
+            for item in assets
+            if self._normalize_text(item.name) == name
+            and item.category in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}
+        ]
+        if (
+            len(systems) != 1
+            or systems[0].asset_id != proposal.matched_asset_id
+            or systems[0].category is not proposal.expected_category
+            or systems[0].status is AssetStatus.ARCHIVED
+        ):
+            return (
+                None,
+                f"Check the registered system identity and category for {proposal.matched_asset_id}. Matches: {len(systems)}.",
+            )
+        planets = [
+            item
+            for item in assets
+            if item.category is AssetCategory.PLANET and item.status is not AssetStatus.ARCHIVED
+        ]
+        scene = self.shots.scenes.plan(shot.scene_id)
+        if scene is None:
+            return None, "The parent Scene is unavailable."
+        scene_fields = (
+            *(
+                ("Scene setting", clause)
+                for clause in re.split(r"[,;:()\n]| [\u2014\u2013-] ", scene.setting_requirement)
+            ),
+            ("Scene title", scene.title),
+            ("Scene scope", scene.story_scope),
+            ("Scene objective", scene.production_objective),
+            ("Scene continuity in", scene.continuity_in),
+            ("Scene continuity out", scene.continuity_out),
+            *(("Scene event", event) for event in scene.required_events),
+            *(("Scene constraint", constraint) for constraint in scene.scene_constraints),
+        )
+        destination, reason = transit_assessment(
+            name,
+            self._normalize_text(shot.required_action),
+            self._normalize_text(self._shot_only_text(shot)),
+            tuple(self._normalize_text(item.name) for item in planets),
+            tuple((label, self._normalize_text(value)) for label, value in scene_fields if value),
+        )
+        if destination is None:
+            return None, reason
+        for planet in planets:
+            if self._normalize_text(planet.name) == destination:
+                if planet.status is AssetStatus.APPROVED:
+                    return (planet.asset_id, planet.name), ""
+                return None, f"Destination {planet.asset_id} is not an approved planet."
+        return None, "The destination planet is unavailable."
+
+    def related_orbits(self, binding: ShotAssetBinding) -> tuple[str, ...]:
+        """Offer approved orbital references for comparison only, never auto-bind them."""
+        from vscs.application.caps.structured_specification import (
+            CAPStructuredSpecificationService,
+            DependencyRelation,
+        )
+
+        shot = self._require_ready_shot(binding.shot_id)
+        proposal = self.scope_suggestion_for_binding(binding)
+        planet, _ = self._transit_planet(proposal, shot)
+        if not planet:
+            return ()
+        target, name = planet
+        results = []
+        for item in self.browser.assets.list(
+            category=AssetCategory.ENVIRONMENT, status=AssetStatus.APPROVED
+        ):
+            label = self._normalize_text(item.name)
+            if item.asset_id == binding.asset_id or not {"orbit", "orbital"}.intersection(
+                label.split()
+            ):
+                continue
+            resolved = self.resolver.resolve(
+                AssetResolutionRequest(item.asset_id, expected_category=item.category)
+            )
+            if not resolved.resolved or not resolved.cap or not resolved.references:
+                continue
+            try:
+                spec = CAPStructuredSpecificationService(self.resolver.caps).get(item.asset_id)
+                linked = associated_planet(
+                    spec.canonical_attributes.get("geography", "") if spec else "",
+                    tuple(
+                        dep.target_asset_id
+                        for dep in spec.dependency_constraints
+                        if dep.relation is DependencyRelation.REFERENCES
+                    )
+                    if spec
+                    else (),
+                )
+            except ValueError:
+                continue
+            planet_name = self._normalize_text(name)
+            if linked != target and (
+                linked
+                or label
+                not in {
+                    f"{planet_name} orbit",
+                    f"orbit above {planet_name}",
+                    f"orbit of {planet_name}",
+                }
+            ):
+                continue
+            refs = ", ".join(
+                ref.reference_id
+                for ref in resolved.references
+                if ref.reference_type.casefold() == "image"
+            )
+            if refs:
+                basis = "planet association" if linked else "name match only"
+                results.append(f"{item.asset_id} — {item.name} ({basis}) — {refs}")
+        return tuple(sorted(results))
+
     def _suggest_visual_scope(
-        cls,
+        self,
         proposal: ShotAssetRequirementProposal,
         shot: ShotPlan,
         scene_text: str,
@@ -1077,14 +1312,21 @@ class GovernedAssetResolutionService:
         Shot occurs but cannot silently turn camera motion into a visible robot or
         make an exterior vessel silhouette necessary in an interior-only Shot.
         """
-        name = cls._normalize_text(proposal.matched_asset_name)
+        planet, diagnostic = self._transit_planet(proposal, shot)
+        if planet:
+            return replace(
+                proposal,
+                suggested_scope=ShotAssetVisualScope.SETTING_CONTEXT,
+                scope_evidence=f"{shot.required_action}\nTransit through {proposal.matched_asset_name} toward {planet[1]} ({planet[0]}).",
+            )
+        name = self._normalize_text(proposal.matched_asset_name)
         shot_fields = (
             shot.required_action,
             shot.production_objective,
             shot.narrative_purpose,
             *shot.shot_constraints,
         )
-        shot_text = cls._normalize_text(" ".join(shot_fields))
+        shot_text = self._normalize_text(" ".join(shot_fields))
         if proposal.expected_category in {AssetCategory.PROP, AssetCategory.TECHNOLOGY}:
             camera_name = "camera" in name.split()
             camera_motion = (
@@ -1125,7 +1367,7 @@ class GovernedAssetResolutionService:
                     (
                         value.strip()
                         for value in shot_fields
-                        if any(phrase in cls._normalize_text(value) for phrase in camera_motion)
+                        if any(phrase in self._normalize_text(value) for phrase in camera_motion)
                     ),
                     "",
                 )
@@ -1137,7 +1379,7 @@ class GovernedAssetResolutionService:
                     )
 
         if proposal.expected_category in {AssetCategory.SHIP, AssetCategory.VEHICLE} and name:
-            scene_scope = cls._normalize_text(scene_text)
+            scene_scope = self._normalize_text(scene_text)
             contextual = any(
                 f"{prefix} {name}" in scene_scope
                 for prefix in (
@@ -1171,6 +1413,7 @@ class GovernedAssetResolutionService:
             proposal,
             suggested_scope=ShotAssetVisualScope.VISIBLE_ASSET,
             scope_evidence="",
+            scope_diagnostic=diagnostic,
         )
 
     def scope_suggestion_for_binding(
@@ -1262,6 +1505,11 @@ class GovernedAssetResolutionService:
         try:
             suggestion = self.scope_suggestion_for_binding(binding)
         except GovernedAssetResolutionError:
+            return False
+        if (
+            binding.expected_category in {AssetCategory.ENVIRONMENT, AssetCategory.LOCATION}
+            and suggestion.scope_evidence != binding.scope_source_evidence
+        ):
             return False
         return suggestion.suggested_scope is binding.visual_scope
 
@@ -1451,6 +1699,7 @@ class GovernedAssetResolutionService:
                 require_cap=True,
                 require_approved_cap=True,
                 require_approved_references=True,
+                cinematic_references=binding.cinematic_references,
             )
         )
 
@@ -1464,7 +1713,7 @@ class GovernedAssetResolutionService:
         projections = self.resolver.production_projections
         if projections is None:
             return None
-        return projections.project(binding.asset_id)
+        return projections.project(binding.asset_id, cinematic=binding.cinematic_references)
 
     def is_upstream_current(self, binding: ShotAssetBinding) -> bool:
         """Return whether the binding still matches its authoritative Shot contract."""
@@ -1534,6 +1783,7 @@ class GovernedAssetResolutionService:
         expected_category: AssetCategory,
         asset_id: str = "",
         notes: str = "",
+        cinematic_references: bool = False,
         inference_source: ShotAssetInferenceSource | None = None,
     ) -> ShotAssetBinding:
         """Create one Draft asset requirement beneath a current Ready Shot."""
@@ -1555,7 +1805,10 @@ class GovernedAssetResolutionService:
             asset_id=selected_asset,
             notes=notes.strip(),
             shot_contract_hash=self._shot_contract_hash(shot),
-            asset_dependency_hash=self._dependency_hash(selected_asset, expected_category),
+            asset_dependency_hash=self._dependency_hash(
+                selected_asset, expected_category, cinematic_references=cinematic_references
+            ),
+            cinematic_references=cinematic_references,
             inference_source=inference_source,
         )
         self._write((*self.list_bindings(), binding))
@@ -1570,6 +1823,7 @@ class GovernedAssetResolutionService:
         expected_category: AssetCategory,
         asset_id: str,
         notes: str,
+        cinematic_references: bool | None = None,
     ) -> ShotAssetBinding:
         """Update a Draft binding and refresh both upstream fingerprints."""
         current = self._require_binding(binding_id)
@@ -1580,6 +1834,9 @@ class GovernedAssetResolutionService:
         shot = self._require_ready_shot(current.shot_id)
         self._validate_category(expected_category)
         selected_asset = asset_id.strip().upper()
+        use_cinematic = (
+            current.cinematic_references if cinematic_references is None else cinematic_references
+        )
         same_requirement = (
             current.role == role.strip()
             and current.requirement == requirement.strip()
@@ -1595,7 +1852,10 @@ class GovernedAssetResolutionService:
             asset_id=selected_asset,
             notes=notes.strip(),
             shot_contract_hash=self._shot_contract_hash(shot),
-            asset_dependency_hash=self._dependency_hash(selected_asset, expected_category),
+            asset_dependency_hash=self._dependency_hash(
+                selected_asset, expected_category, cinematic_references=use_cinematic
+            ),
+            cinematic_references=use_cinematic,
             inference_source=None,
             visual_scope=(
                 current.visual_scope if same_requirement else ShotAssetVisualScope.VISIBLE_ASSET
@@ -1720,7 +1980,9 @@ class GovernedAssetResolutionService:
             )
         return all(self.is_production_ready(binding, proposals=proposals) for binding in physical)
 
-    def _dependency_hash(self, asset_id: str, category: AssetCategory) -> str:
+    def _dependency_hash(
+        self, asset_id: str, category: AssetCategory, *, cinematic_references: bool = False
+    ) -> str:
         if not asset_id:
             return ""
         result = self.resolver.resolve(
@@ -1731,6 +1993,7 @@ class GovernedAssetResolutionService:
                 require_cap=True,
                 require_approved_cap=True,
                 require_approved_references=True,
+                cinematic_references=cinematic_references,
             )
         )
         return result.fingerprint.checksum if result.fingerprint is not None else ""
@@ -1819,6 +2082,7 @@ class GovernedAssetResolutionService:
             notes=notes,
             shot_contract_hash=str(raw.get("shot_contract_hash", "")),
             asset_dependency_hash=str(raw.get("asset_dependency_hash", "")),
+            cinematic_references=bool(raw.get("cinematic_references", False)),
             inference_source=(
                 ShotAssetInferenceSource(inference_value) if inference_value else None
             ),

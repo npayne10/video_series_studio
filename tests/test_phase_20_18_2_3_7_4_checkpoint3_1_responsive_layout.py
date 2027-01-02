@@ -24,7 +24,7 @@ def test_episode_assembly_uses_two_independently_scrollable_panels(qtbot, tmp_pa
     assert workspace.coverage_panel.isAncestorOf(workspace.coverage_table)
     assert workspace.timeline_panel.isAncestorOf(workspace.successor_comparison)
     assert workspace.timeline_panel.isAncestorOf(workspace.persisted_revisions)
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
     assert not workspace.successor_publish_button.isEnabled()
 
 

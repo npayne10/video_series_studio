@@ -110,4 +110,4 @@ def test_preview_ui_blocks_without_inspected_revision(qtbot, tmp_path):
     workspace._inspect_playback_preview()
     assert "BLOCKED" in workspace.preview_status.text()
     assert workspace.preview_table.rowCount() == 0
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()

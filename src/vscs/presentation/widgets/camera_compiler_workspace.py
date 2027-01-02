@@ -194,6 +194,7 @@ class CameraCompilerWorkspace(ProductionPackageWorkspace):
             "lens_family",
             "focal_length_mm",
             "camera_height_m",
+            "camera_height_frame",
             "screen_direction",
             "composition",
             "focus_strategy",
@@ -204,7 +205,7 @@ class CameraCompilerWorkspace(ProductionPackageWorkspace):
         )
         self.camera_table.setRowCount(len(fields))
         for row, key in enumerate(fields):
-            value = camera.get(key, "")
+            value = camera.get(key, "ground" if key == "camera_height_frame" else "")
             if isinstance(value, list | tuple):
                 text = "; ".join(str(item) for item in value)
             else:

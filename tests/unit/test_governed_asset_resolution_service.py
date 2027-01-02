@@ -50,7 +50,12 @@ def _options(tmp_path: Path) -> BootstrapOptions:
     )
 
 
-def _planning(tmp_path: Path):
+def _planning(
+    tmp_path: Path,
+    *,
+    setting: str = "Xorix orbit",
+    scene_scope: str = "Mauritania settles into orbit.",
+):
     context = build_application_context(_options(tmp_path))
     projects = context.services.require(ProjectService)
     projects.create(tmp_path / "Demo", name="Demo")
@@ -71,10 +76,10 @@ def _planning(tmp_path: Path):
         episode_id=episode.episode_id,
         sequence_number=1,
         title="Orbital Arrival",
-        story_scope="Mauritania settles into orbit.",
+        story_scope=scene_scope,
         production_objective="Establish planetary scale.",
         target_runtime_seconds=60,
-        setting_requirement="Xorix orbit",
+        setting_requirement=setting,
         required_events=("Xorix fills the forward view",),
     )
     scene = scenes.mark_ready(scene.scene_id)
@@ -255,6 +260,36 @@ def test_draft_requirement_can_be_saved_unbound(tmp_path: Path) -> None:
     assert binding.status is AssetBindingStatus.DRAFT
     assert binding.asset_id == ""
     assert service.list_bindings(shot_id=shot.shot_id) == (binding,)
+    context.shutdown()
+
+
+def test_cinematic_mode_is_explicit_persisted_and_editable_only_in_draft(
+    tmp_path: Path,
+) -> None:
+    context, _shots, service, shot = _planning(tmp_path)
+    binding = service.create(
+        shot_id=shot.shot_id,
+        sequence_number=1,
+        role="Hero spacecraft",
+        requirement="Visible ship",
+        expected_category=AssetCategory.SHIP,
+        cinematic_references=True,
+    )
+    assert binding.cinematic_references
+    assert service.binding(binding.binding_id).cinematic_references
+    saved = json.loads(service.planning_file.read_text(encoding="utf-8"))
+    assert "cinematic_references" in str(saved)
+    changed = service.update(
+        binding.binding_id,
+        role=binding.role,
+        requirement=binding.requirement,
+        expected_category=binding.expected_category,
+        asset_id="",
+        notes="Strict reference use",
+        cinematic_references=False,
+    )
+    assert not changed.cinematic_references
+    assert not service.binding(binding.binding_id).cinematic_references
     context.shutdown()
 
 
@@ -1549,3 +1584,320 @@ def test_scope_review_can_be_reversed_to_visible_without_asset_approval(tmp_path
     assert restored.scope_review_history[0].scope is ShotAssetVisualScope.CAMERA_VIEWPOINT
     assert restored.scope_review_history[1].scope is ShotAssetVisualScope.VISIBLE_ASSET
     context.shutdown()
+
+
+def test_system_transit_review_preserves_existing_drafts_and_suggests_orbit(
+    tmp_path: Path, qtbot, monkeypatch
+):
+    from unittest.mock import Mock
+
+    from PySide6.QtWidgets import QLabel
+
+    from vscs.presentation.widgets.governed_asset_resolver import (
+        AssetVisualScopeReviewDialog,
+        GovernedAssetResolverDialog,
+    )
+
+    context, shots, service, shot = _planning(
+        tmp_path, setting="Exterior orbital approach in the Kallambar System toward Xorix."
+    )
+    try:
+        assets = context.services.require(AssetService)
+        system = "CAP-ENV-011"
+        assets.create(
+            AssetCreate(
+                asset_id=system,
+                name="Kallambar System",
+                category=AssetCategory.ENVIRONMENT,
+                status=AssetStatus.APPROVED,
+            )
+        )
+        for key, name, category in (
+            ("CAP-PLN-002", "Xorix", AssetCategory.PLANET),
+            ("CAP-SHP-001", "Mauritania", AssetCategory.SHIP),
+        ):
+            _approved_named_asset(context, tmp_path, asset_id=key, name=name, category=category)
+        action = "The ISG Mauritania continues toward distant Xorix through the Kallambar System. The carrier and planet are both clearly established by the end of the shot."
+        updated = _inspection_shot(shots, shot, action=action)
+        proposals = service.infer_requirements(updated.shot_id, include_ai=False)
+        assert len(proposals) == 3
+        route = next(p for p in proposals if p.matched_asset_id == system)
+        assert route.suggested_scope is ShotAssetVisualScope.SETTING_CONTEXT
+        assert all(
+            p.suggested_scope is ShotAssetVisualScope.VISIBLE_ASSET for p in proposals if p != route
+        )
+        bindings = service.apply_inferred_requirements(updated.shot_id, proposals)
+        draft = next(b for b in bindings if b.asset_id == system)
+        assert not service.is_scope_exempt(draft)
+        assert not service.related_orbits(draft)
+        _approved_named_asset(
+            context,
+            tmp_path,
+            asset_id="CAP-ENV-004",
+            name="Xorix Orbit",
+            category=AssetCategory.ENVIRONMENT,
+        )
+        provider = Mock()
+        service.semantic_provider = provider
+        monkeypatch.setattr(service, "_semantic_inference_needed", lambda *_: True)
+        dialog = GovernedAssetResolverDialog(service, updated)
+        qtbot.addWidget(dialog)
+        assert system in dialog.resolution_details.text()
+        assert "Canonical Asset Profile" in dialog.resolution_details.text()
+        review = AssetVisualScopeReviewDialog(service, draft)
+        qtbot.addWidget(review)
+        assert review.scope_combo.currentData() == "setting_context"
+        assert action in review.evidence_edit.toPlainText()
+        assert "CAP-ENV-004" in review.findChild(QLabel, "relatedOrbitReferences").text()
+        review.confirm_box.setChecked(True)
+        review.scope_combo.setCurrentIndex(0)
+        assert not review.confirm_box.isChecked()
+        assert not review.reason_edit.toPlainText()
+        review.reject()
+        with monkeypatch.context() as patch:
+            spec = SimpleNamespace(
+                canonical_attributes={"geography": "Associated Planet: CAP-PLN-099"},
+                dependency_constraints=(),
+            )
+            patch.setattr(
+                "vscs.application.caps.structured_specification.CAPStructuredSpecificationService.get",
+                lambda *_: spec,
+            )
+            assert not service.related_orbits(draft)
+            spec.canonical_attributes["geography"] = "Associated Planet: CAP-PLN-002"
+            assert "planet association" in service.related_orbits(draft)[0]
+        assert service.binding(draft.binding_id) == draft
+        assert not service.is_scope_exempt(draft)
+        assert len(service.list_bindings()) == 3
+        reviewed = service.review_visual_scope(
+            draft.binding_id,
+            scope=ShotAssetVisualScope.SETTING_CONTEXT,
+            reviewed_by="Operator",
+            reason="Only the planet and carrier appear.",
+        )
+        assert reviewed.status is AssetBindingStatus.DRAFT
+        assert service.is_scope_exempt(service.binding(draft.binding_id))
+        assert reviewed.scope_review_history[-1].source_evidence == route.scope_evidence
+        assert not service.shot_ready(updated.shot_id)
+        dialog.refresh()
+        assert "1 reviewed nonvisual" in dialog.summary_label.text()
+        provider.infer_requirements.assert_not_called()
+        assets.update("CAP-PLN-002", AssetUpdate(name="Different planet"))
+        assert not service.is_scope_exempt(reviewed)
+        blocked = AssetVisualScopeReviewDialog(service, draft)
+        qtbot.addWidget(blocked)
+        assert "Matches: none" in blocked.evidence_edit.toPlainText()
+        assert blocked.scope_combo.currentData() == "visible_asset"
+        with pytest.raises(GovernedAssetResolutionError, match="does not establish"):
+            service.review_visual_scope(
+                draft.binding_id,
+                scope=ShotAssetVisualScope.SETTING_CONTEXT,
+                reviewed_by="Operator",
+                reason="Route",
+            )
+    finally:
+        context.shutdown()
+
+
+def test_system_route_requires_specific_unambiguous_evidence():
+    from vscs.domain.assets.environment_context import transit_destination
+
+    action = "the scout travels through the vela system toward merin"
+    assert transit_destination("vela system", action, action, ("merin",)) == "merin"
+    for extra in (
+        " show the entire vela system",
+        " reveal the system map",
+        " include all planets",
+        " the system remains visible",
+        " depict orbital paths",
+        " and toria",
+    ):
+        assert (
+            transit_destination("vela system", action, action + extra, ("merin", "toria")) is None
+        )
+    assert transit_destination("vela system", "show merin", action, ("merin",)) is None
+    assert transit_destination("vela system", action, action, ("merin", "merin")) is None
+    assert transit_destination("vela system", action, action, ()) is None
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "vela system",
+        "orbital approach in the vela system",
+        "deep space within the vela system",
+        "orbital space vela system",
+    ],
+)
+def test_system_scene_setting_alone_is_not_a_depiction(setting):
+    from vscs.domain.assets.environment_context import transit_assessment
+
+    action = "carrier travels through the vela system toward merin"
+    context = (("Scene setting", setting), ("Scene scope", "arrival in the vela system"))
+    assert transit_assessment("vela system", action, action, ("merin",), context) == ("merin", "")
+    assert (
+        transit_assessment("vela system", "approach merin", "approach merin", ("merin",), context)[
+            0
+        ]
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "cue",
+    [
+        "show the vela system",
+        "show all planets in the vela system",
+        "a map of the vela system",
+        "reveal its stars",
+        "within the vela system the system remains visible",
+        "the ship is heading toward toria",
+    ],
+)
+def test_contextual_scene_does_not_hide_conflicts(cue):
+    from vscs.domain.assets.environment_context import transit_assessment
+
+    action = "carrier travels through the vela system toward merin"
+    context = (("Scene setting", "deep space in the vela system"), ("Scene objective", cue))
+    planet, reason = transit_assessment("vela system", action, action, ("merin", "toria"), context)
+    assert planet is None
+    assert "Scene objective" in reason and cue in reason
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        (
+            "ISG Mauritania approaches Xorix through the Kallambar System.",
+            {"CAP-SHP-001", "CAP-PLN-002"},
+        ),
+        (
+            "Mauritania approaches Xorix as distant Zagkron warship formations become visible ahead.",
+            {"CAP-SHP-001", "CAP-PLN-002", "CAP-SHP-006"},
+        ),
+        (
+            "Show Xorix and the layered Zagkron warship formations oriented inward toward the system.",
+            {"CAP-PLN-002", "CAP-SHP-006"},
+        ),
+        ("Xorix and the Zagkron Ambassador appear together.", {"CAP-PLN-002", "CAP-CHR-017"}),
+        ("Xorix and distant warships.", {"CAP-PLN-002"}),
+        (
+            "Zagkron Ambassador watches the Zagkron warship formations above Xorix.",
+            {"CAP-PLN-002", "CAP-SHP-006", "CAP-CHR-017"},
+        ),
+    ],
+)
+def test_story_formation_identity_is_shot_local(tmp_path, action, expected):
+    from vscs.application.automation.contracts import (
+        AutomationProposal,
+        AutomationProposalStatus,
+        AutomationProposalType,
+        AutomationProvenance,
+        AutomationSourceKind,
+    )
+    from vscs.application.automation.service import AutomationProposalService
+    from vscs.application.story_analysis.cache import StoryAnalysisCacheService
+
+    context, shots, service, shot = _planning(
+        tmp_path, setting="Deep space", scene_scope="An orbital approach."
+    )
+    try:
+        for key, name, category in (
+            ("CAP-PLN-002", "Xorix", AssetCategory.PLANET),
+            ("CAP-SHP-001", "Mauritania", AssetCategory.SHIP),
+            ("CAP-SHP-006", "Zagkron Battleship", AssetCategory.SHIP),
+            ("CAP-CHR-017", "Zagkron Ambassador", AssetCategory.CHARACTER),
+        ):
+            _approved_named_asset(context, tmp_path, asset_id=key, name=name, category=category)
+        stories = shots.scenes.episodes.stories
+        story = stories.story("STORY-001")
+        path = tmp_path / "story.txt"
+        path.write_text("Zagkron warship formations", encoding="utf-8")
+        story = stories.update_story(
+            story.story_id,
+            title=story.title,
+            description="",
+            source_type=story.source_type,
+            source_path=str(path),
+        )
+        current = _inspection_shot(shots, shot, action=action)
+        proposals = AutomationProposalService(service.projects)
+        record = proposals.save(
+            AutomationProposal(
+                proposal_id="AUT-ASSET-FORMATION",
+                proposal_type=AutomationProposalType.ASSET,
+                target_id="CAP-SHP-006",
+                provenance=AutomationProvenance(
+                    AutomationSourceKind.DETERMINISTIC_RESOLUTION,
+                    story.story_id,
+                    StoryAnalysisCacheService.revision(story, path.read_text()),
+                    "Story",
+                ),
+                payload={
+                    "resolution_kind": "existing_canonical_asset",
+                    "canonical_scope": "project_canonical",
+                    "expected_asset_category": "ship",
+                    "name": "Zagkron warship formations",
+                    "matched_asset_id": "CAP-SHP-006",
+                    "aliases": ["Zagkron", "warships"],
+                },
+            )
+        )
+
+        def preview():
+            return service.infer_requirements(current.shot_id, include_ai=False)
+
+        rows = preview()
+        assert {p.matched_asset_id for p in rows} == expected
+        assert len(rows) == len(expected)
+        assert service.list_bindings() == ()
+        if "CAP-SHP-006" not in expected:
+            return
+
+        def missing():
+            assert all(p.matched_asset_id != "CAP-SHP-006" for p in preview())
+
+        for change in (
+            {"canonical_scope": "deferred"},
+            {"expected_asset_category": "character"},
+            {"rejected_canonical_asset_ids": ["CAP-SHP-006"]},
+            {"diagnostics": [{"code": "asset.not_found"}]},
+        ):
+            proposals.save(replace(record, payload={**record.payload, **change}))
+            missing()
+        proposals.save(replace(record, status=AutomationProposalStatus.REJECTED))
+        missing()
+        proposals.save(record)
+        conflict = proposals.save(
+            replace(
+                record,
+                proposal_id="AUT-ASSET-OTHER",
+                payload={**record.payload, "matched_asset_id": "CAP-SHP-999"},
+            )
+        )
+        missing()
+        proposals.save(replace(conflict, status=AutomationProposalStatus.REJECTED))
+        assert preview() == rows
+        proposals.save(
+            replace(record, provenance=replace(record.provenance, source_story_id="STORY-002"))
+        )
+        missing()
+        proposals.save(record)
+        path.write_text("Changed.", encoding="utf-8")
+        missing()
+        assert service.list_bindings() == ()
+    finally:
+        context.shutdown()
+
+
+@pytest.mark.parametrize("name", ["Zagkron Ambassador", "Ambassador Zagkron", "Zagkron"])
+def test_group_modifier_alone_cannot_establish_cast(name, tmp_path):
+    context, _, service, shot = _planning(tmp_path)
+    try:
+        action = replace(shot, required_action="Zagkron defensive formations hold position.")
+        assert not service._character_explicit_in_shot(name, action)
+        assert service._character_explicit_in_shot(
+            name, replace(action, required_action=f"{name} speaks.")
+        )
+    finally:
+        context.shutdown()

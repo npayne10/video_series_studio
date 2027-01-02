@@ -13,7 +13,7 @@ from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.application.selection_package_cache import selection_package_lookup
 
 from .asset_resolver import GovernedAssetResolutionService
-from .camera_planning import GovernedCameraPlanningService
+from .camera_planning import GovernedCameraPlanningService, camera_contract
 from .environment_planning import GovernedEnvironmentPlanningService
 from .lighting_planning import GovernedLightingPlanningService
 from .shot_planning import GovernedShotPlanningService
@@ -162,7 +162,7 @@ class GovernedPlanningReviewService:
         checks.append(
             self._check("Camera", camera_ready, "Ready and current", "Missing, Draft or stale")
         )
-        payload["camera"] = asdict(camera) if camera is not None else None
+        payload["camera"] = camera_contract(camera) if camera is not None else None
 
         lighting = self.lighting.plan(normalized)
         lighting_ready = (

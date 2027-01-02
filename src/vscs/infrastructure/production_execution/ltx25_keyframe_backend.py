@@ -41,6 +41,7 @@ from vscs.application.production_execution import (
     resolve_provider_audio_policy,
 )
 from vscs.application.production_execution.provider_prompt import ProductionProviderPromptCompiler
+from vscs.application.production_package import ProductionPackageService
 from vscs.application.production_tasks import ProductionTask
 from vscs.application.provider_execution import DurableExecutionJob, ProviderExecutionOutput
 from vscs.application.rendering import RenderRequest
@@ -514,6 +515,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         endpoint: str,
         comfyui_output_directory: Path | None,
         managed_media_directory: str = "Media Output",
+        authority_packages: ProductionPackageService | None = None,
         lease_duration_seconds: float = 120.0,
     ) -> None:
         super().__init__(
@@ -523,12 +525,58 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             managed_media_directory=managed_media_directory,
             lease_duration_seconds=lease_duration_seconds,
         )
+        self.authority_packages = authority_packages
         self.package_compilation = CurrentAuthorityLTX25GovernedKeyframeCompilationService(
             self.project_directory
         )
         self.provider_policy_registry = default_provider_policy_profile_registry()
         self.provider_policy_selections = ProviderPolicySelectionStore(self.project_directory)
         self.provider_production_adoptions = ProviderProductionAdoptionStore(self.project_directory)
+
+    def require_scheduled_h3(self, task_id: str, profile: str) -> None:
+        if (
+            profile != "production"
+            or self.provider_policy_selections.selected_profile(task_id, profile).profile_id
+            != MINIMAX_H3_POLICY_PROFILE_ID
+        ):
+            raise ProductionExecutionError("Select MiniMax H3 in the production profile.")
+        packages = self.authority_packages
+        if (
+            packages is None
+            or packages.planning.projects is not packages.projects
+            or packages.projects.project_directory != self.project_directory
+        ):
+            raise ProductionExecutionError("H3 planning authority does not match the open project.")
+        if not any(candidate.task_id == task_id for candidate in self.candidates()):
+            raise ProductionExecutionError("Task is absent from the approved executable schedule.")
+
+    def scheduled_h3_service(
+        self, task_id: str, profile: str, *, spans: bool = False
+    ) -> MiniMaxH3AutomatedExecutionService:
+        self.require_scheduled_h3(task_id, profile)
+        output = self.comfyui_output_directory
+        configured = os.getenv("VSCS_H3_COMFYUI_OUTPUT_DIR", "").strip()
+        endpoint = os.getenv("VSCS_H3_COMFYUI_ENDPOINT", "").strip().rstrip("/")
+        if (
+            output is None
+            or (configured and Path(configured).resolve() != output.resolve())
+            or (endpoint and endpoint != self.endpoint.rstrip("/"))
+        ):
+            raise ProductionExecutionError(
+                "Align H3 endpoint and output folder with the configured ComfyUI renderer."
+            )
+        source = os.getenv("VSCS_H3_COMFYUI_INPUT_DIR", "").strip()
+        return MiniMaxH3AutomatedExecutionService(
+            self.project_directory,
+            endpoint=self.endpoint,
+            comfyui_input_directory=Path(source) if source else output.parent / "input",
+            comfyui_output_directory=output,
+            task_repository=self.tasks,
+            authority_packages=self.authority_packages,
+            package_compiler=self.package_compilation if spans else None,
+            policy_profile=self.provider_policy_selections.selected_profile(task_id, profile),
+            execution_profile=profile,
+        )
 
     def provider_policy_profiles(self) -> tuple[ProviderPolicyProfile, ...]:
         """Expose enabled governed video-provider profiles to the normal execution UI."""
@@ -655,33 +703,11 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 )
                 package_fingerprint = compiled.package_fingerprint
                 if provider_profile.profile_id == MINIMAX_H3_POLICY_PROFILE_ID:
-                    comfyui_output_directory = self.comfyui_output_directory
-                    if comfyui_output_directory is None:
-                        blockers.append(
-                            "Configure the ComfyUI output folder before H3 provider preflight."
-                        )
-                    else:
-                        comfyui_input_directory = (
-                            comfyui_output_directory.parent / "input"
-                        ).resolve(strict=False)
-                        if not comfyui_input_directory.is_dir():
-                            blockers.append(
-                                "MiniMax H3 requires the ComfyUI input folder beside the "
-                                f"configured output folder: {comfyui_input_directory}"
-                            )
-                        else:
-                            preflight = MiniMaxH3AutomatedExecutionService(
-                                self.project_directory,
-                                endpoint=self.endpoint,
-                                comfyui_input_directory=comfyui_input_directory,
-                                comfyui_output_directory=comfyui_output_directory,
-                                task_repository=self.tasks,
-                                package_compiler=self.package_compilation,
-                                policy_profile=provider_profile,
-                                execution_profile=normalized,
-                            ).preflight(task.task_id)
-                            provider_plan_id = preflight.plan_id
-                            provider_plan_fingerprint = preflight.plan_fingerprint
+                    preflight = self.scheduled_h3_service(
+                        task.task_id, normalized, spans=True
+                    ).preflight(task.task_id)
+                    provider_plan_id = preflight.plan_id
+                    provider_plan_fingerprint = preflight.plan_fingerprint
                 elif provider_profile.profile_id == LTX25_CANDIDATE_C_POLICY_PROFILE_ID:
                     ltx_plan = LTX25SpanProviderConditioningCompiler(
                         self.project_directory,
@@ -723,6 +749,96 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             ProviderProductionAdoptionError,
         ) as exc:
             raise ProductionExecutionError(str(exc)) from exc
+
+    def _selected_historical_video(self, task: ProductionTask) -> GeneratedMedia:
+        from vscs.application.generated_media import ProductionTaskCompletionReconciliationService
+        from vscs.application.production_tasks import ProductionTaskLifecycleService
+        from vscs.infrastructure.generated_media import JsonGeneratedMediaSelectionRepository
+
+        assessment = ProductionTaskCompletionReconciliationService(
+            ProductionTaskLifecycleService(self.tasks),
+            self.media,
+            JsonGeneratedMediaSelectionRepository(
+                self.project_directory / ".vscs" / "generated_media_selections"
+            ),
+        ).assess(task.task_id)
+        if not assessment.ready_to_complete:
+            raise ProductionExecutionError(" ".join(f.message for f in assessment.findings))
+        videos = [
+            item for item in assessment.evidence if item.media_kind is GeneratedMediaKind.VIDEO
+        ]
+        if len(videos) != 1:
+            raise ProductionExecutionError("Expected one selected video.")
+        media = self.media.get(videos[0].media_id)
+        if (
+            media is None
+            or media.scope.shot_id != task.shot_id
+            or media.scope.scene_id != task.scene_id
+            or media.revision != videos[0].revision
+            or self.execution_profiles.profile_for_execution(media.provenance.execution_id)
+            != "production"
+        ):
+            raise ProductionExecutionError("Selected video does not match this production Shot.")
+        return media
+
+    def historical_media_choices(self) -> tuple[tuple[tuple[str, str, str], ...], str]:
+        """List project records without probing or hashing every video."""
+        from vscs.application.production_tasks import ProductionTaskState, ProductionTaskType
+
+        choices: list[tuple[str, str, str]] = []
+        excluded: list[str] = []
+        for task in self.tasks.list_all():
+            if (
+                task.state is not ProductionTaskState.COMPLETED
+                or task.task_type is not ProductionTaskType.VIDEO_GENERATION
+                or not task.shot_id
+            ):
+                continue
+            try:
+                media = self._selected_historical_video(task)
+                duration = dict(media.technical_metadata).get(
+                    "technical_validation.duration_seconds"
+                )
+                timing = f" · {float(duration):g} s" if duration else ""
+                label = (
+                    f"{task.production_id} / {task.episode_id} / {task.scene_id or '-'} / {task.shot_id}"
+                    f" · Revision {media.revision}{timing} · Approved · {media.media_id}"
+                )
+                choices.append((label, task.task_id, media.media_id))
+            except Exception as exc:
+                excluded.append(f"{task.shot_id} — {exc}")
+        reason = ""
+        if excluded:
+            reason = f"Excluded {len(excluded)}. " + " | ".join(excluded[:3])
+        elif not choices:
+            reason = "No completed video-generation tasks in this project. Check task completion."
+        return tuple(sorted(choices)), reason
+
+    def inspect_selected_history(self, task_id: str) -> dict[str, object]:
+        task = self._require_task(task_id)
+        media = self._selected_historical_video(task)
+        evidence = self.historical_closing_boundary_eligibility(task_id)
+        if evidence["media_id"] != media.media_id:
+            raise ProductionExecutionError("Selected video changed. Refresh historical media.")
+        evidence.update(
+            project=str(self.project_directory),
+            revision=media.revision,
+            authority=task.authority.fingerprint,
+        )
+        store = GovernedShotBoundaryStore(self.project_directory)
+        if task.shot_id and store.current_closing(task.shot_id) is not None:
+            closing = store.require_current_closing(task.shot_id)
+            if (
+                closing.source_media_id != media.media_id
+                or closing.source_media_sha256 != evidence["checksum_sha256"]
+                or closing.frame_index != evidence["frame_index"]
+                or closing.frame_count != evidence["frame_count"]
+            ):
+                raise ProductionExecutionError(
+                    "A different closing boundary exists. Review continuity before replacing it."
+                )
+            evidence["published_id"] = closing.boundary_id
+        return evidence
 
     def historical_closing_boundary_eligibility(
         self,
@@ -980,6 +1096,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         self,
         task_id: str,
         *,
+        authorized_readiness: ProviderExecutionReadiness | None = None,
         profile: str,
     ) -> TimedSpanAcceptanceStatus:
         """Execute governed spans through the operator-selected provider policy profile."""
@@ -994,6 +1111,8 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
             raise ProductionExecutionError(
                 "Provider-selectable production is not ready to execute: " + detail
             )
+        if authorized_readiness is not None and authorized_readiness != readiness:
+            raise ProductionExecutionError("Readiness changed after review. Validate again.")
         try:
             package = self.package_compilation.require_current(task, profile=normalized)
             assert package.path is not None
@@ -1001,6 +1120,11 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 task.task_id,
                 normalized,
             )
+            if (
+                provider_profile.fingerprint != readiness.provider_profile_fingerprint
+                or provider_profile.profile_id != readiness.provider_profile_id
+            ):
+                raise ProductionExecutionError("Provider changed after readiness review.")
             if provider_profile.profile_id == LTX25_CANDIDATE_C_POLICY_PROFILE_ID:
                 if self.comfyui_output_directory is None:
                     raise ProductionExecutionError(
@@ -1028,30 +1152,29 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 ).run(package.path)
                 status = result.acceptance_status
             elif provider_profile.profile_id == MINIMAX_H3_POLICY_PROFILE_ID:
-                comfyui_output_directory = self.comfyui_output_directory
-                if comfyui_output_directory is None:
+                if readiness.span_count <= 1:
                     raise ProductionExecutionError(
-                        "Configure the ComfyUI output folder before H3 span orchestration."
+                        "Use Review Controlled H3 Execution for a single span."
                     )
-                comfyui_input_directory = (comfyui_output_directory.parent / "input").resolve(
-                    strict=False
-                )
-                if not comfyui_input_directory.is_dir():
-                    raise ProductionExecutionError(
-                        "MiniMax H3 requires the ComfyUI input folder beside the configured "
-                        f"output folder: {comfyui_input_directory}"
-                    )
+                if authorized_readiness is None:
+                    raise ProductionExecutionError("Explicit H3 authorization required.")
+                service = self.scheduled_h3_service(task.task_id, normalized, spans=True)
+                report = service.preflight(task.task_id)
+                if (
+                    report.plan_fingerprint != readiness.provider_plan_fingerprint
+                    or report.span_count != readiness.span_count
+                ):
+                    raise ProductionExecutionError("H3 plan changed after review.")
+                hardware = service.hardware_readiness()
+                self.require_scheduled_h3(task.task_id, normalized)
                 self._claim_h3_direct_execution(task, readiness)
-                h3_result = MiniMaxH3AutomatedExecutionService(
-                    self.project_directory,
-                    endpoint=self.endpoint,
-                    comfyui_input_directory=comfyui_input_directory,
-                    comfyui_output_directory=comfyui_output_directory,
-                    task_repository=self.tasks,
-                    package_compiler=self.package_compilation,
-                    policy_profile=provider_profile,
-                    execution_profile=normalized,
-                ).execute(task.task_id)
+                h3_result = service.execute(
+                    task.task_id,
+                    operator_authorized=True,
+                    expected_preflight_fingerprint=report.plan_fingerprint,
+                    expected_preflight=report,
+                    expected_hardware=hardware,
+                )
                 status = TimedSpanFunctionalAcceptanceService(self.project_directory).status(
                     package.path,
                     direct_approved_keyframes=True,
@@ -1139,6 +1262,7 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         from vscs.infrastructure.production_execution.minimax_h3_span_orchestration import (
             FFmpegMiniMaxH3SpanNormalizer,
             GovernedMiniMaxH3SpanOrchestrationService,
+            MiniMaxH3SpanOrchestrationError,
         )
 
         task = self._require_task(task_id)
@@ -1203,6 +1327,12 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
         inspector = FFmpegMiniMaxH3SpanNormalizer(self.project_directory)
         if inspector._frame_count(source) != compiled.frame_count:
             raise ProductionExecutionError("H3 recovery normalized-video frame count mismatch.")
+        try:
+            inspector.require_dimensions(source, compiled.width, compiled.height)
+        except MiniMaxH3SpanOrchestrationError as exc:
+            raise ProductionExecutionError(
+                f"H3 recovery spatial authority mismatch: {exc}"
+            ) from exc
         command = (
             "ffprobe",
             "-v",
@@ -1690,6 +1820,13 @@ class LocalComfyUIProductionExecutionBackend(_CurrentAuthorityBackend):
                 workflow_id=readiness.execution_adapter_id,
                 attributes=(
                     ("execution_mode", "governed_h3_direct_orchestration"),
+                    # Historical evidence-only import has no original compiled
+                    # package; never infer its producing authority from today's task.
+                    *(
+                        (("authority_fingerprint", task.authority.fingerprint),)
+                        if recovery_kind != "historical_h3_evidence_only"
+                        else ()
+                    ),
                     ("execution_profile", readiness.execution_profile),
                     ("package_fingerprint", readiness.package_fingerprint),
                     ("provider_profile_fingerprint", readiness.provider_profile_fingerprint),

@@ -22,9 +22,7 @@ from vscs.infrastructure.production_execution.provider_policy_profiles import (
     default_provider_policy_profile_registry,
 )
 
-from .governed_reference_suitability_guided_dialog import (
-    GovernedReferenceSuitabilityGuidedDialog,
-)
+from .shot_opening_suitability_dialog import ShotOpeningSuitabilityDialog
 from .universal_production_description_compiler_workspace import (
     UniversalProductionDescriptionCompilerWorkspace,
 )
@@ -109,9 +107,10 @@ class GovernedReferenceSuitabilityWorkspace(UniversalProductionDescriptionCompil
                 "reviewed. Refresh the governed Production Planning authorities first.",
             )
             return
-        dialog = GovernedReferenceSuitabilityGuidedDialog(
+        dialog = ShotOpeningSuitabilityDialog(
             self.reference_suitability_authoring,
             package,
+            self.packages,
             self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:

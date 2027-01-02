@@ -6,7 +6,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from math import isclose
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from vscs.application.production_execution.provider_policy_profiles import (
+        ProviderPolicyProfileRegistry,
+    )
 
 
 class ReferenceRole(StrEnum):
@@ -69,7 +74,7 @@ class CropRisk(StrEnum):
 
 # Frame-state references are provider inputs whose pixel canvas defines the shot itself.
 # They must match the requested video frame exactly. Supporting identity/environment
-# references may retain provider-approved same-aspect dimensions.
+# references may use independent aspect ratios only for explicitly capable providers.
 _EXACT_TARGET_DIMENSION_ROLES = frozenset(
     {
         ReferenceRole.SCENE_COMPOSITION_ANCHOR,
@@ -218,8 +223,40 @@ class ReferenceRoleRequest:
 class ProviderReadyReferenceResolver:
     """Resolve role requests to suitable references and provider bindings."""
 
-    def __init__(self, catalog: ReferenceCatalog) -> None:
+    def __init__(
+        self,
+        catalog: ReferenceCatalog,
+        *,
+        provider_policies: ProviderPolicyProfileRegistry | None = None,
+    ) -> None:
         self.catalog = catalog
+        self.provider_policies = provider_policies
+
+    def independent_aspect_roles(self, target: ReferenceTarget) -> frozenset[ReferenceRole]:
+        """Resolve capabilities from installed policy, never from a serialized review."""
+        if not target.provider_id:
+            return frozenset()
+        registry = self.provider_policies
+        if registry is None:
+            from vscs.infrastructure.production_execution.provider_policy_profiles import (
+                default_provider_policy_profile_registry,
+            )
+
+            registry = default_provider_policy_profile_registry()
+        profiles = registry.for_provider(target.provider_id)
+        if len(profiles) != 1:
+            return frozenset()
+        return profiles[0].independent_reference_aspect_roles - _EXACT_TARGET_DIMENSION_ROLES
+
+    @staticmethod
+    def uses_independent_aspect(reference: ShotReference, roles: frozenset[ReferenceRole]) -> bool:
+        """Only canonical supporting pictures, never a frame-state anchor, qualify."""
+        return (
+            reference.role in roles
+            and reference.role not in _EXACT_TARGET_DIMENSION_ROLES
+            and reference.reference_class
+            in {ReferenceClass.CANONICAL_MASTER, ReferenceClass.PROVIDER_READY_DERIVATIVE}
+        )
 
     def resolve(
         self,
@@ -232,10 +269,19 @@ class ProviderReadyReferenceResolver:
         diagnostics: list[ReferenceResolutionDiagnostic] = []
         selected: list[ShotReference] = []
         supplied_by_id = {reference.reference_id: reference for reference in supplied_references}
+        independent_roles = self.independent_aspect_roles(target)
+        if capabilities is not None:
+            if (
+                not target.provider_id
+                or capabilities.provider_id.casefold() != target.provider_id.strip().casefold()
+            ):
+                independent_roles = frozenset()
+            else:
+                independent_roles &= capabilities.supported_roles
 
         for request in requests:
             candidates = self._candidates(request, supplied_by_id)
-            reference = self._select_best(candidates, target)
+            reference = self._select_best(candidates, target, independent_roles)
             if reference is None:
                 diagnostics.append(
                     self._diagnostic(
@@ -252,7 +298,9 @@ class ProviderReadyReferenceResolver:
             # resolved shot plan and provider-binding consequences.
             reference = replace(reference, priority=request.priority)
             selected.append(reference)
-            diagnostics.extend(self._validate_reference(reference, target, request.priority))
+            diagnostics.extend(
+                self._validate_reference(reference, target, request.priority, independent_roles)
+            )
 
         selected = list(dict.fromkeys(selected))
         plan = ReferencePlan(target=target, references=tuple(selected))
@@ -288,14 +336,22 @@ class ProviderReadyReferenceResolver:
 
     @staticmethod
     def _select_best(
-        candidates: tuple[ShotReference, ...], target: ReferenceTarget
+        candidates: tuple[ShotReference, ...],
+        target: ReferenceTarget,
+        independent_roles: frozenset[ReferenceRole] = frozenset(),
     ) -> ShotReference | None:
         if not candidates:
             return None
 
-        def score(reference: ShotReference) -> tuple[int, int, int, int, int, int]:
+        def score(reference: ShotReference) -> tuple[int, int, int, int, int, int, int]:
             aspect_ok = ProviderReadyReferenceResolver._aspect_matches(reference, target)
             exact_dimensions = ProviderReadyReferenceResolver._dimensions_match(reference, target)
+            independent = ProviderReadyReferenceResolver.uses_independent_aspect(
+                reference, independent_roles
+            )
+            if independent:
+                # Valid independent pictures compete on profile and coverage, not output size.
+                exact_dimensions = aspect_ok = reference.aspect_ratio is not None
             profile_ok = (
                 not reference.provider_profiles or target.profile_id in reference.provider_profiles
             )
@@ -306,6 +362,7 @@ class ProviderReadyReferenceResolver:
                 int(exact_dimensions),
                 int(aspect_ok),
                 int(profile_ok),
+                int(not independent or reference.coverage.required_features_visible),
                 int(complete),
                 int(identity_visible),
             )
@@ -328,6 +385,7 @@ class ProviderReadyReferenceResolver:
         reference: ShotReference,
         target: ReferenceTarget,
         priority: ReferencePriority,
+        independent_roles: frozenset[ReferenceRole] = frozenset(),
     ) -> tuple[ReferenceResolutionDiagnostic, ...]:
         findings: list[ReferenceResolutionDiagnostic] = []
         if not reference.provider_ready:
@@ -339,7 +397,9 @@ class ProviderReadyReferenceResolver:
                     reference.reference_id,
                 )
             )
-        if not self._aspect_matches(reference, target):
+        if not self.uses_independent_aspect(
+            reference, independent_roles
+        ) and not self._aspect_matches(reference, target):
             findings.append(
                 self._diagnostic(
                     priority,

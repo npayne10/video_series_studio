@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -25,8 +27,10 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -47,6 +51,9 @@ from vscs.application.production_execution import (
     ShotBoundaryAuthorityStatus,
     TimedSpanAcceptanceState,
     TimedSpanAcceptanceStatus,
+)
+from vscs.infrastructure.production_execution.minimax_h3_automated_execution import (
+    MiniMaxH3AutomatedExecutionError,
 )
 
 
@@ -172,7 +179,7 @@ class ProductionExecutionWorkspace(QWidget):
         self.profile.currentTextChanged.connect(self._profile_changed)
         self.package_state = QLabel("Select a scheduled task.")
         self.package_state.setWordWrap(True)
-        self.compile_package_button = QPushButton("Compile Production Package")
+        self.compile_package_button = QPushButton("Prepare Execution Package")
         self.compile_package_button.setEnabled(False)
         self.compile_package_button.clicked.connect(self._compile_package)
         package_row.addWidget(QLabel("Profile"))
@@ -263,13 +270,12 @@ class ProductionExecutionWorkspace(QWidget):
         )
         self.assemble_span_outputs_button.clicked.connect(self._assemble_span_outputs)
         self.record_span_qc_button.clicked.connect(self._record_span_qc)
+        self.stage_formation_button = QPushButton("Prepare / Review H3 Formation…")
+        self.stage_formation_button.hide()
+        self.stage_formation_button.clicked.connect(self._prepare_formation)
+        timed_span_layout.addWidget(self.stage_formation_button, 2, 0, 1, 3)
         timed_span_layout.addWidget(self.timed_span_state, 0, 0, 1, 3)
         timed_span_layout.addWidget(self.timed_span_detail, 1, 0, 1, 3)
-        timed_span_layout.addWidget(QLabel("Span Provider"), 2, 0)
-        timed_span_layout.addWidget(self.provider_policy, 2, 1)
-        timed_span_layout.addWidget(self.validate_provider_readiness_button, 2, 2)
-        timed_span_layout.addWidget(self.provider_readiness_state, 3, 0, 1, 2)
-        timed_span_layout.addWidget(self.run_automated_spans_button, 3, 2)
         timed_span_layout.addWidget(self.injection_candidate_state, 4, 0, 1, 3)
         timed_span_layout.addWidget(self.view_injection_candidate_button, 5, 0)
         timed_span_layout.addWidget(self.approve_injection_candidate_button, 5, 1)
@@ -278,9 +284,6 @@ class ProductionExecutionWorkspace(QWidget):
         timed_span_layout.addWidget(self.view_identity_candidate_button, 7, 0)
         timed_span_layout.addWidget(self.approve_identity_candidate_button, 7, 1)
         timed_span_layout.addWidget(self.reject_identity_candidate_button, 7, 2)
-        timed_span_layout.addWidget(self.build_span_packages_button, 8, 0)
-        timed_span_layout.addWidget(self.approve_introduction_keyframe_button, 8, 1)
-        timed_span_layout.addWidget(self.assemble_span_outputs_button, 9, 0)
         timed_span_layout.addWidget(self.record_span_qc_button, 9, 1)
 
         self.historical_boundary_group = QGroupBox("Historical Approved Media — Closing Boundary")
@@ -292,16 +295,31 @@ class ProductionExecutionWorkspace(QWidget):
             )
         )
         historical_row = QHBoxLayout()
-        self.historical_task_id = QLineEdit()
-        self.historical_task_id.setPlaceholderText("Completed ProductionTask ID")
-        self.historical_task_id.textChanged.connect(self._historical_boundary_reset)
-        self.historical_inspect_button = QPushButton("Inspect Approved Historical Media")
-        self.historical_inspect_button.clicked.connect(self._inspect_historical_boundary)
+        self.historical_choices: tuple[tuple[str, str, str], ...] = ()
+        self.historical_search = QLineEdit()
+        self.historical_search.setPlaceholderText(
+            "Filter by production, episode, scene, shot or revision"
+        )
+        self.historical_search.setClearButtonEnabled(True)
+        self.historical_search.textChanged.connect(self._filter_history)
+        historical_layout.addWidget(self.historical_search)
+        self.historical_media = QComboBox()
+        self.historical_media.setAccessibleName("Approved and selected historical media")
+        self.historical_media.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.historical_media.setPlaceholderText("Choose approved media")
+        self.historical_media.currentIndexChanged.connect(self._inspect_historical_boundary)
+        self.historical_refresh = QPushButton("Refresh Historical Media")
+        self.historical_refresh.clicked.connect(self._refresh_history)
+        self.historical_exclusions = QLabel()
+        self.historical_exclusions.setWordWrap(True)
+        historical_layout.addWidget(self.historical_exclusions)
         self.historical_publish_button = QPushButton("Publish Historical Closing Boundary")
         self.historical_publish_button.setEnabled(False)
         self.historical_publish_button.clicked.connect(self._publish_historical_boundary)
-        historical_row.addWidget(self.historical_task_id, 1)
-        historical_row.addWidget(self.historical_inspect_button)
+        historical_row.addWidget(self.historical_media, 1)
+        historical_row.addWidget(self.historical_refresh)
         historical_row.addWidget(self.historical_publish_button)
         historical_layout.addLayout(historical_row)
         self.historical_boundary_status = QLabel("Inspect a completed task before publication.")
@@ -314,6 +332,7 @@ class ProductionExecutionWorkspace(QWidget):
         )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self._selection_changed)
 
@@ -330,13 +349,6 @@ class ProductionExecutionWorkspace(QWidget):
         self.start_button.clicked.connect(self._start)
         self.status_button.clicked.connect(self._reconcile)
         self.retry_button.clicked.connect(self._authorize_retry)
-
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.refresh_button)
-        buttons.addWidget(self.start_button)
-        buttons.addWidget(self.status_button)
-        buttons.addWidget(self.retry_button)
-        buttons.addWidget(self.retry_state, 1)
 
         self.monitor_group = QGroupBox("Live Production Monitor")
         monitor = QGridLayout(self.monitor_group)
@@ -389,20 +401,338 @@ class ProductionExecutionWorkspace(QWidget):
         self.details.setReadOnly(True)
         self.details.setMinimumHeight(170)
 
+        self.execution_tabs = QTabWidget()
+        self.execution_tabs.setObjectName("production_execution_tabs")
+
+        def page(title: str) -> QVBoxLayout:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            body = QWidget()
+            box = QVBoxLayout(body)
+            scroll.setWidget(body)
+            self.execution_tabs.addTab(scroll, title)
+            return box
+
+        prep = page("Execution Preparation")
+        checks = page("Readiness && Preview")
+        run = page("Generate && Monitor")
+        quality = page("Quality && Continuity")
+        recovery = page("Recovery && Exceptions")
+        prep.addWidget(guidance)
+
+        prep.addWidget(QLabel("Video provider"))
+        prep.addWidget(self.provider_policy)
+        self.h3_guidance = QLabel()
+        self.h3_guidance.setWordWrap(True)
+        prep.addWidget(self.h3_guidance)
+        prep.addLayout(package_row)
+        checks.addWidget(self.validate_provider_readiness_button)
+        checks.addWidget(self.provider_readiness_state)
+        checks.addWidget(self.details, 1)
+        run.addWidget(self.start_button)
+        run.addWidget(self.run_automated_spans_button)
+        run.addWidget(self.status_button)
+        run.addWidget(self.monitor_group)
+        quality.addLayout(boundary_row)
+        quality.addWidget(self.timed_span_group)
+        recovery.addWidget(self.retry_button)
+        recovery.addWidget(self.retry_state)
+        self.recovery_task_id: str | None = None
+        self.recovery_project: Path | None = None
+        self.recover_provider_button = QPushButton("Reconcile Accepted Provider Production")
+        self.recover_provider_button.setEnabled(False)
+        recovery.addWidget(self.recover_provider_button)
+        recovery.addWidget(self.historical_boundary_group)
+        recovery.addWidget(self.build_span_packages_button)
+        recovery.addWidget(self.approve_introduction_keyframe_button)
+        recovery.addWidget(self.assemble_span_outputs_button)
+        self.h3_verify_readiness_button = QPushButton("Verify H3 Readiness (No Generation)", self)
+        self.h3_verify_readiness_button.setObjectName("h3_verify_readiness_button")
+        self.h3_verify_readiness_button.setToolTip(
+            "Read-only H3 preflight: reload persisted authority, verify current references "
+            "and provider policy, then query live hardware and dependencies. "
+            "Never submit a provider job or approve media."
+        )
+        self.h3_motion_review_button = QPushButton("Review H3 Motion (No Generation)", self)
+        self.h3_motion_review_button.setObjectName("h3_motion_review_button")
+        self.h3_motion_review_button.setEnabled(False)
+        self.h3_motion_review_button.setToolTip(
+            "Inspect exact compiled H3 conditioning, reference order, opening guide and workload. No generation."
+        )
+        self.h3_qualify_execution_button = QPushButton("Review Controlled H3 Execution…", self)
+        self.h3_qualify_execution_button.setObjectName("h3_qualify_execution_button")
+        self.h3_qualify_execution_button.setEnabled(False)
+        self.h3_corrective_execution_button = QPushButton("Review Corrective H3 Execution…", self)
+        self.h3_corrective_execution_button.setObjectName("h3_corrective_execution_button")
+        self.h3_corrective_execution_button.setEnabled(False)
+        self.h3_temporal_qc_button = QPushButton("Review H3 Temporal Visual QC…", self)
+        self.h3_temporal_qc_button.setObjectName("h3_temporal_qc_button")
+        self.h3_temporal_qc_button.setEnabled(False)
+        self.h3_trajectory_review_button = QPushButton("Review H3 Trajectory (No Generation)", self)
+        self.h3_trajectory_review_button.setObjectName("h3_trajectory_review_button")
+        self.h3_trajectory_review_button.setEnabled(False)
+        self.h3_trajectory_review_button.setToolTip(
+            "Review chained timeline composition guides after both earlier candidates were rejected. No execution."
+        )
+        self.h3_multi_anchor_execution_button = QPushButton(
+            "Review Multi-Anchor H3 Execution…", self
+        )
+        self.h3_multi_anchor_execution_button.setObjectName("h3_multi_anchor_execution_button")
+        self.h3_multi_anchor_execution_button.setEnabled(False)
+        self.h3_multi_anchor_execution_button.setToolTip(
+            "Review accepted trajectory, distinct live payload and hardware; separate one-use authorization required."
+        )
+        self.h3_multi_anchor_qc_button = QPushButton("Review Multi-Anchor Temporal QC…", self)
+        self.h3_multi_anchor_qc_button.setObjectName("h3_multi_anchor_qc_button")
+        self.h3_multi_anchor_qc_button.setEnabled(False)
+        self.h3_multi_anchor_qc_button.setToolTip(
+            "Inspect the exact generated multi-anchor candidate; no generation or media approval."
+        )
+        self.h3_verify_readiness_button.clicked.connect(self._verify_h3_operator_readiness)
+        self.h3_motion_review_button.clicked.connect(
+            lambda: self._verify_h3_operator_readiness(inspect_motion=True)
+        )
+        self.h3_qualify_execution_button.clicked.connect(self._open_h3_controlled_qualification)
+        self.h3_corrective_execution_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(corrective=True)
+        )
+        self.h3_trajectory_review_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(trajectory=True)
+        )
+        self.h3_multi_anchor_execution_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True)
+        )
+        self.h3_multi_anchor_qc_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True, temporal_qc=True)
+        )
+        self.h3_temporal_qc_button.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(corrective=True, temporal_qc=True)
+        )
+        checks.addWidget(self.h3_verify_readiness_button)
+        checks.addWidget(self.h3_motion_review_button)
+        run.addWidget(self.h3_qualify_execution_button)
+        recovery.addWidget(self.h3_corrective_execution_button)
+        quality.addWidget(self.h3_temporal_qc_button)
+        recovery.addWidget(self.h3_trajectory_review_button)
+        recovery.addWidget(self.h3_multi_anchor_execution_button)
+        quality.addWidget(self.h3_multi_anchor_qc_button)
+
+        self.h3_adaptive_review = QPushButton("Preview Adaptive Tracking (No Generation)", self)
+        self.h3_adaptive_launch = QPushButton("Review Adaptive H3 Execution…", self)
+        self.h3_adaptive_qc = QPushButton("Review Adaptive Temporal QC…", self)
+        for button in (self.h3_adaptive_review, self.h3_adaptive_launch, self.h3_adaptive_qc):
+            button.setEnabled(False)
+        recovery.addWidget(self.h3_adaptive_review)
+        recovery.addWidget(self.h3_adaptive_launch)
+        quality.addWidget(self.h3_adaptive_qc)
+        self.h3_adaptive_review.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(trajectory=True, adaptive=True)
+        )
+        self.h3_adaptive_launch.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(multi_anchor=True, adaptive=True)
+        )
+        self.h3_adaptive_qc.clicked.connect(
+            lambda: self._open_h3_controlled_qualification(
+                multi_anchor=True, temporal_qc=True, adaptive=True
+            )
+        )
+        self.h3_controls = (
+            self.h3_adaptive_review,
+            self.h3_adaptive_launch,
+            self.h3_adaptive_qc,
+            self.h3_verify_readiness_button,
+            self.h3_motion_review_button,
+            self.h3_qualify_execution_button,
+            self.h3_corrective_execution_button,
+            self.h3_temporal_qc_button,
+            self.h3_trajectory_review_button,
+            self.h3_multi_anchor_execution_button,
+            self.h3_multi_anchor_qc_button,
+        )
+        for box in (prep, run, quality, recovery):
+            box.addStretch()
         layout = QVBoxLayout(self)
-        layout.addWidget(guidance)
-        layout.addLayout(package_row)
-        layout.addLayout(boundary_row)
-        layout.addWidget(self.historical_boundary_group)
-        layout.addWidget(self.timed_span_group)
-        layout.addLayout(buttons)
+        layout.addWidget(self.refresh_button)
         layout.addWidget(self.table, 1)
-        layout.addWidget(self.monitor_group)
         layout.addWidget(self.summary)
-        layout.addWidget(self.details)
+        layout.addWidget(self.execution_tabs, 3)
+        self.execution_tabs.currentChanged.connect(self._history_tab_changed)
+        self._update_start_enabled()
+
+    def select_task(self, task_id: str, *, recovery: bool = False) -> None:
+        if self._automated_span_thread is not None or self._execution_active:
+            self.summary.setText("Finish monitoring the active task before switching tasks.")
+            return
+        self.refresh()
+        self.execution_tabs.setCurrentIndex(4 if recovery else 0)
+        if recovery:
+            self.recovery_task_id = task_id
+            self.recover_provider_button.setText(
+                f"Reconcile Accepted Provider Production — {task_id}"
+            )
+            self.recover_provider_button.setEnabled(True)
+            self.summary.setText(f"Legacy evidence recovery only for {task_id}. No generation.")
+            return
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 4)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == task_id:
+                self.table.selectRow(row)
+                return
+        self.summary.setText(
+            f"{task_id} unavailable. Check task readiness and approve its schedule in Production Planning."
+        )
+
+    def _scheduled_h3(self: Any) -> Any:
+        ui = self._service_provider()
+        if (
+            ui is None
+            or not self._selected_task_id
+            or self._execution_active
+            or self._automated_span_thread is not None
+        ):
+            raise RuntimeError("Select an idle scheduled video task.")
+        backend = ui.backend
+        return backend.scheduled_h3_service(
+            self._selected_task_id, self.profile.currentText()
+        ), backend
+
+    def _open_h3_controlled_qualification(
+        self: Any,
+        *,
+        corrective: bool = False,
+        temporal_qc: bool = False,
+        trajectory: bool = False,
+        multi_anchor: bool = False,
+        adaptive: bool = False,
+    ) -> None:
+        from vscs.infrastructure.production_execution.h3_controlled_qualification import (
+            H3ControlledQualificationService,
+        )
+        from vscs.infrastructure.production_execution.h3_corrective_qualification import (
+            H3CorrectiveQualificationService,
+        )
+        from vscs.infrastructure.production_execution.h3_multi_anchor_qualification import (
+            H3MultiAnchorQualificationService,
+        )
+        from vscs.infrastructure.production_execution.h3_trajectory_review import (
+            H3TrajectoryReviewService,
+        )
+        from vscs.presentation.widgets.h3_controlled_qualification_dialog import (
+            H3ControlledQualificationDialog,
+        )
+        from vscs.presentation.widgets.h3_temporal_qc_dialog import H3TemporalQCDialog
+        from vscs.presentation.widgets.h3_trajectory_review_dialog import H3TrajectoryReviewDialog
+
+        task_id = self._selected_task_id
+        try:
+            service, backend = self._scheduled_h3()
+            if trajectory:
+                trajectory_service = (
+                    H3TrajectoryReviewService(service, backend, adaptive=True)
+                    if adaptive
+                    else H3TrajectoryReviewService(service, backend)
+                )
+                trajectory_proposal = trajectory_service.prepare(task_id)
+                trajectory_dialog = H3TrajectoryReviewDialog(
+                    trajectory_service, trajectory_proposal, self
+                )
+                trajectory_dialog.exec()
+                self.summary.setText(trajectory_dialog.result_message)
+                return
+            qualification = (
+                H3MultiAnchorQualificationService(service, backend, task_id, adaptive=True)
+                if adaptive
+                else H3MultiAnchorQualificationService(service, backend, task_id)
+                if multi_anchor
+                else H3CorrectiveQualificationService(service, backend)
+                if corrective or temporal_qc
+                else H3ControlledQualificationService(service, backend)
+            )
+            if temporal_qc:
+                assert isinstance(qualification, H3CorrectiveQualificationService)
+                qc = H3TemporalQCDialog(qualification, task_id, self)
+                qc.exec()
+                self._refresh_timed_span_status()
+                self.summary.setText(qc.result_message)
+                return
+            prepared = qualification.prepare(task_id)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.summary.setText(
+                f"H3 qualification review BLOCKED: {exc}. No provider job submitted."
+            )
+            return
+        dialog = H3ControlledQualificationDialog(qualification, prepared, self)
+        dialog.exec()
+        self._refresh_timed_span_status()
+        self.summary.setText(dialog.result_message)
+
+    def _verify_h3_operator_readiness(self: Any, *, inspect_motion: bool = False) -> None:
+        """Operator-only read-only preflight. No execute() or provider submission."""
+        task_id = self._selected_task_id
+        try:
+            service, _backend = self._scheduled_h3()
+            preflight = service.preflight(task_id)
+        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
+            self.summary.setText(f"H3 preflight BLOCKED: {exc}. No provider request was sent.")
+            return
+        if inspect_motion:
+            if not preflight.motion_review:
+                self.summary.setText(
+                    "Exact H3 conditioning is unavailable for this plan. Check span and workflow authority. "
+                    "No provider job submitted."
+                )
+                return
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Governed H3 Motion Review (No Generation)")
+            dialog.resize(960, 720)
+            layout = QVBoxLayout(dialog)
+            details = QTextEdit(dialog)
+            details.setObjectName("h3_motion_review_details")
+            details.setReadOnly(True)
+            details.setPlainText(preflight.motion_review)
+            layout.addWidget(details)
+            close = QPushButton("Close (No Generation)", dialog)
+            close.clicked.connect(dialog.accept)
+            layout.addWidget(close)
+            dialog.exec()
+            self.summary.setText(
+                "H3 governed motion conditioning displayed; no provider job submitted or visual approval recorded."
+            )
+            return
+        resolution = preflight.resolution
+        frame_pairs = ", ".join(
+            f"{governed}/{native}"
+            for governed, native in zip(
+                preflight.governed_frame_counts, preflight.native_frame_counts, strict=True
+            )
+        )
+        summary = (
+            f"H3 authority READY: {preflight.span_count} governed span(s); "
+            f"policy {preflight.provider_profile_id}. "
+            f"Expected native {resolution.native_width}x{resolution.native_height}; "
+            f"governed output {resolution.target_width}x{resolution.target_height}; "
+            f"fit {resolution.fit_width}x{resolution.target_height}, "
+            f"{resolution.pad_left}px side padding each. Native size unverified. "
+            f"Governed/native frames per span: {frame_pairs}. "
+        )
+        try:
+            hardware = service.hardware_readiness()
+        except (MiniMaxH3AutomatedExecutionError, OSError, ValueError, RuntimeError) as exc:
+            self.summary.setText(
+                f"{summary}\nH3 hardware BLOCKED: {exc}. "
+                "No provider job submitted or media approved."
+            )
+            return
+        self.summary.setText(
+            f"{summary}\n{hardware.label()} "
+            "Readiness only — no provider job submitted or media approved."
+        )
 
     def refresh(self) -> None:
-        self._historical_boundary_reset("")
+        self._history_tab_changed(self.execution_tabs.currentIndex())
+        self.recovery_task_id = None
+        self.recover_provider_button.setEnabled(False)
+        self.recover_provider_button.setText("Reconcile Accepted Provider Production")
         self._poll_timer.stop()
         service = self._service_provider()
         self._candidates.clear()
@@ -416,6 +746,7 @@ class ProductionExecutionWorkspace(QWidget):
         self._injection_candidate = None
         self._provider_policy_profile = None
         self._provider_execution_readiness = None
+        self._update_start_enabled()
         self.provider_readiness_state.setText("Provider Readiness: not validated")
         self.validate_provider_readiness_button.setEnabled(False)
         self.provider_policy.blockSignals(True)
@@ -746,24 +1077,80 @@ class ProductionExecutionWorkspace(QWidget):
             )
         self.publish_boundary_button.setEnabled(status.closing_state != "published")
 
-    def _historical_boundary_reset(self, _text: str) -> None:
+    def _history_tab_changed(self, index: int) -> None:
+        if index == 4:
+            self._refresh_history()
+        else:
+            self.historical_choices = ()
+            self.historical_media.clear()
+            self._historical_boundary_reset()
+
+    def _refresh_history(self) -> None:
+        self._historical_boundary_reset()
+        self.historical_choices = ()
+        self.historical_media.clear()
+        self.historical_search.clear()
+        self.historical_exclusions.clear()
+        try:
+            service = self._service_provider()
+            if service is None:
+                self.historical_boundary_status.setText("Open a VSCS project first.")
+                return
+            self.historical_choices, reason = service.historical_media_choices()
+            self.historical_exclusions.setText(reason)
+        except Exception as exc:
+            self.historical_boundary_status.setText(f"Discovery blocked — {exc}")
+            return
+        self._filter_history("")
+
+    def _filter_history(self, query: str) -> None:
+        self._historical_boundary_reset()
+        combo = self.historical_media
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            for label, task_id, media_id in self.historical_choices:
+                if all(word in label.casefold() for word in query.casefold().split()):
+                    combo.addItem(label, (task_id, media_id))
+            combo.setCurrentIndex(-1)
+        finally:
+            combo.blockSignals(False)
+        if combo.count() == 1:
+            combo.setCurrentIndex(0)
+        elif not combo.count():
+            self.historical_boundary_status.setText(
+                "No matches. Clear the filter."
+                if query.strip()
+                else "No approved, selected historical videos available."
+            )
+
+    def _historical_boundary_reset(self) -> None:
         self._historical_boundary_evidence = None
         self.historical_publish_button.setEnabled(False)
-        self.historical_boundary_status.setText("Inspect a completed task before publication.")
+        self.historical_boundary_status.setText("Choose a video to inspect its closing boundary.")
 
     def _inspect_historical_boundary(self) -> None:
-        self._historical_boundary_evidence = None
-        self.historical_publish_button.setEnabled(False)
+        self._historical_boundary_reset()
+        choice = self.historical_media.currentData()
+        if not choice:
+            return
+        task_id, media_id = choice
         service = self._service_provider()
         if service is None:
             self.historical_boundary_status.setText("Open a VSCS project first.")
             return
         try:
-            evidence = service.historical_closing_boundary_eligibility(
-                self.historical_task_id.text().strip(), profile="production"
-            )
+            evidence = service.inspect_selected_history(task_id)
+            if evidence["task_id"] != task_id or evidence["media_id"] != media_id:
+                raise ValueError("Selection changed. Refresh historical media.")
         except Exception as exc:
             self.historical_boundary_status.setText(f"BLOCKED — {exc}")
+            return
+        if evidence.get("published_id"):
+            self.historical_boundary_status.setText(
+                f"PUBLISHED — {evidence['published_id']} · {evidence['media_id']} · "
+                f"frame {evidence['frame_index']}/{evidence['frame_count']} · SHA-256 {evidence['checksum_sha256']}"
+            )
             return
         self._historical_boundary_evidence = evidence
         self.historical_boundary_status.setText(
@@ -782,18 +1169,18 @@ class ProductionExecutionWorkspace(QWidget):
             return
         task_id = str(evidence["task_id"])
         try:
-            current = service.historical_closing_boundary_eligibility(task_id, profile="production")
+            current = service.inspect_selected_history(task_id)
             if current != evidence:
                 raise ValueError("Historical source evidence changed. Inspect again.")
         except Exception as exc:
-            self._historical_boundary_reset("")
+            self._historical_boundary_reset()
             self.historical_boundary_status.setText(f"BLOCKED — {exc}")
             return
         actor, accepted = QInputDialog.getText(
             self,
             "Publish Historical Closing Boundary",
             f"Confirm publication from approved media {evidence['media_id']} "
-            f"for {evidence['shot_id']}.\\nPublished by (human operator):",
+            f"for {evidence['shot_id']}.\nPublished by (human operator):",
         )
         if not accepted or not actor.strip():
             return
@@ -801,7 +1188,7 @@ class ProductionExecutionWorkspace(QWidget):
             self,
             "Confirm Governed Boundary Publication",
             f"Publish frame {evidence['frame_index']} of {evidence['frame_count']} "
-            f"from {evidence['media_id']}?\\nThis publishes continuity authority, "
+            f"from {evidence['media_id']}?\nThis publishes continuity authority, "
             "but does not modify the approved video or re-run production.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -809,6 +1196,15 @@ class ProductionExecutionWorkspace(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
+            if (
+                self._service_provider() is not service
+                or self.historical_media.currentData() != (task_id, evidence["media_id"])
+                or self._historical_boundary_evidence != evidence
+                or service.inspect_selected_history(task_id) != evidence
+            ):
+                raise ValueError(
+                    "Project, selection or evidence changed. Refresh historical media."
+                )
             boundary = service.publish_closing_boundary(
                 task_id, published_by=actor.strip(), profile="production"
             )
@@ -917,6 +1313,7 @@ class ProductionExecutionWorkspace(QWidget):
         self._refresh_package_status()
 
     def _refresh_timed_span_status(self) -> None:
+        self.stage_formation_button.hide()
         if self._selected_task_id is None:
             self._timed_span_status = None
             self._reset_timed_span_status()
@@ -980,8 +1377,41 @@ class ProductionExecutionWorkspace(QWidget):
             and self._provider_policy_profile.execution_adapter_id
             == "minimax_h3_automated_execution"
         )
+        if (
+            h3_selected
+            and self._selected_task_id
+            and status.state is TimedSpanAcceptanceState.PACKAGE_REQUIRED
+            and self.profile.currentText() == "production"
+        ):
+            from vscs.infrastructure.production_execution.h3_corrective_qualification import (
+                H3CorrectiveQualificationService,
+            )
+
+            self.timed_span_state.setText(
+                "Multi-span package required only for span orchestration. Single-span H3 uses separate qualification."
+            )
+            self.timed_span_detail.setText(
+                "Use Review H3 Temporal Visual QC for an eligible single-span candidate."
+            )
+            try:
+                service, backend = self._scheduled_h3()
+                summary = H3CorrectiveQualificationService(service, backend).candidate_summary(
+                    self._selected_task_id
+                )
+            except (RuntimeError, ValueError, OSError, AttributeError, KeyError, TypeError) as exc:
+                self.timed_span_detail.setText(f"Single-span H3 status unavailable — {exc}")
+            else:
+                self.timed_span_detail.setText(summary)
         h3_requires_approved_keyframes = h3_selected and bool(
             status.pending_keyframe_requirement_ids
+        )
+        self.stage_formation_button.setVisible(
+            bool(
+                h3_requires_approved_keyframes
+                and status.span_count == 2
+                and status.requirement_count == 1
+                and self.profile.currentText() == "production"
+            )
         )
         h3_waiting_for_visual_qc = (
             h3_selected and status.assembly_present and bool(status.pending_qc_requirement_ids)
@@ -1015,7 +1445,9 @@ class ProductionExecutionWorkspace(QWidget):
             self._provider_execution_readiness is not None
             and self._provider_execution_readiness.ready_to_execute
         )
-        self.run_automated_spans_button.setEnabled(automation_ready and readiness_ready)
+        self.run_automated_spans_button.setEnabled(
+            automation_ready and readiness_ready and not monolithic_h3
+        )
         self.build_span_packages_button.setEnabled(
             status.applicable
             and status.state is not TimedSpanAcceptanceState.PACKAGE_REQUIRED
@@ -1038,6 +1470,7 @@ class ProductionExecutionWorkspace(QWidget):
         )
 
     def _reset_timed_span_status(self) -> None:
+        self.stage_formation_button.hide()
         self.timed_span_state.setText("Timed Span Acceptance: -")
         self.timed_span_detail.setText(
             "Compile a dynamic Shot to inspect internal spans and Introduction Keyframes."
@@ -1487,6 +1920,117 @@ class ProductionExecutionWorkspace(QWidget):
         value = selected.strip()
         return value or None
 
+    def _prepare_formation(self: Any) -> None:
+        from vscs.infrastructure.production_execution.h3_progressive import FormationStage
+
+        from .h3_formation_review import review
+
+        try:
+            _, backend = self._scheduled_h3()
+            if self.profile.currentText() != "production":
+                raise ValueError("Select the production profile.")
+            stage = FormationStage(backend, self._selected_task_id)
+            if stage.complete:
+                review(self, stage)
+                return
+            if (stage.root / "launch.json").exists():
+                raise ValueError(
+                    "Opening launch already claimed. Inspect provider history before recovery. No automatic retry."
+                )
+            hardware = stage.service.hardware_readiness()
+            first = stage.first
+            if not self._confirm_one_use_video_gpu_authorization(
+                stage.task,
+                "production",
+                opening=stage.report,
+                detail_text=f"Only frames 0-{first.global_through_frame} ({first.provider_frame_count} native). Stop before the formation. No assembly or approval. {hardware.label()}",
+            ):
+                return
+            thread = QThread(self)
+            worker = _AutomatedSpanWorker(lambda: stage.render(hardware, authorized=True))
+            worker.moveToThread(thread)
+            thread.started.connect(worker.run)
+            worker.succeeded.connect(self._formation_ready)
+            worker.failed.connect(self._formation_failed)
+            worker.finished.connect(thread.quit)
+            worker.finished.connect(worker.deleteLater)
+            thread.finished.connect(self._automated_span_finished)
+            thread.finished.connect(thread.deleteLater)
+            self._automated_span_thread = thread
+            self._automated_span_worker = worker
+            self._set_timed_span_controls_busy(True)
+            self.summary.setText("Rendering H3 opening only. Wait for the verified boundary.")
+            thread.start()
+        except Exception as exc:
+            QMessageBox.warning(self, "H3 formation", str(exc))
+
+    @Slot(str)
+    def _formation_failed(self, message: str) -> None:
+        self.summary.setText(
+            "H3 opening stopped. Check launch evidence before considering any retry."
+        )
+        QMessageBox.warning(self, "H3 formation", message)
+
+    @Slot(object)
+    def _formation_ready(self, value: object) -> None:
+        self._provider_execution_readiness = None
+        self.summary.setText(
+            "Opening saved. Choose Prepare / Review H3 Formation again to review the introduction without another GPU run."
+        )
+
+    def _confirm_one_use_video_gpu_authorization(
+        self, task_id: str, profile: str, *, opening: Any = None, detail_text: str = ""
+    ) -> bool:
+        """Require an exact, copyable, per-attempt phrase before a real provider run."""
+        readiness = self._provider_execution_readiness
+        if opening is not None:
+            readiness = opening
+        elif readiness is None or not readiness.ready_to_execute:
+            return False
+        if readiness is None:
+            return False
+        phrase = f"AUTHORIZE VIDEO GPU {uuid4().hex}"
+        dialog = QDialog(self)
+        dialog.setWindowTitle("One-Use Video GPU Authorization")
+        layout = QVBoxLayout(dialog)
+        detail = QLabel(
+            "This will submit real video-generation work to the selected provider. "
+            "It may use substantial GPU memory and time. Generated video remains "
+            "unapproved until human review.\n\n"
+            f"Task: {task_id}\nExecution profile: {profile}\n"
+            f"Provider: {readiness.provider_profile_id}\n"
+            f"Provider plan: {opening.plan_id if opening is not None else readiness.provider_plan_id}\n{detail_text}\n"
+            "Copy the following one-use phrase and paste it into the field below:"
+        )
+        detail.setWordWrap(True)
+        layout.addWidget(detail)
+        if opening is not None:
+            audit = QTextEdit()
+            audit.setReadOnly(True)
+            audit.setPlainText(opening.motion_review)
+            layout.addWidget(audit)
+            dialog.resize(830, 620)
+        expected = QLineEdit(phrase)
+        expected.setReadOnly(True)
+        expected.setToolTip("Select and copy this qualification-specific phrase.")
+        layout.addWidget(expected)
+        entered = QLineEdit()
+        entered.setPlaceholderText("Paste the exact authorization phrase")
+        layout.addWidget(entered)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
+        entered.textChanged.connect(
+            lambda value: buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(
+                value == phrase
+            )
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        return dialog.exec() == QDialog.DialogCode.Accepted and entered.text() == phrase
+
     def _run_automated_span_orchestration(self) -> None:
         if self._selected_task_id is None or self._timed_span_status is None:
             return
@@ -1497,10 +2041,19 @@ class ProductionExecutionWorkspace(QWidget):
             return
         task_id = self._selected_task_id
         profile = self.profile.currentText()
+        authorized = self._provider_execution_readiness
+        if authorized is None or (
+            authorized.execution_adapter_id == "minimax_h3_automated_execution"
+            and authorized.span_count <= 1
+        ):
+            return
+        if not self._confirm_one_use_video_gpu_authorization(task_id, profile):
+            return
         thread = QThread(self)
         worker = _AutomatedSpanWorker(
             lambda: service.run_automated_timed_span_orchestration(
                 task_id,
+                authorized_readiness=authorized,
                 profile=profile,
             )
         )
@@ -1577,6 +2130,7 @@ class ProductionExecutionWorkspace(QWidget):
         self._refresh_timed_span_status()
 
     def _set_timed_span_controls_busy(self, busy: bool) -> None:
+        self.stage_formation_button.setEnabled(not busy)
         self.table.setEnabled(not busy)
         self.profile.setEnabled(not busy)
         self.provider_policy.setEnabled(
@@ -1849,7 +2403,7 @@ class ProductionExecutionWorkspace(QWidget):
                 profile=self.profile.currentText(),
             )
         except Exception as exc:
-            QMessageBox.warning(self, "Compile Production Package", str(exc))
+            QMessageBox.warning(self, "Prepare Execution Package", str(exc))
             self._refresh_package_status()
             return
         self._package_status = status
@@ -1869,6 +2423,30 @@ class ProductionExecutionWorkspace(QWidget):
         self._update_start_enabled()
 
     def _update_start_enabled(self) -> None:
+        h3 = (
+            self._provider_policy_profile is not None
+            and self._provider_policy_profile.execution_adapter_id
+            == "minimax_h3_automated_execution"
+        )
+        single = h3 and (self._timed_span_status is None or self._timed_span_status.span_count <= 1)
+        self.h3_guidance.setVisible(h3)
+        self.h3_guidance.setText(
+            "Select production for H3. For a continuous single span, go directly to Readiness & Preview. "
+            "Use Prepare Execution Package for multiple spans and review the required keyframes."
+        )
+        self.provider_readiness_state.setVisible(not single)
+        for control in self.h3_controls:
+            control.setVisible(single)
+            control.setEnabled(
+                single
+                and self.profile.currentText() == "production"
+                and bool(self._selected_task_id)
+                and not self._execution_active
+                and self._automated_span_thread is None
+            )
+        self.validate_provider_readiness_button.setVisible(not single)
+        self.start_button.setVisible(not h3)
+        self.run_automated_spans_button.setVisible(not single)
         timed_span_blocks_monolithic_start = (
             self._timed_span_status is not None and self._timed_span_status.applicable
         ) or (
@@ -1885,6 +2463,8 @@ class ProductionExecutionWorkspace(QWidget):
         )
 
     def _start(self) -> None:
+        if not self.start_button.isEnabled():
+            return
         if self._selected_task_id is None:
             return
         service = self._service_provider()

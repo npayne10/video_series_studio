@@ -80,6 +80,7 @@ def run_read_only_preflight(
         "span_job_id": prepared.report.span_job_ids[0],
         "workflow_fingerprint": prepared.report.workflow_fingerprints[0],
         "model_config_fingerprint": prepared.report.model_config_fingerprints[0],
+        "resolution": prepared.report.resolution.to_dict(),
         "governed_frames": span.governed_frame_count,
         "provider_native_frames": span.provider_frame_count,
         "fps": package.frames_per_second,

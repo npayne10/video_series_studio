@@ -15,6 +15,7 @@ from vscs.application.caps.structured_specification import (
     SPECIFICATION_METADATA_KEY,
     CAPStructuredSpecification,
 )
+from vscs.application.caps.visual_prompt import compile_visual_prompt
 from vscs.domain.assets.models import AssetCategory
 from vscs.domain.caps import CanonicalAssetProfile, CanonicalReferenceView, CAPStatus
 
@@ -146,26 +147,8 @@ def prepare_visual_identity(
         if DESIGN_REVIEW_KEY in metadata
         else ""
     )
-    details = "; ".join(f"{key}: {value}" for key, value in accepted)
-    if not details:
-        details = "(No approved-for-Draft physical design decisions)"
-    prompt = (
-        f"PROPOSED MASTER REFERENCE CANDIDATE — NOT APPROVED. "
-        f"Single {category.value} asset: {cap.title}. "
-        f"Use only these human-reviewed Draft design decisions: {details}. "
-        "Preserve asset category identity, physical geometry, materials and stable appearance. "
-        "Do not add unreviewed features, internal assets as exterior silhouette, "
-        "temporary Shot actions, characters, extra signage, or unsupported equipment. "
-        "Related assets retain separate canonical identities; do not invent their "
-        "physical appearance from containment or adjacency alone. "
-        "Unresolved/deferred features are NOT authoritative; do not guess them. "
-        "Neutral studio reference, complete subject visible, reproducible framing."
-    )
-    negative = (
-        "identity substitution, extra assets, invented silhouette, unreviewed markings, "
-        "changed dimensions, temporary blinking or pulse, cinematic scene, "
-        "text overlays, unverified attachments, inconsistent geometry"
-    )
+    compiled = compile_visual_prompt(category, cap.title, accepted)
+    blockers.extend(compiled.blockers)
     missing = tuple(view for view in required_views if view not in present_views)
     if CanonicalReferenceView.MASTER in present_views:
         blockers.append(
@@ -183,8 +166,8 @@ def prepare_visual_identity(
         continuity_context=spec.continuity_rules if spec is not None else (),
         dependency_asset_ids=spec.dependency_asset_ids if spec is not None else (),
         blockers=tuple(blockers),
-        master_candidate_prompt=prompt,
-        negative_prompt=negative,
+        master_candidate_prompt=compiled.positive,
+        negative_prompt=compiled.negative,
         required_reference_views=required_views,
         missing_reference_views=missing,
     )

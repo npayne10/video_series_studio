@@ -1,4 +1,4 @@
-"""Read-only CAP DOCX preview and explicitly reviewed Draft CAP import.
+"""Read-only CAP document preview and explicitly reviewed Draft CAP import.
 
 This module never auto-creates assets, CAPs, references, or approvals. The operator
 must map a proposal to an existing Draft CAP before applying the specification.
@@ -10,6 +10,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -19,6 +20,11 @@ from vscs.application.caps.structured_specification import (
     CAPStructuredSpecificationService,
 )
 from vscs.domain.assets.models import AssetCategory
+
+if TYPE_CHECKING:
+    from vscs.application.caps.design_completion import DesignReviewPackage
+    from vscs.application.caps.legacy_document_import import LegacyCAPProposal
+    from vscs.domain.caps import CanonicalAssetProfile
 
 _WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _ID = re.compile(r"^CAP-([A-Z]{3})-(\d{3,})\s+v\d+(?:\.\d+)?$", re.IGNORECASE)
@@ -173,6 +179,15 @@ def preview_cap_docx(path: Path) -> tuple[CAPDocumentProposal, ...]:
     return tuple(proposals)
 
 
+def preview_cap_document(path: Path) -> tuple[CAPDocumentProposal, ...]:
+    """Dispatch by supported source format, not by filename identity."""
+    if path.suffix.casefold() == ".docx":
+        return preview_cap_docx(path)
+    from vscs.application.caps.legacy_document_import import preview_legacy_cap
+
+    return (preview_legacy_cap(path),)
+
+
 class CAPDocumentImportService:
     """Explicit, fail-closed handoff from preview to existing Draft CAP."""
 
@@ -187,6 +202,10 @@ class CAPDocumentImportService:
         attributes: dict[str, str],
         allowed_variants: dict[str, tuple[str, ...]] | None = None,
     ) -> CAPStructuredSpecification:
+        from vscs.application.caps.legacy_document_import import LegacyCAPProposal
+
+        if isinstance(proposal, LegacyCAPProposal):
+            raise CAPDocumentImportError("Legacy CAP requires explicit field-level reconciliation")
         spec = proposal.to_draft_specification(
             target_asset_id=target_asset_id,
             attributes=attributes,
@@ -198,3 +217,23 @@ class CAPDocumentImportService:
                 "Existing structured CAP draft requires separate revision review"
             )
         return self.specifications.save_draft(spec)
+
+    def apply_legacy_reviewed(
+        self,
+        proposal: LegacyCAPProposal,
+        *,
+        source_path: Path,
+        expected_cap: CanonicalAssetProfile,
+        review: DesignReviewPackage,
+        variants: dict[str, tuple[str, ...]] | None = None,
+    ) -> CAPStructuredSpecification:
+        from vscs.application.caps.legacy_document_import import apply_legacy_reviewed
+
+        return apply_legacy_reviewed(
+            self.specifications,
+            proposal,
+            source_path=source_path,
+            expected_cap=expected_cap,
+            review=review,
+            variants=variants,
+        )

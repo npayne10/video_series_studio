@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from vscs.domain.camera_height import relative_height_text
+
 
 class ProductionProviderPromptError(ValueError):
     """Raised when approved production authority cannot become a safe provider prompt."""
@@ -121,6 +123,9 @@ class ProductionProviderPromptCompiler:
                 "approved production authority contains no provider-facing visual/action content"
             )
 
+        # Preserve the height datum even when the optional camera prose is too long.
+        if relative := relative_height_text(camera):
+            essential_positive.append(f"Position the camera {relative}.")
         positive_prompt, omitted_optional_sections = self._bounded_scene_prompt(
             essential_positive,
             optional_positive,

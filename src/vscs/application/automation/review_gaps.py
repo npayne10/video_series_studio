@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .canonical_readiness import canonical_finding
 from .contracts import AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalService
 
@@ -73,24 +74,20 @@ class ProposalReviewGapDetectionService:
         for asset in (
             item for item in current if item.proposal_type is AutomationProposalType.ASSET
         ):
-            if str(asset.payload.get("canonical_status", "")) != "resolved":
+            finding = canonical_finding(self.proposals, asset)
+            if finding:
                 gaps.append(
                     ReviewGap(
                         gap_id=f"asset:{asset.proposal_id}",
-                        severity=ReviewGapSeverity.BLOCKER,
-                        category="canonical_asset",
+                        severity=ReviewGapSeverity.INFO
+                        if finding.deferred
+                        else ReviewGapSeverity.BLOCKER,
+                        category="canonical_maintenance" if finding.deferred else "canonical_asset",
                         target_id=asset.target_id,
                         proposal_id=asset.proposal_id,
-                        summary="Canonical asset identity is unresolved.",
-                        evidence=str(
-                            asset.payload.get(
-                                "resolution_note", "No fully resolved canonical asset."
-                            )
-                        ),
-                        repair_suggestion=(
-                            "Resolve this entity against existing XPD/CAP/Master Reference authority or "
-                            "complete human canonical creation/review. Do not invent or auto-approve an asset."
-                        ),
+                        summary=finding.summary,
+                        evidence=finding.evidence,
+                        repair_suggestion=finding.repair,
                     )
                 )
 

@@ -66,6 +66,32 @@ class H3PersistedAuthoritySource:
             raise H3ReferenceGovernanceError(
                 "Persisted ProductionPackage is not the current planning authority"
             )
+        # Generated opening candidates require their exact request/attempt and
+        # explicit named human review to remain current at the execution boundary.
+        production = source.universal_description.get("production", {})
+        reference_plan = production.get("reference_plan", {})
+        if isinstance(reference_plan, dict):
+            from vscs.application.production_execution.shot_opening_approval import (
+                is_generated_opening_path,
+            )
+
+            if any(
+                is_generated_opening_path(str(row.get("source_path") or ""))
+                for row in reference_plan.get("references", [])
+                if isinstance(row, dict)
+            ):
+                from vscs.application.governed_reference_suitability import (
+                    GovernedReferenceSuitabilityService,
+                )
+
+                try:
+                    GovernedReferenceSuitabilityService(
+                        self.packages.projects
+                    ).verify_generated_openings_for_execution(source)
+                except Exception as exc:
+                    raise H3ReferenceGovernanceError(
+                        f"Generated opening authority is not current: {exc}"
+                    ) from exc
         return task, source
 
 

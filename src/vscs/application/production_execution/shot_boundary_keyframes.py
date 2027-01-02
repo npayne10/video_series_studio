@@ -88,6 +88,28 @@ class GovernedClosingBoundaryFrame:
         }
 
 
+def boundary_evidence(frame: GovernedClosingBoundaryFrame) -> dict[str, object]:
+    """Bind review to publication and content without exposing file paths."""
+    return {
+        key: value
+        for key, value in frame.to_dict().items()
+        if key
+        in {
+            "boundary_id",
+            "shot_id",
+            "image_sha256",
+            "source_media_id",
+            "source_media_revision",
+            "source_media_sha256",
+            "frame_index",
+            "frame_count",
+            "frame_rate",
+            "width",
+            "height",
+        }
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class OpeningShotBoundaryAuthority:
     """Resolved opening authority for one target shot."""
@@ -240,6 +262,12 @@ class GovernedShotBoundaryStore:
                 "A shot cannot inherit its opening boundary from its own closing boundary."
             )
         closing = self.require_current_closing(source_shot_id)
+        if "boundary_evidence" in mapping and mapping["boundary_evidence"] != boundary_evidence(
+            closing
+        ):
+            raise GovernedShotBoundaryError(
+                "Published closing frame changed since continuity review. Refresh and approve continuity again."
+            )
         return OpeningShotBoundaryAuthority(
             shot_id=normalized_shot,
             mode=mode,

@@ -26,6 +26,7 @@ from vscs.infrastructure.production_execution import (
     MiniMaxH3SpanExecution,
     MiniMaxH3SpanOrchestrationError,
 )
+from vscs.infrastructure.production_execution.h3_resolution import H3ResolutionPlan
 from vscs.infrastructure.production_execution.minimax_h3_span_orchestration import (
     FFmpegMiniMaxH3SpanNormalizer,
 )
@@ -228,6 +229,7 @@ class _Normalizer:
         provider_frame_count: int,
         governed_frame_count: int,
         frames_per_second: int,
+        resolution: H3ResolutionPlan,
     ) -> Path:
         assert source_path.is_file()
         self.calls.append((provider_frame_count, governed_frame_count, frames_per_second))
@@ -262,6 +264,9 @@ class _Assembler:
 @pytest.fixture
 def observed_mock_assembly_frames(monkeypatch: pytest.MonkeyPatch) -> None:
     """The existing fake assembler writes placeholder bytes, not encoded MP4."""
+    monkeypatch.setattr(
+        FFmpegMiniMaxH3SpanNormalizer, "require_dimensions", lambda self, path, w, h: None
+    )
     monkeypatch.setattr(
         FFmpegMiniMaxH3SpanNormalizer,
         "_frame_count",
@@ -330,9 +335,13 @@ def test_h3_orchestration_persists_provider_plan_and_output_manifest(
     assert all(span["guide_frame_idx"] == 0 for span in payload["spans"])
     assert all(span["temporal_asset_gate"] is False for span in payload["spans"])
     assert payload["final_path"] == str(result.final_path)
+    assert (payload["verified_final_width"], payload["verified_final_height"]) == (1280, 720)
+    assert all(span["resolution"]["pad_left"] == 18 for span in payload["spans"])
 
 
-def test_h3_orchestration_frees_provider_memory_when_second_span_fails(tmp_path: Path) -> None:
+def test_h3_orchestration_frees_provider_memory_when_second_span_fails(
+    tmp_path: Path, observed_mock_assembly_frames: None
+) -> None:
     compiled = _compiled(tmp_path)
     _approve_intro(tmp_path, compiled)
     provider = _Provider(tmp_path, fail_sequence=2)
@@ -350,7 +359,9 @@ def test_h3_orchestration_frees_provider_memory_when_second_span_fails(tmp_path:
     assert provider.freed is True
 
 
-def test_h3_orchestration_rejects_final_output_outside_project(tmp_path: Path) -> None:
+def test_h3_orchestration_rejects_final_output_outside_project(
+    tmp_path: Path, observed_mock_assembly_frames: None
+) -> None:
     compiled = _compiled(tmp_path)
     _approve_intro(tmp_path, compiled)
     provider = _Provider(tmp_path)
@@ -453,3 +464,28 @@ def test_h3_orchestration_result_preserves_raw_and_normalized_span_order(
         "span-001.mp4",
         "span-002.mp4",
     )
+
+
+def test_h3_assembly_spatial_mismatch_blocks_manifest(
+    tmp_path: Path, observed_mock_assembly_frames: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    compiled = _compiled(tmp_path)
+    _approve_intro(tmp_path, compiled)
+    provider = _Provider(tmp_path)
+    service = GovernedMiniMaxH3SpanOrchestrationService(
+        tmp_path, provider=provider, normalizer=_Normalizer(), assembler=_Assembler()
+    )
+    probed = []
+
+    def reject_final(self, path, width, height):
+        probed.append((path, width, height))
+        if path.name.endswith("governed-h3-assembled.mp4"):
+            raise MiniMaxH3SpanOrchestrationError("H3 output spatial authority mismatch")
+
+    monkeypatch.setattr(FFmpegMiniMaxH3SpanNormalizer, "require_dimensions", reject_final)
+    with pytest.raises(MiniMaxH3SpanOrchestrationError, match="spatial authority mismatch"):
+        service.run(compiled)
+    assert len(probed) == 3
+    assert all((width, height) == (1280, 720) for _, width, height in probed)
+    assert not list((tmp_path / ".vscs" / "h3_span_orchestration").rglob("orchestration.json"))
+    assert provider.freed

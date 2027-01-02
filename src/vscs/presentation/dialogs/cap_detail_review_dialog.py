@@ -47,6 +47,7 @@ class CAPDetailReviewDialog(QDialog):
         quality_issues: tuple[DesignQualityIssue, ...] = (),
         field_provenance: tuple[CAPFieldProvenance, ...] = (),
         previous_review: DesignReviewPackage | None = None,
+        legacy_document: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -80,6 +81,12 @@ class CAPDetailReviewDialog(QDialog):
             "If every field is rejected or deferred, Save retains an immutable "
             "review-only decision record; no CAP specification or approval is created."
         )
+        if legacy_document:
+            note.setText(
+                "Legacy source evidence is not current canon. Review every field; default is Defer. "
+                "Use Edit and record a reason for corrections. For registry and markings, record "
+                "the current identity and MASTER review. Unmapped and deferred content is not imported."
+            )
         note.setWordWrap(True)
         layout.addWidget(note)
         self.apply_source_suggestions = QPushButton(
@@ -87,6 +94,7 @@ class CAPDetailReviewDialog(QDialog):
         )
         self.apply_source_suggestions.clicked.connect(self._apply_source_suggestions)
         layout.addWidget(self.apply_source_suggestions)
+        self.apply_source_suggestions.setVisible(not legacy_document)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget()
@@ -151,8 +159,12 @@ class CAPDetailReviewDialog(QDialog):
                         if provenance.shot_authority
                         else ""
                     )
-                    + "Story-source candidate: Accept only after checking. "
-                    "AI-only or unresolved: Defer unless independently designed."
+                    + (
+                        "Legacy source: verify against current project authority."
+                        if legacy_document
+                        else "Story-source candidate: Accept only after checking. "
+                        "AI-only or unresolved: Defer unless independently designed."
+                    )
                 )
                 trace.setWordWrap(True)
                 field_block.addWidget(trace)

@@ -77,6 +77,28 @@ class PersistedGovernedReferencePlanSource:
             )
         return None
 
+    def review_history(self, shot_id: str) -> tuple[dict[str, Any], ...]:
+        """Only earlier, unambiguous live records from this episode may provide suggestions."""
+        episode, sep, _ = shot_id.partition("-SCN-")
+        if not sep:
+            return ()
+        rows = self._load_store().get("governed_reference_plans", [])
+        found: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            key = str(row.get("shot_id") or "")
+            if (
+                not key.startswith(episode + sep)
+                or key >= shot_id
+                or not key.replace("-", "").isalnum()
+            ):
+                continue
+            if key in found:
+                raise GovernedReferencePlanSourceError(f"Duplicate reference history for {key}")
+            found[key] = row
+        return tuple(found[key] for key in sorted(found, reverse=True))
+
     def save_reference_plan(
         self,
         shot_id: str,

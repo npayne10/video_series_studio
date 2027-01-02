@@ -19,6 +19,7 @@ from vscs.application.asset_resolution import (
 )
 from vscs.application.projects import ProjectNotOpenError, ProjectService
 from vscs.domain.assets import AssetCategory
+from vscs.domain.camera_height import CameraHeightFrame, checked_height, height_frame
 
 from .asset_resolver import GovernedAssetResolutionService, ShotAssetVisualScope
 from .shot_planning import CinematicCoverageRole, GovernedShotPlanningService, ShotPlan
@@ -103,6 +104,19 @@ class CameraPlan:
     asset_context_hash: str = ""
     camera_profile_hash: str = ""
     status: CameraPlanStatus = CameraPlanStatus.DRAFT
+    camera_height_frame: CameraHeightFrame = CameraHeightFrame.GROUND
+
+
+def camera_contract(plan: CameraPlan) -> dict[str, Any]:
+    """Keep legacy physical plan fingerprints unchanged. Retain explicit overrides."""
+    payload = asdict(plan)
+    if (
+        payload.get("camera_height_frame") == CameraHeightFrame.GROUND
+        and height_frame({"continuity_notes": payload.get("continuity_notes")})
+        is CameraHeightFrame.GROUND
+    ):
+        payload.pop("camera_height_frame")
+    return payload
 
 
 class GovernedCameraPlanningService:
@@ -153,6 +167,16 @@ class GovernedCameraPlanningService:
         return tuple((item.asset_id, item.name) for item in result.items)
 
     def suggested_plan(self, shot_id: str) -> CameraPlan:
+        from ..automation.plan_reconciliation import preview
+
+        try:
+            result = preview(self, shot_id).candidate
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedCameraPlanningError(str(exc)) from exc
+        assert isinstance(result, CameraPlan)
+        return result
+
+    def default_plan(self, shot_id: str) -> CameraPlan:
         """Return deterministic production-oriented camera defaults without persisting them."""
         shot = self._require_ready_shot(shot_id)
         text = " ".join(
@@ -311,8 +335,26 @@ class GovernedCameraPlanningService:
     def create_suggested(self, shot_id: str) -> CameraPlan:
         if self.plan(shot_id) is not None:
             raise GovernedCameraPlanningError(f"Camera Plan already exists for {shot_id}")
-        plan = self.suggested_plan(shot_id)
-        self._write((*self.list_plans(), plan))
+        from ..automation.plan_reconciliation import apply_review, preview
+
+        try:
+            review = preview(self, shot_id)
+            if review.proposal is not None:
+                created = apply_review(self, review)
+                assert isinstance(created, CameraPlan)
+                return created
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise GovernedCameraPlanningError(str(exc)) from exc
+        plan = review.candidate
+        assert isinstance(plan, CameraPlan)
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
+        return plan
+
+    def create_default(self, shot_id: str) -> CameraPlan:
+        plan = self.default_plan(shot_id)
+        if self.plan(plan.shot_id) is not None:
+            raise GovernedCameraPlanningError("Plan already exists")
+        self._write((*self.list_plans(), plan), (plan.shot_id, {"source": "Planner defaults"}))
         return plan
 
     def create(
@@ -332,6 +374,8 @@ class GovernedCameraPlanningService:
         continuity_notes: str = "",
         camera_constraints: tuple[str, ...] = (),
         camera_profile_asset_id: str = "",
+        camera_height_frame: CameraHeightFrame = CameraHeightFrame.GROUND,
+        _receipt: dict[str, Any] | None = None,
     ) -> CameraPlan:
         shot = self._require_ready_shot(shot_id)
         if self.plan(shot.shot_id) is not None:
@@ -345,7 +389,8 @@ class GovernedCameraPlanningService:
             movement=movement,
             lens_family=lens_family,
             focal_length_mm=self._focal_length(focal_length_mm),
-            camera_height_m=self._camera_height(camera_height_m),
+            camera_height_m=self._camera_height(camera_height_m, camera_height_frame),
+            camera_height_frame=CameraHeightFrame(camera_height_frame),
             screen_direction=screen_direction,
             composition=self._required(composition, "Composition"),
             focus_strategy=self._required(focus_strategy, "Focus strategy"),
@@ -357,7 +402,7 @@ class GovernedCameraPlanningService:
             asset_context_hash=self._asset_context_hash(shot.shot_id),
             camera_profile_hash=self._profile_hash(profile_id),
         )
-        self._write((*self.list_plans(), plan))
+        self._write((*self.list_plans(), plan), (plan.shot_id, _receipt or {"source": "Manual"}))
         return plan
 
     def update(
@@ -377,6 +422,8 @@ class GovernedCameraPlanningService:
         continuity_notes: str,
         camera_constraints: tuple[str, ...],
         camera_profile_asset_id: str,
+        camera_height_frame: CameraHeightFrame | None = None,
+        _receipt: dict[str, Any] | None = None,
     ) -> CameraPlan:
         current = self._require_plan(shot_id)
         if current.status is not CameraPlanStatus.DRAFT:
@@ -385,6 +432,8 @@ class GovernedCameraPlanningService:
             )
         shot = self._require_ready_shot(current.shot_id)
         profile_id = camera_profile_asset_id.strip().upper()
+        if camera_height_frame is None:
+            camera_height_frame = current.camera_height_frame
         updated = replace(
             current,
             shot_size=shot_size,
@@ -392,7 +441,8 @@ class GovernedCameraPlanningService:
             movement=movement,
             lens_family=lens_family,
             focal_length_mm=self._focal_length(focal_length_mm),
-            camera_height_m=self._camera_height(camera_height_m),
+            camera_height_m=self._camera_height(camera_height_m, camera_height_frame),
+            camera_height_frame=CameraHeightFrame(camera_height_frame),
             screen_direction=screen_direction,
             composition=self._required(composition, "Composition"),
             focus_strategy=self._required(focus_strategy, "Focus strategy"),
@@ -404,11 +454,16 @@ class GovernedCameraPlanningService:
             asset_context_hash=self._asset_context_hash(shot.shot_id),
             camera_profile_hash=self._profile_hash(profile_id),
         )
-        self._replace(updated)
+        if _receipt is None:
+            from ..automation.plan_reconciliation import changed_fields
+
+            _receipt = {"source": "Manual edit", "fields": changed_fields(current, updated)}
+        self._replace(updated, _receipt)
         return updated
 
     def mark_ready(self, shot_id: str) -> CameraPlan:
         current = self._require_plan(shot_id)
+        self._camera_height(current.camera_height_m, current.camera_height_frame)
         if current.status is CameraPlanStatus.READY:
             if self.is_production_ready(current):
                 return current
@@ -475,6 +530,10 @@ class GovernedCameraPlanningService:
         )
 
     def is_production_ready(self, plan: CameraPlan) -> bool:
+        try:
+            checked_height(plan.camera_height_m, plan.camera_height_frame)
+        except ValueError:
+            return False
         shot = self.shots.plan(plan.shot_id)
         return (
             plan.status is CameraPlanStatus.READY
@@ -491,6 +550,10 @@ class GovernedCameraPlanningService:
         if plan is None:
             return ("No Camera Plan exists for this Shot.",)
         findings: list[str] = []
+        try:
+            checked_height(plan.camera_height_m, plan.camera_height_frame)
+        except ValueError as exc:
+            findings.append(str(exc))
         if not self.is_upstream_current(plan):
             findings.append("Shot contract changed")
         if not self.assets.shot_ready(shot_id):
@@ -555,17 +618,23 @@ class GovernedCameraPlanningService:
             raise GovernedCameraPlanningError(f"Camera Plan not found for Shot: {shot_id}")
         return plan
 
-    def _replace(self, updated: CameraPlan) -> None:
+    def _replace(self, updated: CameraPlan, receipt: dict[str, Any] | None = None) -> None:
         self._write(
             tuple(
                 updated if plan.shot_id == updated.shot_id else plan for plan in self.list_plans()
-            )
+            ),
+            (updated.shot_id, receipt) if receipt else None,
         )
 
-    def _write(self, plans: tuple[CameraPlan, ...]) -> None:
+    def _write(
+        self, plans: tuple[CameraPlan, ...], event: tuple[str, dict[str, Any]] | None = None
+    ) -> None:
         path = self.planning_file
         path.parent.mkdir(parents=True, exist_ok=True)
+        from ..automation.plan_reconciliation import history_for_write
+
         payload = {
+            "proposal_history": history_for_write(path, plans, event),
             "schema_version": self.SCHEMA_VERSION,
             "camera_plans": [
                 self._to_dict(plan) for plan in sorted(plans, key=lambda item: item.shot_id)
@@ -670,10 +739,11 @@ class GovernedCameraPlanningService:
         return value
 
     @staticmethod
-    def _camera_height(value: float) -> float:
-        if value < 0.05 or value > 100.0:
-            raise GovernedCameraPlanningError("Camera height must be between 0.05 m and 100 m")
-        return round(float(value), 3)
+    def _camera_height(value: float, frame: CameraHeightFrame = CameraHeightFrame.GROUND) -> float:
+        try:
+            return checked_height(value, frame)
+        except ValueError as exc:
+            raise GovernedCameraPlanningError(str(exc)) from exc
 
     @staticmethod
     def _values(values: tuple[str, ...]) -> tuple[str, ...]:
@@ -706,6 +776,7 @@ class GovernedCameraPlanningService:
     @staticmethod
     def _to_dict(plan: CameraPlan) -> dict[str, Any]:
         raw = asdict(plan)
+        raw["camera_height_frame"] = plan.camera_height_frame.value
         raw["shot_size"] = plan.shot_size.value
         raw["angle"] = plan.angle.value
         raw["movement"] = plan.movement.value
@@ -717,6 +788,8 @@ class GovernedCameraPlanningService:
 
     @staticmethod
     def _from_dict(raw: dict[str, Any]) -> CameraPlan:
+        if isinstance(raw["camera_height_m"], bool):
+            raise ValueError("Camera height must be numeric")
         return CameraPlan(
             camera_plan_id=str(raw["camera_plan_id"]).strip().upper(),
             shot_id=str(raw["shot_id"]).strip().upper(),
@@ -726,6 +799,7 @@ class GovernedCameraPlanningService:
             lens_family=LensFamily(str(raw["lens_family"])),
             focal_length_mm=int(raw["focal_length_mm"]),
             camera_height_m=float(raw["camera_height_m"]),
+            camera_height_frame=height_frame(raw),
             screen_direction=ScreenDirection(str(raw["screen_direction"])),
             composition=str(raw["composition"]),
             focus_strategy=str(raw["focus_strategy"]),

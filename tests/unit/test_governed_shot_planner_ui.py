@@ -364,3 +364,40 @@ def test_replan_preview_marks_produced_prefix_preserved_before_mutation(
     assert "003 —" in message and "REGENERATED" in message
     assert shots.list_plans(scene_id=scene.scene_id) == current
     context.shutdown()
+
+
+def test_shot_planner_uses_shared_hardware_observation_without_replanning(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    from datetime import UTC, datetime
+
+    from vscs.infrastructure.configuration import hardware_observation as module
+    from vscs.infrastructure.configuration.hardware_observation import (
+        GraphicsDevice,
+        GraphicsInventory,
+        HardwareObservation,
+        HardwareObservationService,
+    )
+
+    context, shots, _legacy, scene = _planning(tmp_path)
+    service = context.services.require(HardwareObservationService)
+    shots.hardware_observation = service
+    device = GraphicsDevice("RTX 5060 Ti", 16 * 1024**3, 14 * 1024**3)
+
+    def observe(endpoint):
+        return HardwareObservation(
+            endpoint, datetime.now(UTC), GraphicsInventory((device,)), GraphicsInventory((device,))
+        )
+
+    monkeypatch.setattr(module, "observe_hardware", observe)
+    dialog = GovernedShotPlannerDialog(shots, scene)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    before = shots.list_plans(scene_id=scene.scene_id)
+    assert service.request_refresh()
+    qtbot.waitUntil(lambda: "RTX 5060 Ti" in dialog.hardware_label.text(), timeout=5000)
+    assert "maximum governed Shot 20s" in dialog.hardware_label.text()
+    assert shots.list_plans(scene_id=scene.scene_id) == before
+    assert not (shots.projects.project_directory / shots.HARDWARE_CAPABILITY_FILE).exists()
+    dialog.close()
+    context.shutdown()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from vscs.application.acpp.reference_roles import ReferenceRole
 from vscs.application.production_execution.provider_policy_profiles import (
     ProviderPolicyProfile,
     ProviderPolicyProfileRegistry,
@@ -30,6 +31,19 @@ def default_provider_policy_profile_registry() -> ProviderPolicyProfileRegistry:
                 native_frame_rule="17k+5",
                 max_reference_images=5,
                 execution_adapter_id=MINIMAX_H3_EXECUTION_ADAPTER_ID,
+                # Locally verified MiniMaxH3ReferenceToVideo ref_image_size="match":
+                # independent picture dimensions, downscale by pixel area, no crop.
+                independent_reference_aspect_roles=frozenset(
+                    {
+                        ReferenceRole.PRIMARY_IDENTITY,
+                        ReferenceRole.SECONDARY_IDENTITY,
+                        ReferenceRole.GROUP_IDENTITY,
+                        ReferenceRole.ENVIRONMENT_REFERENCE,
+                        ReferenceRole.BACKGROUND_IDENTITY,
+                        ReferenceRole.PROP_REFERENCE,
+                        ReferenceRole.FURNITURE_REFERENCE,
+                    }
+                ),
             ),
             ProviderPolicyProfile(
                 profile_id=LTX25_CANDIDATE_C_POLICY_PROFILE_ID,

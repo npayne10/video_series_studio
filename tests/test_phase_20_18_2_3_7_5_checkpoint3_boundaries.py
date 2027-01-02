@@ -60,7 +60,7 @@ def test_boundary_ui_blocks_until_verified(qtbot, tmp_path):
     assert not workspace.boundary_inspect.isEnabled()
     workspace._inspect_boundary()
     assert "BLOCKED" in workspace.boundary_status.text()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_boundary_ui_decodes_actual_qt_png_without_geometry_expansion(qtbot, tmp_path, monkeypatch):

@@ -15,7 +15,8 @@ from typing import ClassVar
 from vscs.application.assets import AssetNotFoundError, AssetService
 from vscs.domain.assets import Asset, AssetCategory, AssetCreate, AssetStatus
 
-from .contracts import AutomationProposal, AutomationProposalType
+from .canonical_review_state import LOCAL_SCOPES, revise_proposal, scoped_resolution
+from .contracts import AutomationProposal, AutomationProposalStatus, AutomationProposalType
 from .service import AutomationProposalService
 
 
@@ -235,11 +236,7 @@ class CanonicalScopeReviewService:
         prompt_elements = 0
         scene_continuity = 0
         for proposal, recommendation in eligible:
-            payload = dict(proposal.payload)
-            payload["canonical_scope"] = recommendation.scope.value
-            payload["canonical_scope_reviewed_by"] = reviewer
-            payload["canonical_scope_resolution_source"] = "human_bulk_safe_review"
-            self._proposals.save(replace(proposal, payload=payload))
+            self._save_scope(proposal, recommendation.scope, reviewer, "human_bulk_safe_review")
             if recommendation.scope is CanonicalScope.PROMPT_ELEMENT:
                 prompt_elements += 1
             else:
@@ -265,10 +262,48 @@ class CanonicalScopeReviewService:
                 f"{entity_name!r} already has a canonical XPD identity. "
                 "Use a future explicit Change Canonical Resolution workflow to alter it."
             )
+        return self._save_scope(
+            proposal, scope, reviewed_by.strip() or "VSCS human reviewer", "human_review"
+        )
+
+    def _save_scope(
+        self,
+        proposal: AutomationProposal,
+        scope: CanonicalScope,
+        reviewer: str,
+        source: str,
+    ) -> AutomationProposal:
+        if proposal.status is AutomationProposalStatus.REJECTED:
+            raise ValueError("Rejected entity proposals cannot be changed")
         payload = dict(proposal.payload)
-        payload["canonical_scope"] = scope.value
-        payload["canonical_scope_reviewed_by"] = reviewed_by.strip() or "VSCS human reviewer"
-        return self._proposals.save(replace(proposal, payload=payload))
+        payload.update(
+            canonical_scope=scope.value,
+            canonical_scope_reviewed_by=reviewer,
+            canonical_scope_resolution_source=source,
+        )
+        target_id = proposal.target_id
+        metadata = dict(proposal.metadata)
+        if scope.value in LOCAL_SCOPES | {"deferred"}:
+            target_id = str(payload.get("proposed_asset_id") or target_id)
+            for key in ("asset", "cap", "references", "diagnostics", "proposed_asset_id"):
+                payload.pop(key, None)
+            payload.update(scoped_resolution(scope.value))
+            metadata.update(
+                canonical_status=str(payload["canonical_status"]), asset_dependency_fingerprint=""
+            )
+        elif payload.get("resolution_kind") in {"non_global_scope", "deferred"}:
+            payload.update(
+                resolution_kind="new",
+                canonical_status="new_asset_required",
+                human_resolution_required=True,
+            )
+            metadata["canonical_status"] = "new_asset_required"
+        return self._proposals.save(
+            revise_proposal(
+                proposal,
+                replace(proposal, target_id=target_id, payload=payload, metadata=metadata),
+            )
+        )
 
     def accept_existing(
         self,
@@ -282,7 +317,13 @@ class CanonicalScopeReviewService:
     ) -> AutomationProposal:
         """Bind an existing canonical asset, requiring opt-in for taxonomy correction."""
         proposal = self.entity_proposal(story_id, source_revision, entity_name)
+        if proposal.status is AutomationProposalStatus.REJECTED:
+            raise ValueError("Rejected entity proposals cannot be changed")
         asset = self._assets.get(asset_id)
+        if asset.asset_id.upper() in {
+            str(value).upper() for value in proposal.payload.get("rejected_canonical_asset_ids", [])
+        }:
+            raise ValueError("This canonical match was explicitly rejected")
         expected = str(proposal.payload.get("expected_asset_category", ""))
         actual = asset.category.value
         if actual != expected and not allow_category_correction:
@@ -306,7 +347,28 @@ class CanonicalScopeReviewService:
                 "canonical_resolution_source": "human_review",
             }
         )
-        return self._proposals.save(replace(proposal, payload=payload))
+        # A new explicit identity selection is not yet a current asset/CAP/reference
+        # resolution. Never keep authority from the previous or ambiguous match.
+        metadata = dict(proposal.metadata)
+        if (
+            proposal.payload.get("matched_asset_id") != asset.asset_id
+            or proposal.payload.get("resolution_kind") != "existing_canonical_asset"
+            or actual != expected
+        ):
+            for key in ("asset", "cap", "references", "diagnostics", "proposed_asset_id"):
+                payload.pop(key, None)
+            payload.update(
+                match_kind="existing",
+                canonical_status="pending_refresh",
+                human_resolution_required=True,
+            )
+            metadata.update(canonical_status="pending_refresh", asset_dependency_fingerprint="")
+        return self._proposals.save(
+            revise_proposal(
+                proposal,
+                replace(proposal, target_id=asset.asset_id, payload=payload, metadata=metadata),
+            )
+        )
 
     def reject_candidate(
         self,
@@ -318,6 +380,8 @@ class CanonicalScopeReviewService:
         reviewed_by: str = "VSCS human reviewer",
     ) -> AutomationProposal:
         proposal = self.entity_proposal(story_id, source_revision, entity_name)
+        if proposal.status is AutomationProposalStatus.REJECTED:
+            raise ValueError("Rejected entity proposals cannot be changed")
         if self.is_resolved_canonical(proposal):
             raise ValueError(
                 f"{entity_name!r} is already resolved canonically and cannot reject candidates."
@@ -329,7 +393,7 @@ class CanonicalScopeReviewService:
             rejected.append(normalized)
         payload["rejected_canonical_asset_ids"] = rejected
         payload["canonical_scope_reviewed_by"] = reviewed_by.strip() or "VSCS human reviewer"
-        return self._proposals.save(replace(proposal, payload=payload))
+        return self._proposals.save(revise_proposal(proposal, replace(proposal, payload=payload)))
 
     def create_story_canonical(
         self,
@@ -342,6 +406,8 @@ class CanonicalScopeReviewService:
         proposal = self.entity_proposal(story_id, source_revision, entity_name)
         if self.is_resolved_canonical(proposal):
             raise ValueError(f"{entity_name!r} already has a canonical XPD identity")
+        if proposal.status is AutomationProposalStatus.REJECTED:
+            raise ValueError("Rejected entity proposals cannot be changed")
         category = AssetCategory(str(proposal.payload.get("expected_asset_category", "other")))
         digest = (
             hashlib.sha256(
@@ -432,7 +498,10 @@ class CanonicalScopeReviewService:
         eligible: list[tuple[AutomationProposal, CanonicalScopeRecommendation]] = []
         for proposal in proposals:
             payload = proposal.payload
-            if self.is_resolved_canonical(proposal):
+            if (
+                self.is_resolved_canonical(proposal)
+                or proposal.status is AutomationProposalStatus.REJECTED
+            ):
                 continue
             if str(payload.get("canonical_scope", "")).strip():
                 continue

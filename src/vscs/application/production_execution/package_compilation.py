@@ -19,6 +19,7 @@ from vscs.application.production_tasks import (
     ProductionTaskState,
     ProductionTaskType,
 )
+from vscs.application.production_tasks.current_authority import upd_authority_fingerprint
 from vscs.application.provider_reference_capacity import project_provider_reference_capacity
 from vscs.application.timed_asset_presence import (
     TimedAssetPresenceError,
@@ -495,6 +496,12 @@ class ProductionPackageCompilerService:
             raise ProductionPackageCompilationError(
                 f"Reviewed provider-capacity projection has invalid provider policy: {exc}"
             ) from exc
+        target = source.get("target")
+        if isinstance(target, dict) and target.get("provider_id") != profile.provider_id:
+            raise ProductionPackageCompilationError(
+                "Reviewed provider-capacity projection targets a different provider "
+                "than the governed ReferencePlan"
+            )
         expected = project_provider_reference_capacity(profile, compiled_references).to_dict()
         if authority != expected or not expected["passed"]:
             raise ProductionPackageCompilationError(
@@ -557,7 +564,7 @@ class ProductionPackageCompilerService:
 
     @classmethod
     def authority_fingerprint(cls, source: ProductionPackage) -> str:
-        return cls._fingerprint(source.universal_description)
+        return upd_authority_fingerprint(source.universal_description)
 
     def _require_task(self, task: ProductionTask, source: ProductionPackage) -> None:
         if task.task_type is not ProductionTaskType.VIDEO_GENERATION:

@@ -240,6 +240,18 @@ introduced.
 
 ---
 
+## ADR-008 — Qualify canonical assets by Shot use and continuity impact
+
+**Status** Accepted 2026-12-26. See [master register D-039 and delivery tasks](VSCS_MASTER_DELIVERY_BACKLOG.md).
+
+### Decision
+
+Keep Story identity resolution separate from Shot asset binding. Use the reviewed Shot Plan to prioritise outstanding asset work. Record why an unused asset can wait. A missing authority that affects a required Shot or continuity remains a blocker for that use.
+
+### Consequences
+
+Avoid speculative asset creation and duplicate planning calls. Preserve explicit approvals. AP3-01B tracks teaser qualification and AP3-UI-01 tracks direct navigation from the resolution summary to outstanding proposals.
+
 ## ADR template
 
 Use this template for future decisions:

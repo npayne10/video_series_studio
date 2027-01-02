@@ -5,6 +5,7 @@ from __future__ import annotations
 from vscs.application.asset_resolution import AssetBrowserService, AssetResolutionService
 from vscs.application.projects import ProjectService
 from vscs.application.shots import ShotPlanningService
+from vscs.infrastructure.configuration.hardware_observation import HardwareObservationService
 from vscs.infrastructure.services import ApplicationServices
 
 from .approval import StoryApprovalService
@@ -96,6 +97,7 @@ def register_governed_shot_planning(services: ApplicationServices) -> GovernedSh
         services.require(ProjectService),
         register_scene_planning(services),
         services.require(ShotPlanningService),
+        hardware_observation=services.get(HardwareObservationService),
     )
     return services.register(GovernedShotPlanningService, planner)
 

@@ -236,6 +236,11 @@ class GovernedLightingPlannerDialog(QDialog):
         guidance.setWordWrap(True)
         root.addWidget(guidance)
 
+        from .plan_reconciliation import ProposalBar
+
+        self.proposal_bar = ProposalBar(self.service, self.shot_id, self.refresh, self)
+        root.addWidget(self.proposal_bar)
+
         toolbar = QHBoxLayout()
         self.suggest_button = QPushButton("Create Suggested Draft", self)
         self.new_button = QPushButton("Create Blank Draft", self)
@@ -286,7 +291,7 @@ class GovernedLightingPlannerDialog(QDialog):
         plan = self.service.plan(self.shot_id)
         if plan is None:
             self.status_label.setText("No governed Lighting Plan exists for this Shot.")
-            self.details.setText("Create a deterministic suggested Draft or a blank Draft.")
+            self.details.setText("Choose a source above to create a Lighting Draft.")
         else:
             governance = plan.status.value.title()
             if plan.status is LightingPlanStatus.READY and not self.service.is_production_ready(
@@ -313,7 +318,9 @@ class GovernedLightingPlannerDialog(QDialog):
         draft = plan is not None and plan.status is LightingPlanStatus.DRAFT
         ready = plan is not None and plan.status is LightingPlanStatus.READY
         can_plan = shot_ready and assets_ready and camera_ready
-        self.suggest_button.setEnabled(can_plan and plan is None)
+        defaults = self.proposal_bar.refresh(can_plan, plan)
+        self.suggest_button.setText("Create Default Draft")
+        self.suggest_button.setEnabled(can_plan and plan is None and defaults)
         self.new_button.setEnabled(can_plan and plan is None)
         self.edit_button.setEnabled(can_plan and draft)
         self.ready_button.setEnabled(can_plan and draft)
@@ -325,7 +332,7 @@ class GovernedLightingPlannerDialog(QDialog):
 
     def _create_suggested(self) -> None:
         try:
-            self.service.create_suggested(self.shot_id)
+            self.service.create_default(self.shot_id)
         except GovernedLightingPlanningError as exc:
             QMessageBox.warning(self, "Lighting Planner", str(exc))
         self.refresh()
@@ -334,8 +341,7 @@ class GovernedLightingPlannerDialog(QDialog):
         shot = self._shot()
         if shot is None:
             return
-        suggested = self.service.suggested_plan(self.shot_id)
-        dialog = LightingPlanEditorDialog(self.service, shot, suggested=suggested, parent=self)
+        dialog = LightingPlanEditorDialog(self.service, shot, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()

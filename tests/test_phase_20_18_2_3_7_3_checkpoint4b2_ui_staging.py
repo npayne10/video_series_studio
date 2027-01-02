@@ -8,7 +8,7 @@ def test_draft_media_staging_requires_shot_and_eligible_media(qtbot, tmp_path):
     qtbot.addWidget(workspace)
     workspace._stage_selected_media()
     assert workspace.draft_status.text().startswith("BLOCKED:")
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_draft_media_staging_is_cleared_on_authority_change(qtbot, tmp_path):
@@ -17,7 +17,7 @@ def test_draft_media_staging_is_cleared_on_authority_change(qtbot, tmp_path):
     workspace._staged_media["SHT-001"] = "GM-001"
     workspace._invalidate()
     assert workspace._staged_media == {}
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
 
 
 def test_draft_media_staging_never_publishes(qtbot, tmp_path):
@@ -34,4 +34,4 @@ def test_draft_media_staging_never_publishes(qtbot, tmp_path):
     workspace._stage_selected_media()
     assert workspace._staged_media == {"SHT-001": "GM-001"}
     assert not (tmp_path / ".vscs" / "episode_assembly").exists()
-    assert not workspace.complete_button.isEnabled()
+    assert not workspace.episode_shots_complete_button.isEnabled()
